@@ -6,10 +6,11 @@ The name isn't final.
 
 ## What it does
 
-- **Capture** a Live Photo or video in the app, even if Live Photos are off in the Camera app. In-app clips stay out of your camera roll until you choose to save them.
-- **Import** from your library: one day at a time, a batch placed on the days they were taken, or Auto Import, which fills empty days for you.
-- **Calendar** with one clip per day. Swipe between months and between days. Clips loop as you look at them.
-- **Export** any range as one video. You choose how long each clip lasts, the shape (16:9, 4:3, 9:16 and others) and whether to fit or fill.
+- **Capture** a Live Photo or video in the app, even if Live Photos are off in the Camera app. In-app clips stay out of your camera roll until you choose to save them. Clips are silent.
+- **Import** from your library: one day at a time from a picker that opens on photos taken that day, a batch placed on the days they were taken, or Auto Import, which fills empty days for you.
+- **Calendar or gallery** with one clip per day, and a month wheel to flick back through the years. Bars show how far through the month and year you are, next to a count of this year's or this month's clips. Clips loop as you look at them, and each can be rotated.
+- **Export** any range as one video, with a live preview. You choose how long each clip lasts (0.1 to 3 seconds), the shape (16:9, 4:3, 9:16 and others), fit or fill, and an optional date stamp.
+- **Themes:** eight colour themes in Settings, each working in light and dark mode.
 - **Daily reminder** at a time you pick. It's skipped on days that already have a clip, and tapping it opens the camera.
 - **Day start:** late nights count as the day before if you want, so a 2am clip isn't the next day.
 
@@ -21,11 +22,11 @@ The name isn't final.
 
 ## Where it's up to
 
-Phase 0 (capture, import, calendar, reminder) and Phase 1 (exporting, saving to Photos, video, replace and delete, import) are built. Music for exports comes next. Nothing counts as done until it has been tested on a real iPhone.
+Phase 0 (capture, import, calendar, reminder) and Phase 1 (exporting, saving to Photos, video, replace and delete, import) are built. From Phase 2, iCloud backup and sync, the iPad layout and skipping the reminder on finished days are built too. Nothing counts as done until it has been tested on a real iPhone, and most of it still needs that test.
 
-iCloud backup and sync is built: entries sync through CloudKit, and photos and videos are kept in the app's iCloud Drive folder, so they survive deleting the app. It works on iPhone and iPad.
+iCloud keeps entries in sync through CloudKit, and photos and videos in the app's iCloud Drive folder, so they survive deleting the app.
 
-Coming later: widgets and streaks, then the App Store with a one-off unlock.
+Coming next: music for exports. Later: widgets and streaks, then the App Store with a one-off unlock.
 
 ## Running it
 
@@ -37,9 +38,10 @@ You need Xcode with the iOS 18 SDK or later. The app targets iOS 18.
 
 ## How the code is laid out
 
-- `ClipCore/` is a Swift package with no UI: dates, entry rules, export settings and import planning. It's kept separate so it could be reused on other platforms.
+- `ClipCore/` is a Swift package with no UI: dates, entry rules, export settings and timing, timestamps, import planning and reminder scheduling. It's kept separate so it could be reused on other platforms.
 - `clipaday/Services/` holds camera, photo library, import, export and notifications code.
 - `clipaday/Views/` holds the SwiftUI screens.
-- `clipaday/Models/` holds the SwiftData entry. Media files are stored in Application Support and referenced by relative path, never inside the database.
+- `clipaday/Models/` holds the SwiftData entry. Media files are kept in the app's iCloud Drive folder (or Application Support without iCloud) and referenced by relative path, never inside the database.
+- Colour themes are in `clipaday/Views/AppTheme.swift`.
 
 `CLAUDE.md` has the full spec: data rules, known pitfalls and the roadmap.
