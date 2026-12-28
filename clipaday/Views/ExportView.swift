@@ -188,8 +188,10 @@ struct ExportView: View {
                 .disabled(savedToPhotos)
             }
         } footer: {
-            if case .failed(let message) = phase {
-                Text(message)
+            switch phase {
+            case .failed(let message): Text(message)
+            case .exporting: BackgroundWorkHint()
+            case .idle, .finished: EmptyView()
             }
         }
     }
@@ -219,7 +221,8 @@ struct ExportView: View {
                 kind: entry.kind,
                 mediaPath: entry.mediaPath,
                 mediaURL: mediaURL,
-                pairedVideoURL: entry.pairedVideoPath.flatMap { try? MediaStore.url(for: $0) }
+                pairedVideoURL: entry.pairedVideoPath.flatMap { try? MediaStore.url(for: $0) },
+                quarterTurns: entry.quarterTurns
             )
         }
     }
@@ -246,7 +249,9 @@ struct ExportView: View {
         let settings = settings
         savedToPhotos = false
         phase = .exporting(0)
+        let endBackgroundWork = BackgroundWork.begin("Export")
         exportTask = Task {
+            defer { endBackgroundWork() }
             do {
                 let url = try await ExportService.export(items, settings: settings) { progress in
                     if case .exporting = phase { phase = .exporting(progress) }
@@ -274,10 +279,12 @@ struct ExportView: View {
             previewImage = nil
             return
         }
-        previewImage = switch item.kind {
+        let image = switch item.kind {
         case .video: await ThumbnailService.thumbnail(forVideoAt: item.mediaURL, maxPixelSize: 800)
         case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: item.mediaURL, maxPixelSize: 800)
         }
+        // Turned the same way the export will be, so the preview matches it.
+        previewImage = image.map { ThumbnailService.rotated($0, quarterTurns: item.quarterTurns) }
     }
 }
 

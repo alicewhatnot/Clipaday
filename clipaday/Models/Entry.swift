@@ -26,6 +26,9 @@ final class Entry {
     /// Size as displayed, after rotation metadata. Orientation is derived from these.
     var displayWidth: Int = 0
     var displayHeight: Int = 0
+    /// Quarter turns clockwise (0–3) the user chose to show the clip at. Applied when
+    /// showing and exporting; the files themselves are never rotated.
+    var quarterTurns: Int = 0
 
     init(
         day: DayKey,
@@ -51,7 +54,9 @@ final class Entry {
     var kind: MediaKind { MediaKind(rawValue: kindRaw) ?? .photo }
     var origin: Origin { Origin(rawValue: originRaw) ?? .inApp }
     var displaySize: DisplaySize { DisplaySize(width: displayWidth, height: displayHeight) }
-    var orientation: Orientation { displaySize.orientation }
+    /// The size as the user sees it, after their own rotation.
+    var shownSize: DisplaySize { displaySize.rotated(byQuarterTurns: quarterTurns) }
+    var orientation: Orientation { shownSize.orientation }
     var storedMedia: StoredMedia { StoredMedia(mediaPath: mediaPath, pairedVideoPath: pairedVideoPath) }
 
     /// The app's copy is the only one: taken in-app and never saved to Photos.

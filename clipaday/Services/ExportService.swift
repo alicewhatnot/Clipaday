@@ -11,6 +11,8 @@ nonisolated struct ExportItem: Sendable {
     let mediaPath: String
     let mediaURL: URL
     let pairedVideoURL: URL?
+    /// The user's own rotation, in clockwise quarter turns.
+    var quarterTurns = 0
 }
 
 /// Turns a range of entries into one video.
@@ -63,7 +65,8 @@ nonisolated enum ExportService {
     // MARK: - Segments
 
     private static func segment(for item: ExportItem, settings: ExportSettings) async throws -> URL {
-        let key = settings.segmentCacheKey(mediaPath: item.mediaPath, kind: item.kind)
+        let key = settings.segmentCacheKey(mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns)
+        let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
         if FileManager.default.fileExists(atPath: url.path) { return url }
@@ -74,16 +77,16 @@ nonisolated enum ExportService {
         do {
             switch item.kind {
             case .photo:
-                try await renderStill(item.mediaURL, settings: settings, to: partial)
+                try await renderStill(item.mediaURL, turn: turn, settings: settings, to: partial)
             case .livePhoto:
                 if let movie = item.pairedVideoURL {
                     // A Live Photo's still sits in the middle of its movie.
-                    try await renderMovie(movie, focusOnMiddle: true, settings: settings, to: partial)
+                    try await renderMovie(movie, focusOnMiddle: true, turn: turn, settings: settings, to: partial)
                 } else {
-                    try await renderStill(item.mediaURL, settings: settings, to: partial)
+                    try await renderStill(item.mediaURL, turn: turn, settings: settings, to: partial)
                 }
             case .video:
-                try await renderMovie(item.mediaURL, focusOnMiddle: false, settings: settings, to: partial)
+                try await renderMovie(item.mediaURL, focusOnMiddle: false, turn: turn, settings: settings, to: partial)
             }
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -94,8 +97,9 @@ nonisolated enum ExportService {
         return url
     }
 
-    private static func renderStill(_ url: URL, settings: ExportSettings, to output: URL) async throws {
-        guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true]) else {
+    /// `turn` is the user's rotation, applied after the file's own orientation.
+    private static func renderStill(_ url: URL, turn: CGImagePropertyOrientation, settings: ExportSettings, to output: URL) async throws {
+        guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])?.oriented(turn) else {
             throw ExportError.writerFailed("Unreadable photo.")
         }
         let writer = try SegmentWriter(url: output, ratio: settings.ratio)
@@ -107,7 +111,7 @@ nonisolated enum ExportService {
         try await writer.finish(frameCount: frameCount)
     }
 
-    private static func renderMovie(_ url: URL, focusOnMiddle: Bool, settings: ExportSettings, to output: URL) async throws {
+    private static func renderMovie(_ url: URL, focusOnMiddle: Bool, turn: CGImagePropertyOrientation, settings: ExportSettings, to output: URL) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw ExportError.writerFailed("No video track.")
@@ -153,7 +157,7 @@ nonisolated enum ExportService {
                 pending = readerOutput.copyNextSampleBuffer()
             }
             guard let buffer = (current ?? pending)?.imageBuffer else { continue }
-            let image = CIImage(cvPixelBuffer: buffer).oriented(orientation)
+            let image = CIImage(cvPixelBuffer: buffer).oriented(orientation).oriented(turn)
             let frame = try writer.render(Compositor.compose(image, ratio: settings.ratio, framing: settings.framing))
             try await writer.append(frame, frame: index)
         }
@@ -205,6 +209,16 @@ nonisolated enum Compositor {
         AVVideoTransferFunctionKey: AVVideoTransferFunction_ITU_R_709_2,
         AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
     ]
+
+    /// A clockwise quarter-turn count as the image orientation that applies it.
+    static func orientation(forQuarterTurns quarterTurns: Int) -> CGImagePropertyOrientation {
+        switch ((quarterTurns % 4) + 4) % 4 {
+        case 1: .right
+        case 2: .down
+        case 3: .left
+        default: .up
+        }
+    }
 
     /// The rotation a track's preferred transform describes, as an image orientation.
     static func orientation(for transform: CGAffineTransform) -> CGImagePropertyOrientation {

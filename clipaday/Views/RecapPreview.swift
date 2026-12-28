@@ -38,7 +38,7 @@ struct RecapPreview: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Preview of your last \(entries.count) clips")
         .accessibilityHint("Opens Export")
-        .task(id: entries.map(\.mediaPath)) {
+        .task(id: entries.map { "\($0.mediaPath)#\($0.quarterTurns)" }) {
             frames = await Self.loadFrames(for: entries.compactMap(FrameSource.init))
         }
     }
@@ -102,6 +102,7 @@ struct RecapPreview: View {
         let day: DayKey
         let url: URL
         let isVideo: Bool
+        let quarterTurns: Int
 
         @MainActor
         init?(_ entry: Entry) {
@@ -109,6 +110,7 @@ struct RecapPreview: View {
             self.day = day
             self.url = url
             self.isVideo = entry.kind == .video
+            self.quarterTurns = entry.quarterTurns
         }
     }
 
@@ -121,7 +123,9 @@ struct RecapPreview: View {
             let image = source.isVideo
                 ? await ThumbnailService.thumbnail(forVideoAt: source.url, maxPixelSize: 640)
                 : ThumbnailService.thumbnail(forImageAt: source.url, maxPixelSize: 640)
-            if let image { frames.append(Frame(day: source.day, image: image)) }
+            if let image {
+                frames.append(Frame(day: source.day, image: ThumbnailService.rotated(image, quarterTurns: source.quarterTurns)))
+            }
         }
         return frames
     }

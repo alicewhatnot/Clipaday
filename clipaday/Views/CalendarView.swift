@@ -239,9 +239,11 @@ private struct DayCell: View {
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let thumbnail {
+                    // Cells are square, so turning the filled picture still covers the cell.
                     Image(uiImage: thumbnail)
                         .resizable()
                         .scaledToFill()
+                        .rotationEffect(.degrees(Double(entry?.quarterTurns ?? 0) * 90))
                 }
             }
             .overlay(alignment: .topLeading) {

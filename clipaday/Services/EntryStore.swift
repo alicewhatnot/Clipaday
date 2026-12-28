@@ -70,6 +70,8 @@ struct EntryStore {
         entry.pairedVideoPath = media.pairedVideoPath
         entry.displayWidth = displaySize.width
         entry.displayHeight = displaySize.height
+        // A rotation chosen for the old clip says nothing about the new one.
+        entry.quarterTurns = 0
         try context.save()
 
         MediaStore.deleteFiles(oldMedia)

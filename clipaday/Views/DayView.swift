@@ -52,6 +52,7 @@ struct DayView: View {
             if entries.first != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Options", systemImage: "ellipsis.circle") {
+                        Button("Rotate", systemImage: "rotate.right") { rotate() }
                         if !replacementActions.isEmpty {
                             Button("Replace Clip", systemImage: "arrow.triangle.2.circlepath") {
                                 isShowingReplaceOptions = true
@@ -184,6 +185,18 @@ struct DayView: View {
 }
 
 extension DayView {
+    /// Turns the clip a quarter turn clockwise for showing and exporting. Saved straight
+    /// away, so it's kept across launches. The files aren't touched.
+    private func rotate() {
+        guard let entry = entries.first else { return }
+        entry.quarterTurns = (entry.quarterTurns + 1) % 4
+        do {
+            try modelContext.save()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
     private func delete(_ entry: Entry) {
         do {
             try EntryStore(context: modelContext).delete(entry)
@@ -196,6 +209,15 @@ extension DayView {
 /// Plays or shows an entry, and offers to save in-app media to Photos.
 private struct EntryView: View {
     let entry: Entry
+
+    /// Counts up without wrapping, so the turn from 270° back to 0° carries on clockwise
+    /// instead of spinning back. The entry stores the turn modulo 4.
+    @State private var turns: Int
+
+    init(entry: Entry) {
+        self.entry = entry
+        _turns = State(initialValue: entry.quarterTurns)
+    }
 
     @State private var livePhoto: PHLivePhoto?
     @State private var image: UIImage?
@@ -229,6 +251,9 @@ private struct EntryView: View {
         }
         .padding()
         .task(id: entry.mediaPath) { await load() }
+        .onChange(of: entry.quarterTurns) { old, new in
+            withAnimation(.snappy) { turns += ((new - old) % 4 + 4) % 4 }
+        }
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
@@ -238,8 +263,9 @@ private struct EntryView: View {
     }
 
     private var aspectRatio: CGFloat? {
-        guard entry.displayWidth > 0, entry.displayHeight > 0 else { return nil }
-        return CGFloat(entry.displayWidth) / CGFloat(entry.displayHeight)
+        let size = entry.shownSize
+        guard size.width > 0, size.height > 0 else { return nil }
+        return CGFloat(size.width) / CGFloat(size.height)
     }
 
     @ViewBuilder
@@ -247,7 +273,7 @@ private struct EntryView: View {
         switch entry.kind {
         case .livePhoto:
             if let livePhoto {
-                LivePhotoPlayer(livePhoto: livePhoto)
+                QuarterTurned(quarterTurns: turns) { LivePhotoPlayer(livePhoto: livePhoto) }
                     .overlay(alignment: .topLeading) {
                         // Drawn with the system symbol: PHLivePhotoView's badge image can come
                         // back empty, which left no sign the photo was live.
@@ -266,13 +292,15 @@ private struct EntryView: View {
             }
         case .photo:
             if let image {
-                Image(uiImage: image).resizable().scaledToFit()
+                QuarterTurned(quarterTurns: turns) { Image(uiImage: image).resizable().scaledToFit() }
             } else {
                 ProgressView()
             }
         case .video:
             if let player {
-                VideoPlayer(player: player)
+                // A plain looping view rather than VideoPlayer, whose controls would turn
+                // sideways with the clip and fight the swipe between days.
+                QuarterTurned(quarterTurns: turns) { LoopingVideoView(player: player) }
             } else {
                 ProgressView()
             }
@@ -332,5 +360,26 @@ private struct EntryView: View {
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+}
+
+/// Shows a player's video filling its bounds, without controls.
+private struct LoopingVideoView: UIViewRepresentable {
+    let player: AVPlayer
+
+    func makeUIView(context: Context) -> PlayerView {
+        let view = PlayerView()
+        view.playerLayer.videoGravity = .resizeAspect
+        return view
+    }
+
+    func updateUIView(_ view: PlayerView, context: Context) {
+        view.playerLayer.player = player
+    }
+
+    final class PlayerView: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+        // Safe: layerClass guarantees the backing layer's type.
+        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }

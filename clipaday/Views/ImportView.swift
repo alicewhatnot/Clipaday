@@ -234,7 +234,7 @@ struct ImportView: View {
             }
             Button("Stop") { work?.cancel() }
         } footer: {
-            Text("You can switch to another app while this runs, but don't close Clip a Day. If you're away for long, iOS pauses the import until you come back.")
+            BackgroundWorkHint()
         }
     }
 
@@ -337,22 +337,14 @@ struct ImportView: View {
     private func run(_ title: String, _ operation: @escaping (@escaping ImportService.Progress) async -> Void) {
         summary = nil
         progress = ImportProgress(title: title)
-        // Asks iOS for extra time if the user leaves the app mid-import. When that runs
-        // out iOS suspends the app, and the import carries on once it's opened again.
-        var backgroundTask = UIBackgroundTaskIdentifier.invalid
-        backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Import") {
-            UIApplication.shared.endBackgroundTask(backgroundTask)
-            backgroundTask = .invalid
-        }
+        let endBackgroundWork = BackgroundWork.begin("Import")
         work = Task {
             await operation { done, total in
                 progress = ImportProgress(title: title, done: done, total: total)
             }
             progress = nil
             work = nil
-            if backgroundTask != .invalid {
-                UIApplication.shared.endBackgroundTask(backgroundTask)
-            }
+            endBackgroundWork()
         }
     }
 

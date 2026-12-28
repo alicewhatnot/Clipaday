@@ -55,6 +55,7 @@ Do not add third-party dependencies without asking.
 - **Origin:** each item is `inApp` or `imported`, with an optional `exportedAt` date. "Export everything not from the camera roll" uses these fields.
 - **Media type:** `photo`, `video` or `livePhoto`. A Live Photo has two files, a still and a paired video.
 - **Display size:** store each item's display width and height after applying rotation metadata (EXIF orientation for stills, the track's transform for video), for captures and imports alike. Derive orientation from these values; never store it separately.
+- **User rotation:** each entry has `quarterTurns` (0–3, clockwise), set from a day's Options menu. It's applied when showing (day, calendar, recap, export preview) and exporting, and reset when the clip is replaced. Use `shownSize` for the shape the user sees. Saving to Photos keeps the original unrotated.
 - **CloudKit-ready from the start:** give every property a default or make it optional, make relationships optional, and do not use `@Attribute(.unique)`.
 
 ## Known pitfalls
@@ -89,7 +90,7 @@ Do not add third-party dependencies without asking.
 - Expect mixed orientations, HDR and SDR, stills, and clips shorter than the chosen length.
 - Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
 - Frames are read with `AVAssetReader` and rotated by hand from the track's preferred transform, so rotation is applied exactly once. End each segment's writer session at its frame count, or the last frame loses its duration when segments are joined.
-- The cache key must include the entry, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
+- The cache key must include the entry, its rotation, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
 
 ### Orientation
