@@ -1,4 +1,5 @@
 import ClipCore
+import SwiftData
 import SwiftUI
 
 struct SettingsView: View {
@@ -8,6 +9,10 @@ struct SettingsView: View {
     @AppStorage(AppSettings.reminderEnabled) private var reminderEnabled = false
     @AppStorage(AppSettings.reminderMinutes) private var reminderMinutes = AppSettings.defaultReminderMinutes
     @State private var notificationsDenied = false
+    @Query private var entries: [Entry]
+    @State private var isConfirmingSaveAll = false
+    @State private var saveAllProgress: (done: Int, total: Int)?
+    @State private var saveAllMessage: String?
 
     var body: some View {
         NavigationStack {
@@ -44,6 +49,37 @@ struct SettingsView: View {
                         }
                     }
                 }
+
+                Section {
+                    if let progress = saveAllProgress {
+                        ProgressView(value: Double(progress.done), total: Double(progress.total)) {
+                            Text("Saving \(progress.done) of \(progress.total)…")
+                        }
+                    } else {
+                        Button("Save All to Photos") { isConfirmingSaveAll = true }
+                            .disabled(unsavedEntries.isEmpty)
+                    }
+                } header: {
+                    Text("Photos")
+                } footer: {
+                    if let saveAllMessage {
+                        Text(saveAllMessage)
+                    } else if unsavedEntries.isEmpty {
+                        Text("Every clip taken in the app is in your Photos library.")
+                    } else {
+                        Text("\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. Deleting the app would delete them.")
+                    }
+                }
+            }
+            .confirmationDialog(
+                "Save \(unsavedEntries.count) clips to Photos?",
+                isPresented: $isConfirmingSaveAll,
+                titleVisibility: .visible
+            ) {
+                Button("Save to Photos") { Task { await saveAll() } }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The app keeps its own copies too.")
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
@@ -71,6 +107,39 @@ struct SettingsView: View {
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
             reminderMinutes = ReminderTime(hour: parts.hour ?? 0, minute: parts.minute ?? 0).minutesSinceMidnight
         }
+    }
+
+    /// Taken in the app and never saved. Imported clips are already in the library.
+    private var unsavedEntries: [Entry] {
+        entries.filter(\.isOnlyCopy).sorted { $0.day < $1.day }
+    }
+
+    private func saveAll() async {
+        let toSave = unsavedEntries
+        saveAllMessage = nil
+        saveAllProgress = (0, toSave.count)
+        var failures = 0
+        for (index, entry) in toSave.enumerated() {
+            do {
+                try await PhotoLibraryService.save(
+                    kind: entry.kind,
+                    mediaURL: MediaStore.url(for: entry.mediaPath),
+                    pairedVideoURL: entry.pairedVideoPath.map(MediaStore.url(for:))
+                )
+                entry.exportedAt = .now
+            } catch PhotoLibraryService.SaveError.accessDenied {
+                saveAllMessage = PhotoLibraryService.SaveError.accessDenied.localizedDescription
+                saveAllProgress = nil
+                return
+            } catch {
+                failures += 1
+            }
+            saveAllProgress = (index + 1, toSave.count)
+        }
+        saveAllProgress = nil
+        saveAllMessage = failures == 0
+            ? String(localized: "Saved \(toSave.count) clips to Photos.")
+            : String(localized: "Saved \(toSave.count - failures) clips. \(failures) couldn't be saved.")
     }
 
     private func updateReminder(enabling isOn: Bool) async {
