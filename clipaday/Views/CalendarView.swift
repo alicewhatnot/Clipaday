@@ -40,6 +40,7 @@ struct CalendarView: View {
             }
             .padding()
             .clipped()
+            .background(Theme.canvas.ignoresSafeArea())
             // No title: the calendar speaks for itself.
             .toolbarTitleDisplayMode(.inline)
             // A sheet, like Settings: slide down to close, so sideways swipes are only
@@ -48,6 +49,7 @@ struct CalendarView: View {
                 NavigationStack {
                     // The calendar follows along, so closing shows the month of the last day seen.
                     DayPager(day: day) { month = CalendarMonth(containing: $0) }
+                        .background(Theme.canvas.ignoresSafeArea())
                 }
             }
             .toolbar {
@@ -384,11 +386,13 @@ private struct ProgressPanel: View {
                 VStack(spacing: 10) {
                     bar(
                         title: today.startDate(in: .current).formatted(.dateTime.month(.abbreviated)),
-                        value: today.monthProgress
+                        value: today.monthProgress,
+                        tint: .accentColor
                     )
                     bar(
                         title: today.startDate(in: .current).formatted(.dateTime.year()),
-                        value: today.yearProgress
+                        value: today.yearProgress,
+                        tint: Theme.secondaryHighlight
                     )
                 }
                 .frame(width: geometry.size.width * 2 / 3)
@@ -416,14 +420,14 @@ private struct ProgressPanel: View {
         .frame(height: Self.height)
     }
 
-    private func bar(title: String, value: Double) -> some View {
+    private func bar(title: String, value: Double, tint: Color) -> some View {
         HStack(spacing: 8) {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .frame(width: 38, alignment: .leading)
             ProgressView(value: value)
-                .tint(.accentColor)
+                .tint(tint)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(title): \(value.formatted(.percent.precision(.fractionLength(0)))) through")
@@ -564,7 +568,7 @@ private struct DayCell: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 8)
-            .fill(.fill.tertiary)
+            .fill(Theme.dayFill)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let thumbnail, !isFadedOut {

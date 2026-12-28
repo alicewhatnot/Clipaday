@@ -120,6 +120,7 @@ struct SettingsView: View {
             } message: {
                 Text("The app keeps its own copies too.")
             }
+            .canvasFormBackground()
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

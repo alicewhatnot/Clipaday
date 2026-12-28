@@ -68,8 +68,9 @@ struct ExportView: View {
                 .padding(.bottom, 18)
                 .padding(.horizontal)
                 .padding(.vertical, 8)
-                .background(Color(.systemGroupedBackground))
+                .background(Theme.canvas)
             }
+            .canvasFormBackground()
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

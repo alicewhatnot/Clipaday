@@ -60,6 +60,7 @@ struct ImportView: View {
             // onMove, so no other row changes.
             .environment(\.editMode, .constant(.active))
             .disabled(pendingBatch != nil)
+            .canvasFormBackground()
             .navigationTitle("Import")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -475,6 +476,7 @@ private struct LibrarySourceSheet: View {
                     Text("Finds one photo or video for each empty day, by the date it was taken. Days that already have a clip aren't changed.")
                 }
             }
+            .canvasFormBackground()
             .navigationTitle("Auto Import")
             .navigationBarTitleDisplayMode(.inline)
             .sensoryFeedback(.selection, trigger: selection)
