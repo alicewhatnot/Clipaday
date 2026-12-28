@@ -1,0 +1,112 @@
+import ClipCore
+import SwiftUI
+
+/// A small looping flipbook of the latest clips under the calendar, like a taste of an
+/// export. Always landscape, so it fits under the grid without taking over the page.
+/// It shows each clip's still rather than playing them, which keeps it light.
+struct RecapPreview: View {
+    /// Oldest first, as `Recap.days` returns them.
+    let entries: [Entry]
+    let onTap: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var frames: [Frame] = []
+
+    private static let secondsPerClip = 0.5
+
+    var body: some View {
+        Button(action: onTap) {
+            RoundedRectangle(cornerRadius: 12)
+                .fill(.fill.tertiary)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .overlay { content }
+                .clipShape(.rect(cornerRadius: 12))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Preview of your last \(entries.count) clips")
+        .accessibilityHint("Opens Export")
+        .task(id: entries.map(\.mediaPath)) {
+            frames = await Self.loadFrames(for: entries.compactMap(FrameSource.init))
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if frames.isEmpty {
+            ProgressView()
+        } else if reduceMotion {
+            // Reduce Motion: no flipping, just the latest clip.
+            frameView(frames[frames.count - 1])
+        } else {
+            TimelineView(.periodic(from: .now, by: Self.secondsPerClip)) { context in
+                // From the clock rather than a counter, so it keeps going after a redraw.
+                let index = Int(context.date.timeIntervalSinceReferenceDate / Self.secondsPerClip) % frames.count
+                frameView(frames[index])
+            }
+        }
+    }
+
+    private func frameView(_ frame: Frame) -> some View {
+        Color.clear
+            .overlay {
+                Image(uiImage: frame.image)
+                    .resizable()
+                    .scaledToFill()
+            }
+            .clipped()
+            .overlay(alignment: .topLeading) {
+                Label("Last \(entries.count) Clips", systemImage: "play.fill")
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: .capsule)
+                    .padding(8)
+            }
+            .overlay(alignment: .bottomLeading) {
+                Text(frame.day.startDate(in: .current), format: .dateTime.day().month(.abbreviated))
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.ultraThinMaterial, in: .capsule)
+                    .padding(8)
+            }
+            .environment(\.colorScheme, .dark)
+            .foregroundStyle(.white)
+    }
+
+    // MARK: - Loading
+
+    private struct Frame: Sendable {
+        let day: DayKey
+        let image: UIImage
+    }
+
+    /// What's needed to load one frame, taken from the entry on the main actor.
+    private struct FrameSource: Sendable {
+        let day: DayKey
+        let url: URL
+        let isVideo: Bool
+
+        @MainActor
+        init?(_ entry: Entry) {
+            guard let day = entry.dayKey, let url = try? MediaStore.url(for: entry.mediaPath) else { return nil }
+            self.day = day
+            self.url = url
+            self.isVideo = entry.kind == .video
+        }
+    }
+
+    /// Decodes off the main thread: 30 stills at once would make the calendar stutter.
+    /// Small enough that all of them together use only a few megabytes.
+    @concurrent
+    private static func loadFrames(for sources: [FrameSource]) async -> [Frame] {
+        var frames: [Frame] = []
+        for source in sources {
+            let image = source.isVideo
+                ? await ThumbnailService.thumbnail(forVideoAt: source.url, maxPixelSize: 640)
+                : ThumbnailService.thumbnail(forImageAt: source.url, maxPixelSize: 640)
+            if let image { frames.append(Frame(day: source.day, image: image)) }
+        }
+        return frames
+    }
+}

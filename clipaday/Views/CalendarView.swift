@@ -39,6 +39,12 @@ struct CalendarView: View {
                     }
                     .id(month)
                     .transition(.push(from: isMovingForward ? .trailing : .leading))
+
+                    let recap = Recap.days(from: entriesByDay.keys, today: today).compactMap { entriesByDay[$0] }
+                    if !recap.isEmpty {
+                        RecapPreview(entries: recap) { isShowingExport = true }
+                            .padding(.top, 8)
+                    }
                 }
                 .padding()
                 .contentShape(.rect)

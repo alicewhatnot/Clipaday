@@ -134,6 +134,7 @@ Do not add third-party dependencies without asking.
   - Add to One Day: any photo or video for a chosen day.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
   - The summary stays a fixed size, with missing days grouped into runs.
+- [ ] Recap preview under the calendar: the latest 30 clips as a looping 16:9 flipbook, oldest first, shown once there are 7; tapping opens Export (built; checked in the simulator)
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on
