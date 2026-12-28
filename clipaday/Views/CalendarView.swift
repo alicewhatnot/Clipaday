@@ -465,7 +465,9 @@ private struct MonthStrip: View {
             // Margins of half the width either side let the first and last months reach
             // the middle, and make "aligned to a view" mean centred.
             .contentMargins(.horizontal, max(0, (geometry.size.width - Self.itemWidth) / 2), for: .scrollContent)
-            .scrollTargetBehavior(.viewAligned)
+            // No limit on how far one swipe travels, so a flick glides through the years
+            // with momentum and only settles on a month once it slows down.
+            .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
             // Starts at the end, where this month is: setting the position alone sometimes
             // ran before layout, leaving this month at the edge instead of the middle.
             .defaultScrollAnchor(.trailing)
