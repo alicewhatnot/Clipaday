@@ -68,7 +68,7 @@ struct CalendarView: View {
                     Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
                 }
             }
-            .safeAreaInset(edge: .bottom) {
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 // Re-read every minute so the hint appears and goes at the right moment,
                 // and the button follows the day start without reopening the app.
                 TimelineView(.everyMinute) { context in
@@ -148,16 +148,25 @@ struct CalendarView: View {
                     systemImage: entry == nil ? "camera.fill" : "arrow.triangle.2.circlepath.camera.fill"
                 )
                 .labelStyle(.titleAndIcon)
-                .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .buttonStyle(EdgeButtonStyle(tint: theme.accentColor))
         }
         .frame(maxWidth: 520)
-        .padding()
+        .padding(.horizontal, EdgeButtonStyle.margin)
+        // The same gap below as at the sides, so the button sits evenly in the display's
+        // rounded corner. That's lower than the safe area, which keeps clear of the home
+        // indicator, so the difference is taken back.
+        .padding(.bottom, EdgeButtonStyle.margin - Self.bottomSafeArea)
         .frame(maxWidth: .infinity)
         // No bar behind it: the page doesn't scroll, so nothing passes underneath.
         .onChange(of: day) { _, newDay in today = newDay }
+    }
+
+    /// The window's bottom safe area: the home indicator's strip, or nothing on a phone
+    /// with a home button.
+    private static var bottomSafeArea: CGFloat {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        return (windows.first(where: \.isKeyWindow) ?? windows.first)?.safeAreaInsets.bottom ?? 0
     }
 
     /// Closes anything open, then shows the camera for today. If today already has a
@@ -439,6 +448,34 @@ private struct ProgressPanel: View {
         filledDays.filter { day in
             day.year == today.year && (!isShowingMonth || day.month == today.month) && day <= today
         }.count
+    }
+}
+
+/// The bottom button: full width, with corners that follow the display's, so with an
+/// equal margin all round it sits concentrically in the screen's rounded corner.
+private struct EdgeButtonStyle: ButtonStyle {
+    static let margin: CGFloat = 16
+    let tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.headline)
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 56)
+            .background(tint, in: shape)
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.75 : 1)
+            .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
+    }
+
+    private var shape: AnyShape {
+        if #available(iOS 26.0, *) {
+            // Takes its corner radius from the display, less the margin, and uses it on
+            // all four corners rather than only the two nearest the screen's.
+            AnyShape(ConcentricRectangle(corners: .concentric, isUniform: true))
+        } else {
+            AnyShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
+        }
     }
 }
 
