@@ -36,6 +36,32 @@ struct EntryRulesTests {
             try EntryRules.validate(.importMedia, for: today.adding(days: -3), today: today, isFilled: true)
         }
     }
+
+    @Test func todaysClipCanBeReplacedByCaptureOrImport() {
+        #expect(EntryRules.replacementActions(for: today, today: today) == [.capture, .importMedia])
+        #expect(throws: Never.self) {
+            try EntryRules.validateReplacement(.capture, for: today, today: today)
+        }
+    }
+
+    @Test func aPastClipCanOnlyBeReplacedByImport() {
+        let lastWeek = today.adding(days: -7)
+        #expect(EntryRules.replacementActions(for: lastWeek, today: today) == [.importMedia])
+        #expect(throws: EntryRules.Violation.captureNotToday) {
+            try EntryRules.validateReplacement(.capture, for: lastWeek, today: today)
+        }
+        #expect(throws: Never.self) {
+            try EntryRules.validateReplacement(.importMedia, for: lastWeek, today: today)
+        }
+    }
+
+    @Test func futureDaysCantBeReplaced() {
+        let tomorrow = today.adding(days: 1)
+        #expect(EntryRules.replacementActions(for: tomorrow, today: today).isEmpty)
+        #expect(throws: EntryRules.Violation.futureDay) {
+            try EntryRules.validateReplacement(.importMedia, for: tomorrow, today: today)
+        }
+    }
 }
 
 struct ReminderTimeTests {

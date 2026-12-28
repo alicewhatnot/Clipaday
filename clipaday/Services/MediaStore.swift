@@ -40,6 +40,15 @@ nonisolated enum MediaStore {
         )
     }
 
+    /// Removes an entry's files. Only call once the user has confirmed, and after the
+    /// entry no longer points at them. A file that's already gone isn't an error.
+    static func deleteFiles(_ media: StoredMedia) {
+        for path in [media.mediaPath, media.pairedVideoPath].compactMap({ $0 }) where !path.isEmpty {
+            guard let url = try? url(for: path) else { continue }
+            try? FileManager.default.removeItem(at: url)
+        }
+    }
+
     static func url(for relativePath: String) throws -> URL {
         try baseURL().appendingPathComponent(relativePath)
     }

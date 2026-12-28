@@ -5,6 +5,7 @@ import SwiftData
 import SwiftUI
 
 /// One day: its clip if there is one, otherwise the ways to add it.
+/// A filled day can have its clip replaced or deleted, always after confirmation.
 struct DayView: View {
     let day: DayKey
 
@@ -14,6 +15,14 @@ struct DayView: View {
     @State private var isShowingCamera = false
     @State private var isImporting = false
     @State private var errorMessage: String?
+    /// Set once the user has confirmed replacing, so the camera or picker swaps the
+    /// clip instead of being refused because the day is filled. It's only read when the
+    /// day has a clip, so it isn't cleared when the picker is cancelled: the picker's
+    /// selection can arrive after it closes, and clearing it then would refuse the import.
+    @State private var isReplacing = false
+    @State private var isShowingReplaceOptions = false
+    @State private var isShowingReplacePicker = false
+    @State private var isShowingDeleteConfirmation = false
 
     init(day: DayKey) {
         self.day = day
@@ -29,9 +38,75 @@ struct DayView: View {
                 emptyState
             }
         }
+        .overlay {
+            if isImporting {
+                ProgressView()
+                    .controlSize(.large)
+                    .padding(24)
+                    .background(.regularMaterial, in: .rect(cornerRadius: 16))
+            }
+        }
         .navigationTitle(day.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))
         .navigationBarTitleDisplayMode(.inline)
-        .fullScreenCover(isPresented: $isShowingCamera) { CameraScreen() }
+        .toolbar {
+            if entries.first != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu("Options", systemImage: "ellipsis.circle") {
+                        if !replacementActions.isEmpty {
+                            Button("Replace Clip", systemImage: "arrow.triangle.2.circlepath") {
+                                isShowingReplaceOptions = true
+                            }
+                        }
+                        Button("Delete Clip", systemImage: "trash", role: .destructive) {
+                            isShowingDeleteConfirmation = true
+                        }
+                    }
+                    .disabled(isImporting)
+                }
+            }
+        }
+        .confirmationDialog(
+            "Replace this clip?",
+            isPresented: $isShowingReplaceOptions,
+            titleVisibility: .visible,
+            presenting: entries.first
+        ) { _ in
+            if replacementActions.contains(.capture) {
+                Button("Take New Live Photo") {
+                    isReplacing = true
+                    isShowingCamera = true
+                }
+            }
+            if replacementActions.contains(.importMedia) {
+                Button("Choose from Library") {
+                    isReplacing = true
+                    isShowingReplacePicker = true
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in
+            Text("The current clip will be removed once the new one is saved. \(Self.copyNote(for: entry))")
+        }
+        .confirmationDialog(
+            "Delete this clip?",
+            isPresented: $isShowingDeleteConfirmation,
+            titleVisibility: .visible,
+            presenting: entries.first
+        ) { entry in
+            Button("Delete Clip", role: .destructive) { delete(entry) }
+            Button("Cancel", role: .cancel) {}
+        } message: { entry in
+            Text(Self.copyNote(for: entry))
+        }
+        .fullScreenCover(isPresented: $isShowingCamera, onDismiss: { isReplacing = false }) {
+            CameraScreen(replacing: isReplacing ? entries.first : nil)
+        }
+        .photosPicker(
+            isPresented: $isShowingReplacePicker,
+            selection: $pickerItem,
+            matching: .any(of: [.images, .videos, .livePhotos]),
+            preferredItemEncoding: .current
+        )
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
             Task { await importItem(item) }
@@ -48,6 +123,21 @@ struct DayView: View {
         EntryRules.allowedActions(for: day, today: DayKey.today, isFilled: !entries.isEmpty)
     }
 
+    private var replacementActions: Set<EntryRules.Action> {
+        EntryRules.replacementActions(for: day, today: DayKey.today)
+    }
+
+    /// Says plainly whether removing the app's copy loses the clip for good.
+    private static func copyNote(for entry: Entry) -> String {
+        if entry.isOnlyCopy {
+            String(localized: "It was taken in the app and hasn't been saved to Photos, so it will be gone for good.")
+        } else if entry.origin == .inApp {
+            String(localized: "The copy you saved to Photos won't be affected.")
+        } else {
+            String(localized: "The original in your Photos library won't be affected.")
+        }
+    }
+
     private var emptyState: some View {
         ContentUnavailableView {
             Label("No Clip Yet", systemImage: "calendar.badge.plus")
@@ -58,9 +148,7 @@ struct DayView: View {
                 Text("Import a photo, video or Live Photo for this day.")
             }
         } actions: {
-            if isImporting {
-                ProgressView()
-            } else {
+            if !isImporting {
                 if allowedActions.contains(.capture) {
                     Button("Take Live Photo", systemImage: "camera.fill") { isShowingCamera = true }
                         .buttonStyle(.borderedProminent)
@@ -84,23 +172,47 @@ struct DayView: View {
         isImporting = true
         defer {
             isImporting = false
+            isReplacing = false
             pickerItem = nil
         }
         do {
             let store = EntryStore(context: modelContext)
             let today = DayKey.today
+            let existing = try store.entry(for: day)
             // Check first so a filled or future day never leaves an unused file behind.
-            try EntryRules.validate(.importMedia, for: day, today: today, isFilled: store.entry(for: day) != nil)
+            if let existing, isReplacing {
+                try EntryRules.validateReplacement(.importMedia, for: day, today: today)
+                let imported = try await MediaImporter.importItem(item)
+                try store.replace(
+                    existing,
+                    with: .importMedia,
+                    today: today,
+                    kind: imported.kind,
+                    media: imported.media,
+                    displaySize: imported.displaySize
+                )
+            } else {
+                try EntryRules.validate(.importMedia, for: day, today: today, isFilled: existing != nil)
+                let imported = try await MediaImporter.importItem(item)
+                try store.add(
+                    .importMedia,
+                    day: day,
+                    today: today,
+                    kind: imported.kind,
+                    media: imported.media,
+                    displaySize: imported.displaySize
+                )
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+}
 
-            let imported = try await MediaImporter.importItem(item)
-            try store.add(
-                .importMedia,
-                day: day,
-                today: today,
-                kind: imported.kind,
-                media: imported.media,
-                displaySize: imported.displaySize
-            )
+extension DayView {
+    private func delete(_ entry: Entry) {
+        do {
+            try EntryStore(context: modelContext).delete(entry)
         } catch {
             errorMessage = error.localizedDescription
         }
@@ -189,6 +301,10 @@ private struct EntryView: View {
     }
 
     private func load() async {
+        // A replaced clip may be a different kind, so drop whatever was shown before.
+        livePhoto = nil
+        image = nil
+        player = nil
         do {
             let mediaURL = try MediaStore.url(for: entry.mediaPath)
             switch entry.kind {

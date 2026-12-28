@@ -4,6 +4,9 @@ import SwiftUI
 
 /// Full-screen Live Photo camera for today's entry.
 struct CameraScreen: View {
+    /// Today's existing entry, when the user has confirmed replacing it.
+    var replacing: Entry?
+
     @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = ""
@@ -103,21 +106,37 @@ struct CameraScreen: View {
 
         do {
             // Check before capturing so a filled day never leaves an unused file behind.
-            if try store.entry(for: day) != nil { throw EntryRules.Violation.dayAlreadyFilled }
+            // Only the entry the user chose to replace may already be there; if midnight
+            // has passed since, today is a new day and this becomes a normal add.
+            let existing = try store.entry(for: day)
+            if let existing, existing != replacing { throw EntryRules.Violation.dayAlreadyFilled }
 
             let capture = try await camera.captureLivePhoto()
             let media = try MediaStore.saveLivePhoto(capture)
             let size = try MediaInspector.displaySize(ofImageAt: MediaStore.url(for: media.mediaPath))
-            try store.add(
-                .capture,
-                day: day,
-                today: day,
-                kind: .livePhoto,
-                media: media,
-                displaySize: size,
-                capturedAt: capturedAt,
-                timeZone: timeZone
-            )
+            if let existing {
+                try store.replace(
+                    existing,
+                    with: .capture,
+                    today: day,
+                    kind: .livePhoto,
+                    media: media,
+                    displaySize: size,
+                    capturedAt: capturedAt,
+                    timeZone: timeZone
+                )
+            } else {
+                try store.add(
+                    .capture,
+                    day: day,
+                    today: day,
+                    kind: .livePhoto,
+                    media: media,
+                    displaySize: size,
+                    capturedAt: capturedAt,
+                    timeZone: timeZone
+                )
+            }
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

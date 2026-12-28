@@ -116,7 +116,7 @@ Do not add third-party dependencies without asking.
   - Default to 4:3 for horizontal and 3:4 for vertical.
   - Live preview, with Fit (blurred background, default) and Fill (crop).
   - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
-- [ ] Replace, delete and backfill days
+- [ ] Replace, delete and backfill days (built early so Phase 0 can be tested; needs a device test before ticking)
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on

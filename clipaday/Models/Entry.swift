@@ -52,4 +52,8 @@ final class Entry {
     var origin: Origin { Origin(rawValue: originRaw) ?? .inApp }
     var displaySize: DisplaySize { DisplaySize(width: displayWidth, height: displayHeight) }
     var orientation: Orientation { displaySize.orientation }
+    var storedMedia: StoredMedia { StoredMedia(mediaPath: mediaPath, pairedVideoPath: pairedVideoPath) }
+
+    /// The app's copy is the only one: taken in-app and never saved to Photos.
+    var isOnlyCopy: Bool { origin == .inApp && exportedAt == nil }
 }

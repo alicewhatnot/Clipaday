@@ -13,9 +13,16 @@ public enum EntryRules {
         case captureNotToday
     }
 
-    /// What can be done with `day`. Replacing a filled day is Phase 1.
+    /// Ways to add a clip to `day`. A filled day has none: it must be replaced instead.
     public static func allowedActions(for day: DayKey, today: DayKey, isFilled: Bool) -> Set<Action> {
-        guard !isFilled, day <= today else { return [] }
+        guard !isFilled else { return [] }
+        return replacementActions(for: day, today: today)
+    }
+
+    /// Ways to swap a filled day's clip for a new one. The same as adding,
+    /// except the day being taken is expected.
+    public static func replacementActions(for day: DayKey, today: DayKey) -> Set<Action> {
+        guard day <= today else { return [] }
         return day == today ? [.capture, .importMedia] : [.importMedia]
     }
 
@@ -23,5 +30,11 @@ public enum EntryRules {
         if isFilled { throw .dayAlreadyFilled }
         if day > today { throw .futureDay }
         if action == .capture, day != today { throw .captureNotToday }
+    }
+
+    /// Checks a replacement. The day is already filled by the entry being replaced,
+    /// so only the timing rules apply.
+    public static func validateReplacement(_ action: Action, for day: DayKey, today: DayKey) throws(Violation) {
+        try validate(action, for: day, today: today, isFilled: false)
     }
 }

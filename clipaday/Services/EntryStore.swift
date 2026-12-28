@@ -43,6 +43,46 @@ struct EntryStore {
         try context.save()
         return entry
     }
+
+    /// Swaps an entry's clip in place, keeping its day. The old files are removed only
+    /// after the new ones are saved, so a failure can't lose both. Callers must have the
+    /// user's explicit confirmation first.
+    func replace(
+        _ entry: Entry,
+        with action: EntryRules.Action,
+        today: DayKey,
+        kind: MediaKind,
+        media: StoredMedia,
+        displaySize: DisplaySize,
+        capturedAt: Date = .now,
+        timeZone: TimeZone = .current
+    ) throws {
+        guard let day = entry.dayKey else { throw EntryRules.Violation.futureDay }
+        try EntryRules.validateReplacement(action, for: day, today: today)
+
+        let oldMedia = entry.storedMedia
+        entry.capturedAt = capturedAt
+        entry.timeZoneIdentifier = timeZone.identifier
+        entry.kindRaw = kind.rawValue
+        entry.originRaw = (action == .capture ? Origin.inApp : .imported).rawValue
+        entry.exportedAt = nil
+        entry.mediaPath = media.mediaPath
+        entry.pairedVideoPath = media.pairedVideoPath
+        entry.displayWidth = displaySize.width
+        entry.displayHeight = displaySize.height
+        try context.save()
+
+        MediaStore.deleteFiles(oldMedia)
+    }
+
+    /// Removes the entry and the app's copy of its files. Callers must have the user's
+    /// explicit confirmation first: for unexported in-app clips this is the only copy.
+    func delete(_ entry: Entry) throws {
+        let media = entry.storedMedia
+        context.delete(entry)
+        try context.save()
+        MediaStore.deleteFiles(media)
+    }
 }
 
 extension EntryRules.Violation: @retroactive LocalizedError {
