@@ -3,41 +3,25 @@ import SwiftUI
 
 /// A small looping flipbook of the latest clips under the calendar, like a taste of an
 /// export. Always landscape, so it fits under the grid without taking over the page.
-/// It shows each clip's still rather than playing them, which keeps it light.
+/// It snaps between each clip's still rather than playing them, which keeps it light.
+/// Each still is turned by the clip's own rotation, then cropped to fill the card.
 struct RecapPreview: View {
     /// Oldest first, as `Recap.days` returns them.
     let entries: [Entry]
-    let onTap: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var frames: [Frame] = []
 
-    private static let secondsPerClip = 0.5
+    private static let secondsPerClip = 1.5
 
     var body: some View {
-        Button(action: onTap) {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(.fill.tertiary)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .overlay { content }
-                // On the card, not each clip, so it stays still while the clips slide.
-                .overlay(alignment: .topLeading) {
-                    if !frames.isEmpty {
-                        Label("Last \(entries.count) Clips", systemImage: "play.fill")
-                            .font(.caption2.weight(.semibold))
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(.ultraThinMaterial, in: .capsule)
-                            .environment(\.colorScheme, .dark)
-                            .foregroundStyle(.white)
-                            .padding(8)
-                    }
-                }
-                .clipShape(.rect(cornerRadius: 12))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Preview of your last \(entries.count) clips")
-        .accessibilityHint("Opens Export")
+        RoundedRectangle(cornerRadius: 12)
+            .fill(.fill.tertiary)
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay { content }
+            .clipShape(.rect(cornerRadius: 12))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Your last \(entries.count) clips")
         .task(id: entries.map { "\($0.mediaPath)#\($0.quarterTurns)" }) {
             frames = await Self.loadFrames(for: entries.compactMap(FrameSource.init))
         }
@@ -54,13 +38,7 @@ struct RecapPreview: View {
             TimelineView(.periodic(from: .now, by: Self.secondsPerClip)) { context in
                 // From the clock rather than a counter, so it keeps going after a redraw.
                 let index = Int(context.date.timeIntervalSinceReferenceDate / Self.secondsPerClip) % frames.count
-                ZStack {
-                    // A new identity per clip, so each one slides in and pushes the last out.
-                    frameView(frames[index], index: index)
-                        .id(index)
-                        .transition(.push(from: .trailing))
-                }
-                .animation(.easeInOut(duration: 0.3), value: index)
+                frameView(frames[index], index: index)
             }
         }
     }

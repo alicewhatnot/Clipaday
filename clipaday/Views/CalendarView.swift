@@ -10,6 +10,8 @@ struct CalendarView: View {
     /// Today's clip, once the user has confirmed replacing it from the bottom button.
     @State private var replacingToday: Entry?
     @State private var isConfirmingReplaceToday = false
+    /// Fades out filled days so the ones still missing a clip stand out.
+    @State private var isShowingIncompleteOnly = false
     @Query private var entries: [Entry]
     @State private var today = DayKey.today
     @State private var month = CalendarMonth(containing: DayKey.today)
@@ -40,9 +42,11 @@ struct CalendarView: View {
                     .id(month)
                     .transition(.push(from: isMovingForward ? .trailing : .leading))
 
+                    calendarOptions
+
                     let recap = Recap.days(from: entriesByDay.keys, today: today).compactMap { entriesByDay[$0] }
                     if !recap.isEmpty {
-                        RecapPreview(entries: recap) { isShowingExport = true }
+                        RecapPreview(entries: recap)
                             .padding(.top, 8)
                     }
                 }
@@ -197,6 +201,49 @@ struct CalendarView: View {
         }
     }
 
+    private var calendarOptions: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Toggle(isOn: $isShowingIncompleteOnly.animation(.snappy)) {
+                    Label("Incomplete Days", systemImage: "calendar.badge.exclamationmark")
+                }
+                .toggleStyle(.button)
+                Spacer()
+                Button("Today", systemImage: "calendar") { showCurrentMonth() }
+                    .disabled(month == CalendarMonth(containing: today))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+
+            if isShowingIncompleteOnly {
+                Text(incompleteSummary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    /// Days in the shown month that have happened but have no clip.
+    private var incompleteDays: [DayKey] {
+        month.days.filter { $0 <= today && entriesByDay[$0] == nil }
+    }
+
+    private var incompleteSummary: String {
+        switch incompleteDays.count {
+        case 0: String(localized: "Every day this month so far has a clip.")
+        case 1: String(localized: "1 day this month has no clip.")
+        default: String(localized: "\(incompleteDays.count) days this month have no clip.")
+        }
+    }
+
+    private func showCurrentMonth() {
+        let current = CalendarMonth(containing: today)
+        guard month != current else { return }
+        isMovingForward = month.firstDay < current.firstDay
+        withAnimation(.snappy) { month = current }
+    }
+
     private var weekdayHeader: some View {
         let calendar = Calendar.current
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
@@ -218,7 +265,14 @@ struct CalendarView: View {
         let entry = entriesByDay[day]
         let isFuture = day > today
         NavigationLink(value: day) {
-            DayCell(day: day, entry: entry, isToday: day == today, isFuture: isFuture)
+            DayCell(
+                day: day,
+                entry: entry,
+                isToday: day == today,
+                isFuture: isFuture,
+                isFadedOut: isShowingIncompleteOnly && entry != nil,
+                isMissing: isShowingIncompleteOnly && entry == nil && !isFuture
+            )
         }
         .buttonStyle(.plain)
         .disabled(isFuture)
@@ -230,6 +284,10 @@ private struct DayCell: View {
     let entry: Entry?
     let isToday: Bool
     let isFuture: Bool
+    /// A filled day while only incomplete days are shown: no picture, and faded.
+    let isFadedOut: Bool
+    /// A past day with no clip while only incomplete days are shown: outlined.
+    let isMissing: Bool
 
     @State private var thumbnail: UIImage?
 
@@ -238,7 +296,7 @@ private struct DayCell: View {
             .fill(.fill.tertiary)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
-                if let thumbnail {
+                if let thumbnail, !isFadedOut {
                     // Cells are square, so turning the filled picture still covers the cell.
                     Image(uiImage: thumbnail)
                         .resizable()
@@ -249,17 +307,20 @@ private struct DayCell: View {
             .overlay(alignment: .topLeading) {
                 Text("\(day.day)")
                     .font(.caption2.weight(isToday ? .bold : .regular))
-                    .foregroundStyle(entry == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
-                    .shadow(color: entry == nil ? .clear : .black.opacity(0.5), radius: 2)
+                    .foregroundStyle(entry == nil || isFadedOut ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+                    .shadow(color: entry == nil || isFadedOut ? .clear : .black.opacity(0.5), radius: 2)
                     .padding(4)
             }
             .clipShape(.rect(cornerRadius: 8))
             .overlay {
                 if isToday {
                     RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                } else if isMissing {
+                    RoundedRectangle(cornerRadius: 8)
+                        .strokeBorder(Color.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
             }
-            .opacity(isFuture ? 0.4 : 1)
+            .opacity(isFuture ? 0.4 : isFadedOut ? 0.25 : 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .task(id: entry?.mediaPath) { await loadThumbnail() }
