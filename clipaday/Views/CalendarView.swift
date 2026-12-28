@@ -10,6 +10,7 @@ struct CalendarView: View {
     @State private var month = CalendarMonth(containing: DayKey.today)
     @State private var isShowingSettings = false
     @State private var isShowingCamera = false
+    @State private var isShowingExport = false
     @State private var path: [DayKey] = []
     /// Which way the grid slides when the month changes.
     @State private var isMovingForward = true
@@ -50,6 +51,10 @@ struct CalendarView: View {
                 DayView(day: day)
             }
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Export", systemImage: "film.stack") { isShowingExport = true }
+                        .disabled(entries.isEmpty)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
                 }
@@ -69,6 +74,7 @@ struct CalendarView: View {
                 }
             }
             .sheet(isPresented: $isShowingSettings) { SettingsView() }
+            .sheet(isPresented: $isShowingExport) { ExportView() }
             .fullScreenCover(isPresented: $isShowingCamera) { CameraScreen() }
             #if DEBUG
             // Testing aid: `simctl launch <device> <bundle id> -openDay 2027-01-01` opens that day.
@@ -77,6 +83,8 @@ struct CalendarView: View {
                     month = CalendarMonth(containing: day)
                     path = [day]
                 }
+                // `-openExport YES` opens the export screen.
+                if UserDefaults.standard.bool(forKey: "openExport") { isShowingExport = true }
             }
             #endif
             .onChange(of: scenePhase) { _, phase in
