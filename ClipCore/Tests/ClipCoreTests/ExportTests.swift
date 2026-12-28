@@ -1,0 +1,151 @@
+import Testing
+@testable import ClipCore
+
+struct ExportRatioTests {
+    @Test func recommendedFollowsThePreference() {
+        #expect(ExportRatio.recommended(for: .horizontal) == [.wide16x9, .standard4x3, .classic3x2, .square])
+        #expect(ExportRatio.recommended(for: .vertical) == [.tall9x16, .standard3x4, .classic2x3, .square])
+    }
+
+    @Test func othersAreEverythingElse() {
+        #expect(ExportRatio.others(for: .horizontal) == [.tall9x16, .standard3x4, .classic2x3])
+        #expect(ExportRatio.others(for: .vertical) == [.wide16x9, .standard4x3, .classic3x2])
+        for preference in FilmingPreference.allCases {
+            let all = ExportRatio.recommended(for: preference) + ExportRatio.others(for: preference)
+            #expect(Set(all) == Set(ExportRatio.allCases))
+            #expect(all.count == ExportRatio.allCases.count)
+        }
+    }
+
+    @Test func defaultsToFourByThreeEitherWay() {
+        #expect(ExportRatio.defaultRatio(for: .horizontal) == .standard4x3)
+        #expect(ExportRatio.defaultRatio(for: .vertical) == .standard3x4)
+    }
+
+    @Test(arguments: [
+        (ExportRatio.wide16x9, 1920, 1080),
+        (.standard4x3, 1440, 1080),
+        (.classic3x2, 1620, 1080),
+        (.square, 1080, 1080),
+        (.tall9x16, 1080, 1920),
+        (.standard3x4, 1080, 1440),
+        (.classic2x3, 1080, 1620),
+    ])
+    func renderSizes(ratio: ExportRatio, width: Int, height: Int) {
+        let size = ratio.renderSize
+        #expect(size.width == width && size.height == height)
+        #expect(size.width % 2 == 0 && size.height % 2 == 0)
+    }
+
+    @Test func orientationMatchesShape() {
+        #expect(ExportRatio.wide16x9.orientation == .horizontal)
+        #expect(ExportRatio.tall9x16.orientation == .vertical)
+        #expect(ExportRatio.square.orientation == .square)
+    }
+}
+
+struct ExportRangeTests {
+    private let wednesday = DayKey("2027-01-06")!
+
+    @Test func weekStartsOnTheLocaleFirstWeekday() {
+        let mondayFirst = ExportRange.week(containing: wednesday, firstWeekday: 2)
+        #expect(mondayFirst.start.string == "2027-01-04")
+        #expect(mondayFirst.end.string == "2027-01-10")
+        let sundayFirst = ExportRange.week(containing: wednesday, firstWeekday: 1)
+        #expect(sundayFirst.start.string == "2027-01-03")
+        #expect(sundayFirst.end.string == "2027-01-09")
+        #expect(mondayFirst.days.count == 7)
+    }
+
+    @Test func weekCanSpanTwoYears() {
+        let range = ExportRange.week(containing: DayKey("2027-01-01")!, firstWeekday: 2)
+        #expect(range.start.string == "2026-12-28")
+        #expect(range.end.string == "2027-01-03")
+    }
+
+    @Test func monthAndYearCoverEveryDay() {
+        #expect(ExportRange.month(containing: DayKey("2028-02-10")!).days.count == 29)
+        #expect(ExportRange.year(containing: wednesday).days.count == 365)
+        #expect(ExportRange.year(containing: DayKey("2028-06-01")!).days.count == 366)
+    }
+
+    @Test func customRangeIsInclusiveAndOrdered() {
+        let range = ExportRange(from: DayKey("2027-01-10")!, to: DayKey("2027-01-08")!)
+        #expect(range.start.string == "2027-01-08")
+        #expect(range.days.map(\.string) == ["2027-01-08", "2027-01-09", "2027-01-10"])
+        #expect(range.contains(DayKey("2027-01-09")!))
+        #expect(!range.contains(DayKey("2027-01-11")!))
+        #expect(ExportRange(from: wednesday, to: wednesday).days == [wednesday])
+    }
+}
+
+struct ExportTimingTests {
+    @Test func usesTheStartOfAVideo() {
+        let window = ExportTiming.window(clipLength: 1, sourceDuration: 10)
+        #expect(window.start == 0 && window.duration == 1)
+    }
+
+    @Test func shortClipsAreUsedWhole() {
+        let window = ExportTiming.window(clipLength: 2, sourceDuration: 0.8)
+        #expect(window.start == 0 && window.duration == 0.8)
+    }
+
+    @Test func livePhotoWindowIsCentredOnTheStill() {
+        let window = ExportTiming.window(clipLength: 1, sourceDuration: 3, focusTime: 1.5)
+        #expect(window.start == 1 && window.duration == 1)
+    }
+
+    @Test func centredWindowStaysInsideTheClip() {
+        let early = ExportTiming.window(clipLength: 2, sourceDuration: 3, focusTime: 0.2)
+        #expect(early.start == 0 && early.duration == 2)
+        let late = ExportTiming.window(clipLength: 2, sourceDuration: 3, focusTime: 2.9)
+        #expect(late.start == 1 && late.duration == 2)
+    }
+
+    @Test func emptyInputsGiveNothing() {
+        #expect(ExportTiming.window(clipLength: 1, sourceDuration: 0) == (0, 0))
+        #expect(ExportTiming.window(clipLength: 0, sourceDuration: 3) == (0, 0))
+    }
+
+    @Test func framesAtThirtyPerSecond() {
+        #expect(ExportTiming.frameCount(duration: 1) == 30)
+        #expect(ExportTiming.frameCount(duration: 0.5) == 15)
+        #expect(ExportTiming.frameCount(duration: 0.8) == 24)
+        #expect(ExportTiming.frameCount(duration: 0.001) == 1)
+    }
+
+    @Test func aFullYearAtOneSecondIsAboutSixMinutes() {
+        let frames = Array(repeating: ExportTiming.frameCount(duration: 1), count: 365)
+        #expect(ExportTiming.totalDuration(frameCounts: frames) == 365)
+    }
+}
+
+struct ExportSettingsTests {
+    private let base = ExportSettings(clipLength: 1, ratio: .standard4x3, framing: .fit)
+    private let path = "Media/A.heic"
+
+    @Test func cacheKeyIsStableForTheSameInputs() {
+        #expect(base.segmentCacheKey(mediaPath: path, kind: .livePhoto) == base.segmentCacheKey(mediaPath: path, kind: .livePhoto))
+    }
+
+    @Test func cacheKeyChangesWithEveryInput() {
+        let key = base.segmentCacheKey(mediaPath: path, kind: .livePhoto)
+        var other = base
+        other.clipLength = 2
+        #expect(other.segmentCacheKey(mediaPath: path, kind: .livePhoto) != key)
+        other = base
+        other.ratio = .wide16x9
+        #expect(other.segmentCacheKey(mediaPath: path, kind: .livePhoto) != key)
+        other = base
+        other.framing = .fill
+        #expect(other.segmentCacheKey(mediaPath: path, kind: .livePhoto) != key)
+        #expect(base.segmentCacheKey(mediaPath: "Media/B.heic", kind: .livePhoto) != key, "a replaced clip has a new path")
+        #expect(base.segmentCacheKey(mediaPath: path, kind: .photo) != key)
+    }
+
+    @Test func defaultsToOneSecondFit() {
+        let settings = ExportSettings(ratio: .standard3x4)
+        #expect(settings.clipLength == 1)
+        #expect(settings.framing == .fit)
+    }
+}
