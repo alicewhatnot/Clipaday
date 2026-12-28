@@ -156,7 +156,9 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
   - `-openExport YES` opens the export screen; add `-runExport YES` to start exporting straight away
-  - `-openCamera YES` opens the camera
+  - `-openCamera YES` opens the camera, with an on-screen readout of the session's state; add `-autoCapture YES` to take one Live Photo into `Documents/debug-capture.*` without making an entry
+  - On Viridis: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openCamera YES` (the `--` is needed). Screenshot with `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`, and copy files with `xcrun devicectl device copy from --domain-type appDataContainer`.
+  - A black camera in these tests may just mean the phone is lying face-down: compare with Apple's Camera app (`com.apple.camera`) before treating it as a bug.
 - **Logs:** capture, import and export log under subsystem `clipaday` (categories `camera`, `import`, `export`).
 - **Physical device:** the test iPhone is called **Viridis**. Camera, Live Photo and rotation-lock checks are done on it. `scripts/run-sim.sh Viridis` builds, signs, installs and launches on it; the phone must be connected (cable or same Wi-Fi) and unlocked.
 - Build output goes to `~/Library/Developer/Xcode/DerivedData`, not the repo: this folder is under `~/Documents`, and iCloud Drive's extended attributes make code signing fail there.
