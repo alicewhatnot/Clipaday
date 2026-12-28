@@ -39,15 +39,6 @@ struct CalendarView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .padding()
-            .contentShape(.rect)
-            // Simultaneous so taps on days still work.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 30).onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
-                    showMonth(byAdding: dx < 0 ? 1 : -1)
-                }
-            )
             .clipped()
             // No title: the calendar speaks for itself.
             .toolbarTitleDisplayMode(.inline)
@@ -205,6 +196,17 @@ struct CalendarView: View {
             }
             .id(month)
             .transition(.push(from: isMovingForward ? .trailing : .leading))
+            // Swiping the grid changes month. Only the grid: on the whole page it also
+            // caught flicks of the month strip, cutting them short after one month.
+            .contentShape(.rect)
+            // Simultaneous so taps on days still work.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 30).onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                    showMonth(byAdding: dx < 0 ? 1 : -1)
+                }
+            )
 
             calendarOptions
 
