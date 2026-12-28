@@ -273,6 +273,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound for your Live Photos and videos. You can still capture without it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Auto Import looks through your photo library for a photo or video from each day. Nothing leaves your phone.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -314,6 +315,7 @@
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound for your Live Photos and videos. You can still capture without it.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
+				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Auto Import looks through your photo library for a photo or video from each day. Nothing leaves your phone.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;

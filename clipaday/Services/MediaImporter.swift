@@ -7,7 +7,8 @@ import UniformTypeIdentifiers
 
 /// Brings a photo, video or Live Photo from the photo picker into app storage.
 ///
-/// Uses only what the picker hands over, so no photo library permission is needed.
+/// Picker imports use only what the picker hands over, so need no photo library
+/// permission. Only Auto Import (`importAsset`) needs read access.
 /// Files are kept exactly as they come; the picker must use `.current` encoding so
 /// HEIC and HEVC aren't converted on the way in.
 nonisolated enum MediaImporter {
@@ -17,6 +18,15 @@ nonisolated enum MediaImporter {
         let kind: MediaKind
         let media: StoredMedia
         let displaySize: DisplaySize
+
+        /// When it was taken, from the file's own metadata. Nil if it has none.
+        func captureTime() async -> CaptureTime? {
+            guard let url = try? MediaStore.url(for: media.mediaPath) else { return nil }
+            return switch kind {
+            case .video: await MediaInspector.captureTime(ofVideoAt: url)
+            case .photo, .livePhoto: MediaInspector.captureTime(ofImageAt: url)
+            }
+        }
     }
 
     enum ImportError: LocalizedError {
@@ -53,6 +63,32 @@ nonisolated enum MediaImporter {
         }
     }
 
+    /// Imports a library asset found by Auto Import. Needs read access to the library.
+    /// Always uses the original resources, not edits, so a Live Photo's two halves
+    /// still pair and nothing is re-encoded.
+    static func importAsset(withIdentifier identifier: String) async throws -> ImportedMedia {
+        guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [identifier], options: nil).firstObject else {
+            throw ImportError.unsupported
+        }
+        let resources = PHAssetResource.assetResources(for: asset)
+        if asset.mediaSubtypes.contains(.photoLive),
+           let still = resources.first(where: { $0.type == .photo }),
+           let movie = resources.first(where: { $0.type == .pairedVideo }) {
+            return try await importLivePhoto(still: still, movie: movie)
+        }
+        if asset.mediaType == .video, let video = resources.first(where: { $0.type == .video }) {
+            let url = try await writeToTemporaryFile(video)
+            let size = try await MediaInspector.displaySize(ofVideoAt: url)
+            return ImportedMedia(kind: .video, media: try MediaStore.adoptFile(at: url), displaySize: size)
+        }
+        if let still = resources.first(where: { $0.type == .photo }) {
+            let url = try await writeToTemporaryFile(still)
+            let size = try MediaInspector.displaySize(ofImageAt: url)
+            return ImportedMedia(kind: .photo, media: try MediaStore.adoptFile(at: url), displaySize: size)
+        }
+        throw ImportError.unsupported
+    }
+
     // MARK: - Private
 
     /// The picker gives a `PHLivePhoto`; its still and paired video are written out
@@ -64,7 +100,10 @@ nonisolated enum MediaImporter {
         guard let still = resources.first(where: { $0.type == .photo }),
               let movie = resources.first(where: { $0.type == .pairedVideo })
         else { return nil }
+        return try await importLivePhoto(still: still, movie: movie)
+    }
 
+    private static func importLivePhoto(still: PHAssetResource, movie: PHAssetResource) async throws -> ImportedMedia {
         let stillURL = try await writeToTemporaryFile(still)
         let movieURL = try await writeToTemporaryFile(movie)
 

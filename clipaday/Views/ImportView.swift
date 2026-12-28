@@ -1,0 +1,466 @@
+import ClipCore
+import PhotosUI
+import SwiftData
+import SwiftUI
+
+/// Every way of bringing clips in from the photo library, on one page like Settings.
+struct ImportView: View {
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.modelContext) private var modelContext
+    @Environment(\.openURL) private var openURL
+    @AppStorage(AppSettings.importPriority) private var priorityRaw = MediaPriority.default.storageString
+    @AppStorage(AppSettings.importPreferredMinutes) private var preferredMinutes = ImportPlanner.defaultPreferredMinute
+
+    @State private var rangeKind: ExportRange.Kind = .month
+    @State private var customStart = DayKey.today.adding(days: -6).startDate(in: .current)
+    @State private var customEnd = Date.now
+
+    @State private var chosenItems: [PhotosPickerItem] = []
+    @State private var pendingBatch: PreparedBatch?
+    @State private var isConfirmingBatch = false
+
+    @State private var singleDay = Date.now
+    @State private var singleItem: PhotosPickerItem?
+    @State private var isPickingSingle = false
+    @State private var singleDayToReplace: Entry?
+    @State private var isReplacingSingle = false
+
+    @State private var progress: ImportProgress?
+    @State private var work: Task<Void, Never>?
+    @State private var summary: ImportSummary?
+    @State private var isAccessDenied = false
+    @State private var errorMessage: String?
+
+    private var service: ImportService { ImportService(context: modelContext) }
+    private var priority: MediaPriority { MediaPriority(storageString: priorityRaw) }
+    private var isWorking: Bool { work != nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let progress {
+                    progressSection(progress)
+                }
+                if let summary {
+                    ImportSummarySection(summary: summary)
+                }
+                autoImportSection
+                choosePhotosSection
+                preferenceSection
+                singleDaySection
+            }
+            // Always editing, so the media order shows drag handles. Only that list has
+            // onMove, so no other row changes.
+            .environment(\.editMode, .constant(.active))
+            .disabled(pendingBatch != nil)
+            .navigationTitle("Import")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                        .disabled(isWorking || pendingBatch != nil)
+                }
+            }
+            .interactiveDismissDisabled(isWorking || pendingBatch != nil)
+            .onChange(of: chosenItems) { _, items in
+                guard !items.isEmpty else { return }
+                chosenItems = []
+                prepareChosen(items)
+            }
+            .confirmationDialog(
+                batchReplaceTitle,
+                isPresented: $isConfirmingBatch,
+                titleVisibility: .visible,
+                presenting: pendingBatch
+            ) { batch in
+                Button("Replace \(batch.filledDays.count) Days", role: .destructive) { commit(replacingFilled: true) }
+                Button("Keep Existing Clips") { commit(replacingFilled: false) }
+                Button("Cancel Import", role: .cancel) { cancelBatch() }
+            } message: { batch in
+                Text(batchReplaceMessage(batch))
+            }
+            .confirmationDialog(
+                "Replace This Day's Clip?",
+                isPresented: $isReplacingSingle,
+                titleVisibility: .visible,
+                presenting: singleDayToReplace
+            ) { _ in
+                Button("Choose a Replacement") { isPickingSingle = true }
+                Button("Cancel", role: .cancel) { singleDayToReplace = nil }
+            } message: { entry in
+                Text("The current clip will be removed once the new one is saved. \(DayView.copyNote(for: entry))")
+            }
+            .photosPicker(
+                isPresented: $isPickingSingle,
+                selection: $singleItem,
+                matching: .any(of: [.images, .videos, .livePhotos]),
+                preferredItemEncoding: .current
+            )
+            .onChange(of: singleItem) { _, item in
+                guard let item else { return }
+                importSingle(item)
+            }
+            .alert(
+                "Couldn't Import",
+                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
+                actions: { Button("OK", role: .cancel) {} },
+                message: { Text(errorMessage ?? "") }
+            )
+            #if DEBUG
+            .onAppear {
+                // `-autoImport week|month|year` runs Auto Import straight away.
+                if let raw = UserDefaults.standard.string(forKey: "autoImport"), let kind = ExportRange.Kind(rawValue: raw), work == nil {
+                    rangeKind = kind
+                    importFromLibrary()
+                }
+            }
+            #endif
+        }
+    }
+
+    // MARK: - Sections
+
+    private var autoImportSection: some View {
+        Section {
+            Picker("Range", selection: $rangeKind) {
+                Text("Week").tag(ExportRange.Kind.week)
+                Text("Month").tag(ExportRange.Kind.month)
+                Text("Year").tag(ExportRange.Kind.year)
+                Text("Custom").tag(ExportRange.Kind.custom)
+            }
+            .pickerStyle(.segmented)
+            .listRowSeparator(.hidden)
+
+            if rangeKind == .custom {
+                DatePicker("From", selection: $customStart, in: ...Date.now, displayedComponents: .date)
+                DatePicker("To", selection: $customEnd, in: customStart...Date.now, displayedComponents: .date)
+            }
+
+            LabeledContent(rangeDescription, value: dayCountText(autoRange.dayCount))
+
+            Button("Import from Library", systemImage: "photo.stack") { importFromLibrary() }
+                .disabled(isWorking)
+        } header: {
+            Text("Auto Import")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                DateTakenNote()
+                Text("Finds one photo or video for each empty day, up to today. Days that already have a clip aren't changed.")
+                if isAccessDenied {
+                    Button("Allow Photo Access in Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                    }
+                    .font(.footnote)
+                }
+            }
+        }
+    }
+
+    private var choosePhotosSection: some View {
+        Section {
+            PhotosPicker(
+                selection: $chosenItems,
+                matching: .any(of: [.images, .videos, .livePhotos]),
+                preferredItemEncoding: .current
+            ) {
+                Label("Choose Photos and Videos", systemImage: "checkmark.circle")
+            }
+            .disabled(isWorking)
+        } header: {
+            Text("Choose Photos")
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                DateTakenNote()
+                Text("Each one goes on the day it was taken. You'll be asked before any day that already has a clip is replaced.")
+            }
+        }
+    }
+
+    private var preferenceSection: some View {
+        Section {
+            ForEach(priority.order, id: \.self) { kind in
+                Label(kind.pluralTitle, systemImage: kind.systemImage)
+            }
+            .onMove { source, destination in
+                var order = priority.order
+                order.move(fromOffsets: source, toOffset: destination)
+                priorityRaw = MediaPriority(order: order).storageString
+            }
+            DatePicker("Closest To", selection: preferredTime, displayedComponents: .hourAndMinute)
+        } header: {
+            Text("When a Day Has More Than One")
+        } footer: {
+            Text("Drag to choose which kind is used first. Among those, the one taken closest to this time is used. Applies to Auto Import and Choose Photos.")
+        }
+    }
+
+    private var singleDaySection: some View {
+        Section {
+            DatePicker("Day", selection: $singleDay, in: ...Date.now, displayedComponents: .date)
+            Button("Choose Photo or Video", systemImage: "photo.on.rectangle") { chooseForSingleDay() }
+                .disabled(isWorking)
+        } header: {
+            Text("Add to One Day")
+        } footer: {
+            Text("Use any photo or video for the day you pick, whenever it was taken.")
+        }
+    }
+
+    private func progressSection(_ progress: ImportProgress) -> some View {
+        Section {
+            if progress.total == 0 {
+                LabeledContent(progress.title) { ProgressView() }
+            } else {
+                ProgressView(value: Double(progress.done), total: Double(progress.total)) {
+                    Text(progress.title)
+                } currentValueLabel: {
+                    Text("\(progress.done) of \(progress.total)")
+                }
+            }
+            Button("Stop") { work?.cancel() }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func importFromLibrary() {
+        isAccessDenied = false
+        let range = autoRange
+        let priority = priority
+        let minute = preferredMinutes
+        run(String(localized: "Importing from your library…")) { report in
+            do {
+                summary = try await service.importFromLibrary(range: range, priority: priority, preferredMinute: minute, progress: report)
+            } catch ImportService.AccessError.denied {
+                isAccessDenied = true
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func prepareChosen(_ items: [PhotosPickerItem]) {
+        let priority = priority
+        let minute = preferredMinutes
+        run(String(localized: "Reading photos…")) { report in
+            let batch = await service.prepare(items, priority: priority, preferredMinute: minute, progress: report)
+            if batch.wasStopped {
+                service.discard(batch)
+            } else if batch.filledDays.isEmpty {
+                summary = service.commit(batch, replacingFilled: false)
+            } else {
+                pendingBatch = batch
+                isConfirmingBatch = true
+            }
+        }
+    }
+
+    private func commit(replacingFilled: Bool) {
+        guard let batch = pendingBatch else { return }
+        pendingBatch = nil
+        summary = service.commit(batch, replacingFilled: replacingFilled)
+    }
+
+    private func cancelBatch() {
+        guard let batch = pendingBatch else { return }
+        pendingBatch = nil
+        service.discard(batch)
+    }
+
+    private func chooseForSingleDay() {
+        let day = DayKey(date: singleDay, timeZone: .current)
+        if let entry = try? EntryStore(context: modelContext).entry(for: day) {
+            singleDayToReplace = entry
+            isReplacingSingle = true
+        } else {
+            singleDayToReplace = nil
+            isPickingSingle = true
+        }
+    }
+
+    private func importSingle(_ item: PhotosPickerItem) {
+        let day = DayKey(date: singleDay, timeZone: .current)
+        let replacing = singleDayToReplace != nil
+        run(String(localized: "Importing…")) { _ in
+            defer {
+                singleItem = nil
+                singleDayToReplace = nil
+            }
+            do {
+                try await service.importItem(item, into: day, replacing: replacing)
+                var result = ImportSummary(source: .chosen)
+                if replacing { result.replaced = 1 } else { result.added = 1 }
+                summary = result
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// Runs one import at a time, showing its progress and letting it be stopped.
+    private func run(_ title: String, _ operation: @escaping (@escaping ImportService.Progress) async -> Void) {
+        summary = nil
+        progress = ImportProgress(title: title)
+        work = Task {
+            await operation { done, total in
+                progress = ImportProgress(title: title, done: done, total: total)
+            }
+            progress = nil
+            work = nil
+        }
+    }
+
+    // MARK: - Text
+
+    private var autoRange: ExportRange {
+        let today = DayKey.today
+        guard rangeKind == .custom else {
+            return .soFar(rangeKind, today: today, firstWeekday: Calendar.current.firstWeekday)
+        }
+        let start = min(DayKey(date: customStart, timeZone: .current), today)
+        let end = min(DayKey(date: customEnd, timeZone: .current), today)
+        return ExportRange(from: start, to: end)
+    }
+
+    private var rangeDescription: String {
+        let range = autoRange
+        let start = range.start.startDate(in: .current)
+        let startText = start.formatted(.dateTime.weekday(.wide).day().month(.wide))
+        if range.end == DayKey.today {
+            return String(localized: "\(startText) to today")
+        }
+        return String(localized: "\(startText) to \(range.end.startDate(in: .current).formatted(.dateTime.day().month(.wide).year()))")
+    }
+
+    private func dayCountText(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 day") : String(localized: "\(count) days")
+    }
+
+    private var batchReplaceTitle: String {
+        let count = pendingBatch?.filledDays.count ?? 0
+        return count == 1 ? String(localized: "Replace 1 Day?") : String(localized: "Replace \(count) Days?")
+    }
+
+    private func batchReplaceMessage(_ batch: PreparedBatch) -> String {
+        let filled = batch.filledDays.count
+        var text = filled == 1
+            ? String(localized: "1 of the days these were taken on already has a clip.")
+            : String(localized: "\(filled) of the days these were taken on already have a clip.")
+        if batch.onlyCopies > 0 {
+            text += " " + String(localized: "\(batch.onlyCopies) of those were taken in the app and haven't been saved to Photos, so they'd be gone for good.")
+        }
+        return text
+    }
+
+    private var preferredTime: Binding<Date> {
+        Binding {
+            let time = ReminderTime(minutesSinceMidnight: preferredMinutes)
+            return Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: .now) ?? .now
+        } set: { date in
+            let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+            preferredMinutes = (parts.hour ?? 14) * 60 + (parts.minute ?? 0)
+        }
+    }
+}
+
+private struct ImportProgress {
+    var title: String
+    var done = 0
+    var total = 0
+}
+
+/// Says plainly that the day comes from the photo's own date, not from where it's added.
+private struct DateTakenNote: View {
+    var body: some View {
+        Label("Uses the date each photo or video was taken", systemImage: "calendar.badge.clock")
+            .font(.footnote.weight(.semibold))
+    }
+}
+
+/// The result of an import: a few counts, and the days that need attention, grouped
+/// into runs and folded away so a year-long import still fits.
+private struct ImportSummarySection: View {
+    let summary: ImportSummary
+
+    var body: some View {
+        Section {
+            row("Added", summary.added, systemImage: "checkmark.circle")
+            if summary.replaced > 0 {
+                row("Replaced", summary.replaced, systemImage: "arrow.triangle.2.circlepath")
+            }
+            if summary.kept > 0 {
+                row("Already had a clip", summary.kept, systemImage: "calendar")
+            }
+            if summary.notUsed > 0 {
+                row("Not used, same day as another", summary.notUsed, systemImage: "square.stack")
+            }
+            if summary.undated > 0 {
+                row("No date taken", summary.undated, systemImage: "calendar.badge.exclamationmark")
+            }
+            if summary.failedItems > 0 {
+                row("Couldn't be read", summary.failedItems, systemImage: "exclamationmark.circle")
+            }
+            if !summary.missingDays.isEmpty {
+                DayRunsDisclosure(
+                    title: dayText(summary.missingDays.count, one: "1 day with nothing to import", other: "days with nothing to import"),
+                    systemImage: "calendar.badge.minus",
+                    days: summary.missingDays
+                )
+            }
+            if !summary.failedDays.isEmpty {
+                DayRunsDisclosure(
+                    title: dayText(summary.failedDays.count, one: "1 day couldn't be copied", other: "days couldn't be copied"),
+                    systemImage: "icloud.slash",
+                    days: summary.failedDays
+                )
+            }
+        } header: {
+            Text(summary.wasStopped ? "Import Stopped" : "Import Finished")
+        } footer: {
+            if summary.isLimitedAccess {
+                Text("Only the photos you've shared with the app were searched. Allow full access in Settings to search your whole library.")
+            } else if !summary.failedDays.isEmpty {
+                Text("Clips stored only in iCloud need a connection to copy. Try those days again later.")
+            }
+        }
+    }
+
+    private func row(_ title: LocalizedStringKey, _ count: Int, systemImage: String) -> some View {
+        LabeledContent {
+            Text(count, format: .number)
+        } label: {
+            Label(title, systemImage: systemImage)
+        }
+    }
+
+    private func dayText(_ count: Int, one: String.LocalizationValue, other: String) -> String {
+        count == 1 ? String(localized: one) : "\(count.formatted()) \(other)"
+    }
+}
+
+private struct DayRunsDisclosure: View {
+    let title: String
+    let systemImage: String
+    let days: [DayKey]
+
+    var body: some View {
+        DisclosureGroup {
+            ForEach(ExportRange.runs(of: days), id: \.self) { run in
+                LabeledContent(text(for: run), value: run.dayCount > 1 ? "\(run.dayCount) days" : "")
+            }
+        } label: {
+            Label(title, systemImage: systemImage)
+        }
+    }
+
+    private func text(for run: ExportRange) -> String {
+        let thisYear = DayKey.today.year
+        func format(_ day: DayKey) -> String {
+            let date = day.startDate(in: .current)
+            return day.year == thisYear
+                ? date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                : date.formatted(.dateTime.day().month(.abbreviated).year())
+        }
+        return run.start == run.end ? format(run.start) : "\(format(run.start)) – \(format(run.end))"
+    }
+}

@@ -11,6 +11,7 @@ struct CalendarView: View {
     @State private var isShowingSettings = false
     @State private var isShowingCamera = false
     @State private var isShowingExport = false
+    @State private var isShowingImport = false
     @State private var path: [DayKey] = []
     /// Which way the grid slides when the month changes.
     @State private var isMovingForward = true
@@ -51,8 +52,10 @@ struct CalendarView: View {
                 DayView(day: day)
             }
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Export", systemImage: "film.stack") { isShowingExport = true }
+                // Words rather than icons: the two are easy to mix up as symbols.
+                ToolbarItemGroup(placement: .topBarLeading) {
+                    Button("Import") { isShowingImport = true }
+                    Button("Export") { isShowingExport = true }
                         .disabled(entries.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -75,6 +78,7 @@ struct CalendarView: View {
             }
             .sheet(isPresented: $isShowingSettings) { SettingsView() }
             .sheet(isPresented: $isShowingExport) { ExportView() }
+            .sheet(isPresented: $isShowingImport) { ImportView() }
             .fullScreenCover(isPresented: $isShowingCamera) { CameraScreen() }
             #if DEBUG
             // Testing aid: `simctl launch <device> <bundle id> -openDay 2027-01-01` opens that day.
@@ -85,6 +89,8 @@ struct CalendarView: View {
                 }
                 // `-openExport YES` opens the export screen.
                 if UserDefaults.standard.bool(forKey: "openExport") { isShowingExport = true }
+                // `-openImport YES` opens the import screen.
+                if UserDefaults.standard.bool(forKey: "openImport") { isShowingImport = true }
             }
             #endif
             .onChange(of: scenePhase) { _, phase in

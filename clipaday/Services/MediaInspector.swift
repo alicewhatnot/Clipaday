@@ -37,4 +37,41 @@ nonisolated enum MediaInspector {
             rotationDegrees: degrees
         )
     }
+
+    // MARK: - When it was taken
+
+    /// From EXIF `DateTimeOriginal`, in the time zone the photo was taken in when the
+    /// camera recorded one. Nil when the photo has no date, e.g. a saved image.
+    static func captureTime(ofImageAt url: URL) -> CaptureTime? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else { return nil }
+        let exif = properties[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        let tiff = properties[kCGImagePropertyTIFFDictionary] as? [CFString: Any]
+        guard let stamp = exif?[kCGImagePropertyExifDateTimeOriginal] as? String
+            ?? tiff?[kCGImagePropertyTIFFDateTime] as? String
+        else { return nil }
+        let offset = exif?[kCGImagePropertyExifOffsetTimeOriginal] as? String
+        return CaptureTime(exifDateTime: stamp, offset: offset, fallbackTimeZone: .current)
+    }
+
+    /// From the QuickTime creation date, which iPhones write in local time with its
+    /// offset; otherwise the container's creation date in the current time zone.
+    static func captureTime(ofVideoAt url: URL) async -> CaptureTime? {
+        let asset = AVURLAsset(url: url)
+        if let metadata = try? await asset.load(.metadata),
+           let item = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .quickTimeMetadataCreationDate).first,
+           let string = try? await item.load(.stringValue),
+           let time = CaptureTime(iso8601: string, fallbackTimeZone: .current) {
+            return time
+        }
+        guard let item = try? await asset.load(.creationDate) else { return nil }
+        if let date = try? await item.load(.dateValue) {
+            return CaptureTime(date: date, timeZone: .current)
+        }
+        if let string = try? await item.load(.stringValue) {
+            return CaptureTime(iso8601: string, fallbackTimeZone: .current)
+        }
+        return nil
+    }
 }

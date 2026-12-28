@@ -128,7 +128,7 @@ struct DayView: View {
     }
 
     /// Says plainly whether removing the app's copy loses the clip for good.
-    private static func copyNote(for entry: Entry) -> String {
+    static func copyNote(for entry: Entry) -> String {
         if entry.isOnlyCopy {
             String(localized: "It was taken in the app and hasn't been saved to Photos, so it will be gone for good.")
         } else if entry.origin == .inApp {
@@ -176,33 +176,7 @@ struct DayView: View {
             pickerItem = nil
         }
         do {
-            let store = EntryStore(context: modelContext)
-            let today = DayKey.today
-            let existing = try store.entry(for: day)
-            // Check first so a filled or future day never leaves an unused file behind.
-            if let existing, isReplacing {
-                try EntryRules.validateReplacement(.importMedia, for: day, today: today)
-                let imported = try await MediaImporter.importItem(item)
-                try store.replace(
-                    existing,
-                    with: .importMedia,
-                    today: today,
-                    kind: imported.kind,
-                    media: imported.media,
-                    displaySize: imported.displaySize
-                )
-            } else {
-                try EntryRules.validate(.importMedia, for: day, today: today, isFilled: existing != nil)
-                let imported = try await MediaImporter.importItem(item)
-                try store.add(
-                    .importMedia,
-                    day: day,
-                    today: today,
-                    kind: imported.kind,
-                    media: imported.media,
-                    displaySize: imported.displaySize
-                )
-            }
+            try await ImportService(context: modelContext).importItem(item, into: day, replacing: isReplacing)
         } catch {
             errorMessage = error.localizedDescription
         }

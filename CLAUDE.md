@@ -68,9 +68,16 @@ Do not add third-party dependencies without asking.
 - The photo picker doesn't reliably report a Live Photo content type. Try loading `PHLivePhoto` first and fall back to a still only when there's no paired video.
 
 ### Permissions
-- `PhotosPicker` does not need full library access, so do not request it.
+- `PhotosPicker` does not need full library access, so do not request it for picker imports.
+- Auto Import is the one feature that reads the library (`NSPhotoLibraryUsageDescription`), asked for only when it's used. With limited access it searches only the shared photos and says so.
 - Saving to the camera roll only needs add-only access.
-- Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`.
+- Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
+
+### Import
+- Chosen photos are placed by their own metadata (EXIF `DateTimeOriginal` with its offset, or the QuickTime creation date), so the day is the one they were taken on, wherever that was.
+- Auto Import finds candidates by the library's `creationDate`, which has no time zone, so it works out the day in the phone's current time zone.
+- Auto Import never replaces a clip. Choose Photos replaces filled days only after confirmation, warning when an in-app clip that isn't in Photos would be lost.
+- Keep the import summary a fixed size: counts, plus missing or failed days grouped into runs. A year can be 365 items.
 
 ### Notifications
 - iOS keeps at most 64 pending local notifications per app.
@@ -120,6 +127,12 @@ Do not add third-party dependencies without asking.
   - Live preview, with Fit (blurred background, default) and Fill (crop).
   - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
 - [ ] Replace, delete and backfill days (built early so Phase 0 can be tested; needs a device test before ticking)
+- [ ] Import screen (built; Auto Import checked in the simulator, needs a device test):
+  - Auto Import for this week, month or year so far, or a custom range. Never replaces a clip.
+  - Choose Photos: a batch, each placed on the day it was taken, replacing filled days after confirmation.
+  - Add to One Day: any photo or video for a chosen day.
+  - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
+  - The summary stays a fixed size, with missing days grouped into runs.
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on
@@ -156,6 +169,7 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
   - `-openExport YES` opens the export screen; add `-runExport YES` to start exporting straight away
+  - `-openImport YES` opens the import screen; add `-autoImport week|month|year` to run Auto Import straight away
   - On Viridis, pass them after `--`: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openDay 2027-01-01`
 - **Device screenshots and files:** `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`; copy app files with `xcrun devicectl device copy from --domain-type appDataContainer`.
 - **A black camera may be the device, not the app.** Compare with Apple's Camera app (`com.apple.camera`) before debugging the app's camera code.
