@@ -27,6 +27,8 @@ enum AppSettings {
     static let importSource = "importSource"
     /// Minutes since midnight; Import prefers the clip taken closest to this time.
     static let importPreferredMinutes = "importPreferredMinutes"
+    /// Whether the home page shows the gallery of squares rather than the calendar.
+    static let showsGallery = "showsGallery"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.

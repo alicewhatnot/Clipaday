@@ -24,6 +24,8 @@ struct CalendarView: View {
     @State private var openDay: DayKey?
     /// Which way the grid slides when the month changes.
     @State private var isMovingForward = true
+    /// Clips as a gallery of squares instead of the calendar. Remembered.
+    @AppStorage(AppSettings.showsGallery) private var isShowingGallery = false
     private let router = AppRouter.shared
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
@@ -35,9 +37,34 @@ struct CalendarView: View {
             // centred on an iPad.
             GeometryReader { geometry in
                 let width = calendarWidth(fitting: geometry.size)
-                calendar(width: width)
-                    .frame(width: width)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                VStack(spacing: 12) {
+                    // The month wheel with the view toggle beside it. The wheel fades out
+                    // before the button, so they never overlap.
+                    HStack(spacing: 8) {
+                        recentMonths
+                        Button(
+                            isShowingGallery ? "Show Calendar" : "Show Gallery",
+                            systemImage: isShowingGallery ? "calendar" : "square.grid.2x2"
+                        ) {
+                            withAnimation(.snappy) { isShowingGallery.toggle() }
+                        }
+                        .labelStyle(.iconOnly)
+                        .font(.title3)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                        .contentTransition(.symbolEffect(.replace))
+                        .sensoryFeedback(.selection, trigger: isShowingGallery)
+                    }
+                    .frame(width: isShowingGallery ? nil : width)
+
+                    if isShowingGallery {
+                        GalleryGrid(entriesByDay: entriesByDay, today: today, month: $month) { openDay = $0 }
+                    } else {
+                        calendar(width: width)
+                            .frame(width: width)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .padding()
             .clipped()
@@ -152,7 +179,7 @@ struct CalendarView: View {
             .buttonStyle(EdgeButtonStyle(tint: theme.accentColor))
         }
         .frame(maxWidth: 520)
-        .padding(.horizontal, EdgeButtonStyle.margin)
+        .padding(.horizontal, EdgeButtonStyle.sideMargin)
         // The same gap below as at the sides, so the button sits evenly in the display's
         // rounded corner. That's lower than the safe area, which keeps clear of the home
         // indicator, so the difference is taken back.
@@ -195,7 +222,6 @@ struct CalendarView: View {
 
     private func calendar(width: CGFloat) -> some View {
         VStack(spacing: 12) {
-            recentMonths
             monthHeader
             weekdayHeader
             LazyVGrid(columns: columns, spacing: 6) {
@@ -222,25 +248,17 @@ struct CalendarView: View {
 
             calendarOptions
 
-            // Space for the rows this month doesn't need, so the stats stay in the same
-            // place whether a month spans four, five or six weeks.
-            Color.clear.frame(height: CGFloat(6 - rowCount) * (cellSize(forWidth: width) + 6))
-
-            ProgressPanel(today: today, filledDays: entriesByDay.keys)
-                .padding(.top, 8)
+            // The space left over, including any from weeks this month doesn't need, is
+            // split one part above the stats to two below.
+            VStack(spacing: 0) {
+                Spacer(minLength: 0)
+                ProgressPanel(today: today, filledDays: entriesByDay.keys)
+                Spacer(minLength: 0)
+                Spacer(minLength: 0)
+            }
         }
     }
 
-    /// Weeks the shown month spans in the grid.
-    private var rowCount: Int {
-        let cells = month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday) + month.days.count
-        return (cells + 6) / 7
-    }
-
-    /// A day square's side for a grid `width` wide, with 6pt between columns.
-    private func cellSize(forWidth width: CGFloat) -> CGFloat {
-        (width - 6 * 6) / 7
-    }
 
     /// The widest the calendar can be while a six-week month, its headers and the options
     /// row still fit in `size`. Cells are square, so the grid's height follows its width.
@@ -451,10 +469,104 @@ private struct ProgressPanel: View {
     }
 }
 
-/// The bottom button: full width, with corners that follow the display's, so with an
-/// equal margin all round it sits concentrically in the screen's rounded corner.
+/// Every clip as a square, four across, under a heading for each month, oldest at the
+/// top. Opens at the month on the wheel; picking a month on the wheel jumps to it, and
+/// scrolling moves the wheel along. Months without clips have no heading.
+private struct GalleryGrid: View {
+    let entriesByDay: [DayKey: Entry]
+    let today: DayKey
+    @Binding var month: CalendarMonth
+    let onOpen: (DayKey) -> Void
+
+    @Environment(\.appTheme) private var theme
+    /// The month at the top of the gallery, so a wheel change that came from scrolling
+    /// doesn't scroll again.
+    @State private var topMonth: CalendarMonth?
+    /// False until the gallery has jumped to the wheel's month, so the oldest month
+    /// showing first doesn't pull the wheel back to it.
+    @State private var isPlaced = false
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
+
+    private var sections: [(month: CalendarMonth, days: [DayKey])] {
+        Dictionary(grouping: entriesByDay.keys.filter { $0 <= today }, by: CalendarMonth.init(containing:))
+            .map { ($0.key, $0.value.sorted()) }
+            .sorted { $0.month.firstDay < $1.month.firstDay }
+    }
+
+    var body: some View {
+        let sections = sections
+        if sections.isEmpty {
+            ContentUnavailableView("No Clips Yet", systemImage: "square.grid.2x2", description: Text("Clips you add will appear here."))
+        } else {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 12, pinnedViews: .sectionHeaders) {
+                        ForEach(sections, id: \.month) { section in
+                            Section {
+                                LazyVGrid(columns: columns, spacing: 4) {
+                                    ForEach(section.days, id: \.self) { day in
+                                        Button { onOpen(day) } label: {
+                                            DayCell(
+                                                day: day, entry: entriesByDay[day], isToday: day == today,
+                                                isFuture: false, isFadedOut: false, isMissing: false,
+                                                thumbnailPixels: 400
+                                            )
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                            } header: {
+                                Text(section.month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year())
+                                    .font(.headline)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 6)
+                                    .background(theme.canvas)
+                            }
+                            .id(section.month)
+                        }
+                    }
+                    .scrollTargetLayout()
+                }
+                .scrollIndicators(.hidden)
+                .onScrollTargetVisibilityChange(idType: CalendarMonth.self) { visible in
+                    guard isPlaced, let top = visible.min(by: { $0.firstDay < $1.firstDay }) else { return }
+                    topMonth = top
+                    if month != top { month = top }
+                }
+                .onAppear {
+                    scroll(proxy, to: month, sections: sections, animated: false)
+                    Task { isPlaced = true }
+                }
+                .onChange(of: month) { _, newMonth in
+                    guard newMonth != topMonth else { return }
+                    scroll(proxy, to: newMonth, sections: sections, animated: true)
+                }
+            }
+        }
+    }
+
+    /// To `target`'s heading, or the latest month with clips before it when it has none.
+    private func scroll(_ proxy: ScrollViewProxy, to target: CalendarMonth, sections: [(month: CalendarMonth, days: [DayKey])], animated: Bool) {
+        let destination = sections.last(where: { $0.month.firstDay <= target.firstDay })?.month ?? sections.first?.month
+        guard let destination else { return }
+        topMonth = destination
+        if animated {
+            withAnimation(.snappy) { proxy.scrollTo(destination, anchor: .top) }
+        } else {
+            proxy.scrollTo(destination, anchor: .top)
+        }
+    }
+}
+
+/// The bottom button: a pill, inset from the sides by three times its gap from the
+/// bottom.
 private struct EdgeButtonStyle: ButtonStyle {
+    /// Gap below the button.
     static let margin: CGFloat = 16
+    /// Gap at each side: three times the gap below, so the button sits inset from the
+    /// edges rather than spanning the screen.
+    static let sideMargin: CGFloat = margin * 3
     let tint: Color
 
     func makeBody(configuration: Configuration) -> some View {
@@ -468,15 +580,9 @@ private struct EdgeButtonStyle: ButtonStyle {
             .animation(.easeOut(duration: 0.15), value: configuration.isPressed)
     }
 
-    private var shape: AnyShape {
-        if #available(iOS 26.0, *) {
-            // Takes its corner radius from the display, less the margin, and uses it on
-            // all four corners rather than only the two nearest the screen's.
-            AnyShape(ConcentricRectangle(corners: .concentric, isUniform: true))
-        } else {
-            AnyShape(RoundedRectangle(cornerRadius: 38, style: .continuous))
-        }
-    }
+    /// A pill. Corners that follow the display's shrink as the button moves in from the
+    /// edges, so with the wider side gap they came out too square.
+    private var shape: Capsule { Capsule() }
 }
 
 /// Rounds where a scroll comes to rest to the nearest month. The margins either side
@@ -603,6 +709,8 @@ private struct DayCell: View {
     let isFadedOut: Bool
     /// A past day with no clip while only incomplete days are shown: outlined.
     let isMissing: Bool
+    /// The gallery's squares are bigger, so they load sharper thumbnails.
+    var thumbnailPixels = 200
 
     @State private var thumbnail: UIImage?
 
@@ -653,8 +761,8 @@ private struct DayCell: View {
         }
         await MediaStore.download([url])
         thumbnail = switch entry.kind {
-        case .video: await ThumbnailService.thumbnail(forVideoAt: url, maxPixelSize: 200)
-        case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 200)
+        case .video: await ThumbnailService.thumbnail(forVideoAt: url, maxPixelSize: thumbnailPixels)
+        case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: thumbnailPixels)
         }
     }
 }

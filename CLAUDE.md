@@ -121,7 +121,7 @@ Do not add third-party dependencies without asking.
 ### Phase 0: usable by 1 January 2027
 - [ ] In-app Live Photo capture
 - [ ] Import a photo, video or Live Photo
-- [ ] One entry per day in a simple calendar, with a snapping month strip above it: the centred month is shown, others greyed out, a haptic tick per month, at least five years back
+- [ ] One entry per day in a simple calendar (or a 4-wide gallery of clips, toggled beside the month strip and remembered), with a snapping month strip above it: the centred month is shown, others greyed out, a haptic tick per month, at least five years back
 - [ ] Daily reminder at a chosen time
 - [ ] Filming orientation preference:
   - One onboarding screen, "How do you usually film?", with Horizontal and Vertical. Save the choice and make it editable in Settings.
