@@ -146,6 +146,13 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 
 **Main competitor:** 1 Second Everyday. The aim is to stand out through private in-app Live Photos, polish, and paying once with no watermark.
 
+## Running
+
+- **Simulator:** `scripts/run-sim.sh` builds, boots the simulator if needed, installs and launches. Pass a name to choose another simulator, e.g. `scripts/run-sim.sh "iPhone 17e"`. The default is iPhone 18 Pro.
+- **Unit tests:** `swift test` in `ClipCore/`.
+- **Physical device:** the test iPhone is called **Viridis**. Camera, Live Photo and rotation-lock checks are done on it.
+- Build output goes to `~/Library/Developer/Xcode/DerivedData`, not the repo: this folder is under `~/Documents`, and iCloud Drive's extended attributes make code signing fail there.
+
 ## Working on this project
 
 - Make small, targeted changes that fit the existing code. Do not rewrite working code unless asked.
@@ -156,3 +163,4 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - Always commit your work. Make one small commit per completed piece of work, with a clear message, once the project builds and tests pass. Never leave finished work uncommitted at the end of a session.
 - Only commit files related to the change. Never commit secrets. Don't push unless asked.
 - End every task by printing a short changelog in the terminal: what was added, changed and fixed, the commit hashes, and anything unfinished or needing a test on a real iPhone.
+- After each completed UI change, run `scripts/run-sim.sh` and confirm the app launches before committing.
