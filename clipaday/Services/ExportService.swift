@@ -3,6 +3,7 @@ import ClipCore
 import CoreImage
 import CryptoKit
 import os
+import SwiftUI
 
 /// One day's clip, as the exporter needs it. Built on the main actor from an `Entry`.
 nonisolated struct ExportItem: Sendable {
@@ -13,6 +14,23 @@ nonisolated struct ExportItem: Sendable {
     let pairedVideoURL: URL?
     /// The user's own rotation, in clockwise quarter turns.
     var quarterTurns = 0
+    /// The date drawn on this clip, if timestamps are on.
+    var caption: Caption?
+}
+
+/// The date drawn on a clip: an optional month and year line, then the day.
+nonisolated struct Caption: Hashable, Sendable {
+    let top: String?
+    let day: String?
+
+    var lines: [String] { [top, day].compactMap(\.self) }
+
+    init?(day key: DayKey, settings: TimestampSettings, rangeKind: ExportRange.Kind) {
+        guard settings.isVisible else { return nil }
+        let lines = settings.lines(for: key, rangeKind: rangeKind)
+        top = settings.showsYear || settings.showsMonth ? lines.first : nil
+        day = settings.showsDay ? lines.last : nil
+    }
 }
 
 extension ExportService {
@@ -79,13 +97,16 @@ nonisolated enum ExportService {
     // MARK: - Segments
 
     private static func segment(for item: ExportItem, settings: ExportSettings) async throws -> URL {
-        let key = settings.segmentCacheKey(mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns)
+        let key = settings.segmentCacheKey(
+            mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns, caption: item.caption?.lines ?? []
+        )
         let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
         if FileManager.default.fileExists(atPath: url.path) { return url }
 
         await MediaStore.download([item.mediaURL, item.pairedVideoURL].compactMap { $0 })
+        let overlay = await captionImage(item.caption, settings: settings)
 
         // Render to a temporary name so a cancelled or failed render is never mistaken for a cached one.
         let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
@@ -93,15 +114,15 @@ nonisolated enum ExportService {
         do {
             switch item.kind {
             case .photo:
-                try await renderStill(item.mediaURL, turn: turn, settings: settings, to: partial)
+                try await renderStill(item.mediaURL, turn: turn, overlay: overlay, settings: settings, to: partial)
             case .livePhoto:
                 if let movie = item.pairedVideoURL {
-                    try await renderMovie(movie, turn: turn, settings: settings, to: partial)
+                    try await renderMovie(movie, turn: turn, overlay: overlay, settings: settings, to: partial)
                 } else {
-                    try await renderStill(item.mediaURL, turn: turn, settings: settings, to: partial)
+                    try await renderStill(item.mediaURL, turn: turn, overlay: overlay, settings: settings, to: partial)
                 }
             case .video:
-                try await renderMovie(item.mediaURL, turn: turn, settings: settings, to: partial)
+                try await renderMovie(item.mediaURL, turn: turn, overlay: overlay, settings: settings, to: partial)
             }
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -113,12 +134,30 @@ nonisolated enum ExportService {
     }
 
     /// `turn` is the user's rotation, applied after the file's own orientation.
-    private static func renderStill(_ url: URL, turn: CGImagePropertyOrientation, settings: ExportSettings, to output: URL) async throws {
+    /// The date as a transparent image the size of a segment. Drawn by the same SwiftUI
+    /// view as the preview, so the two match exactly.
+    private static func captionImage(_ caption: Caption?, settings: ExportSettings) async -> CIImage? {
+        guard let caption else { return nil }
+        let size = settings.ratio.renderSize
+        let position = settings.timestampPosition
+        let image = await MainActor.run { () -> CGImage? in
+            let renderer = ImageRenderer(
+                content: TimestampOverlay(caption: caption, position: position)
+                    .frame(width: CGFloat(size.width), height: CGFloat(size.height))
+            )
+            renderer.scale = 1
+            renderer.isOpaque = false
+            return renderer.cgImage
+        }
+        return image.map { CIImage(cgImage: $0) }
+    }
+
+    private static func renderStill(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, settings: ExportSettings, to output: URL) async throws {
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])?.oriented(turn) else {
             throw ExportError.writerFailed("Unreadable photo.")
         }
         let writer = try SegmentWriter(url: output, ratio: settings.ratio)
-        let frame = try writer.render(Compositor.compose(image, ratio: settings.ratio, framing: settings.framing))
+        let frame = try writer.render(Compositor.compose(image, ratio: settings.ratio, framing: settings.framing, overlay: overlay))
         let frameCount = ExportTiming.frameCount(duration: settings.clipLength)
         for index in 0..<frameCount {
             try await writer.append(frame, frame: index)
@@ -128,7 +167,7 @@ nonisolated enum ExportService {
 
     /// Uses the middle of the clip. A clip shorter than the chosen length holds its last
     /// frame to the end, so every segment is the same length and the rhythm stays even.
-    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, settings: ExportSettings, to output: URL) async throws {
+    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, settings: ExportSettings, to output: URL) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw ExportError.writerFailed("No video track.")
@@ -172,7 +211,7 @@ nonisolated enum ExportService {
             }
             guard let buffer = (current ?? pending)?.imageBuffer else { continue }
             let image = CIImage(cvPixelBuffer: buffer).oriented(orientation).oriented(turn)
-            let frame = try writer.render(Compositor.compose(image, ratio: settings.ratio, framing: settings.framing))
+            let frame = try writer.render(Compositor.compose(image, ratio: settings.ratio, framing: settings.framing, overlay: overlay))
             try await writer.append(frame, frame: index)
         }
         try await writer.finish(frameCount: frameCount)
@@ -246,6 +285,12 @@ nonisolated enum Compositor {
     }
 
     /// Fit: the whole frame over a blurred, filled copy. Fill: scaled to cover, centre-cropped.
+    /// With an `overlay` (the date), it's laid over the finished frame.
+    static func compose(_ source: CIImage, ratio: ExportRatio, framing: Framing, overlay: CIImage?) -> CIImage {
+        let frame = compose(source, ratio: ratio, framing: framing)
+        return overlay.map { $0.composited(over: frame) } ?? frame
+    }
+
     static func compose(_ source: CIImage, ratio: ExportRatio, framing: Framing) -> CIImage {
         let size = ratio.renderSize
         let target = CGRect(x: 0, y: 0, width: size.width, height: size.height)

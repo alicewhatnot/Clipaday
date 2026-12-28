@@ -27,6 +27,14 @@ enum AppSettings {
     static let importSource = "importSource"
     /// Minutes since midnight; Import prefers the clip taken closest to this time.
     static let importPreferredMinutes = "importPreferredMinutes"
+    /// The export's date stamp: which parts show, where, and the day's style.
+    static let timestampYear = "timestampYear"
+    static let timestampMonth = "timestampMonth"
+    static let timestampDay = "timestampDay"
+    /// `TimestampSettings.Position` raw value.
+    static let timestampPosition = "timestampPosition"
+    /// `TimestampSettings.DayStyle` raw value.
+    static let timestampDayStyle = "timestampDayStyle"
 }
 
 extension MediaKind {

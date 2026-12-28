@@ -163,6 +163,17 @@ struct ExportSettingsTests {
         #expect(ExportTiming.frameCount(duration: ExportSettings.clipLengthRange.lowerBound) == 3)
     }
 
+    @Test func cacheKeyFollowsTheDateText() {
+        let key = base.segmentCacheKey(mediaPath: "a", kind: .photo)
+        let dated = base.segmentCacheKey(mediaPath: "a", kind: .photo, caption: ["June 2026", "7"])
+        #expect(dated != key)
+        #expect(base.segmentCacheKey(mediaPath: "a", kind: .photo, caption: ["June 2026", "7th"]) != dated)
+        var moved = base
+        moved.timestampPosition = .topRight
+        #expect(moved.segmentCacheKey(mediaPath: "a", kind: .photo, caption: ["June 2026", "7"]) != dated)
+        #expect(moved.segmentCacheKey(mediaPath: "a", kind: .photo) == key, "position only matters with a date")
+    }
+
     @Test func defaultsToOneSecondFill() {
         let settings = ExportSettings(ratio: .standard3x4)
         #expect(settings.clipLength == 1)

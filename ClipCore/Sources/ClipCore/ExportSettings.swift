@@ -124,6 +124,8 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     }
     public var ratio: ExportRatio
     public var framing: Framing
+    /// Where the date sits, if there is one. The text itself comes with each clip.
+    public var timestampPosition: TimestampSettings.Position = .bottomLeft
 
     public init(clipLength: Double = 1, ratio: ExportRatio, framing: Framing = .fill) {
         self.clipLength = Self.normalisedClipLength(clipLength)
@@ -145,9 +147,12 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     /// replace), its kind, the user's rotation, the clip length, the ratio or the framing
     /// changes, so a stale segment is never reused. Bump the version when the renderer's
     /// output changes.
-    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0) -> String {
+    /// `caption` is the date text drawn on the segment, so changing what it says or where
+    /// it sits re-renders the segment.
+    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0, caption: [String] = []) -> String {
         let turns = ((quarterTurns % 4) + 4) % 4
-        return "v3|\(mediaPath)|\(kind.rawValue)|\(turns)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)"
+        let captionPart = caption.isEmpty ? "-" : "\(timestampPosition.rawValue):" + caption.joined(separator: "/")
+        return "v3|\(mediaPath)|\(kind.rawValue)|\(turns)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
     }
 }
 

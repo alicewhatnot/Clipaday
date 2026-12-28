@@ -5,6 +5,7 @@ import SwiftUI
 /// Pick a range, clip length, shape and framing, then render one video.
 struct ExportView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Entry.day) private var entries: [Entry]
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
@@ -17,7 +18,12 @@ struct ExportView: View {
     @State private var framing: Framing = .fill
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
-    @State private var previewFrames: [PreviewFrame] = []
+    @State private var playback = PreviewPlayback()
+    @AppStorage(AppSettings.timestampYear) private var showsYear = true
+    @AppStorage(AppSettings.timestampMonth) private var showsMonth = true
+    @AppStorage(AppSettings.timestampDay) private var showsDay = true
+    @AppStorage(AppSettings.timestampPosition) private var positionRaw = TimestampSettings.Position.bottomLeft.rawValue
+    @AppStorage(AppSettings.timestampDayStyle) private var dayStyleRaw = TimestampSettings.DayStyle.short.rawValue
     /// How long the shortest video or Live Photo in the range moves for, to warn when
     /// the chosen length is longer.
     @State private var shortestDuration: Double?
@@ -38,22 +44,26 @@ struct ExportView: View {
                 Section {
                 } header: {
                     ExportPreview(
-                        frames: previewFrames,
+                        playback: playback,
                         isEmpty: items.isEmpty,
                         ratio: ratio,
                         framing: framing,
-                        secondsPerFrame: clipLength
-                    )
+                        timestampPosition: timestamp.position
+                    ) { day in
+                        Caption(day: day, settings: timestamp, rangeKind: rangeKind)
+                    }
                     .frame(maxWidth: .infinity)
                     .textCase(nil)
                     .listRowInsets(EdgeInsets())
+                    .padding(.vertical, 8)
                 }
 
+                exportSection
                 rangeSection
                 clipLengthSection
                 shapeSections
                 framingSection
-                exportSection
+                timestampSection
             }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
@@ -65,18 +75,22 @@ struct ExportView: View {
                     }
                 }
             }
-            // Reloads when the range's clips or their rotation change, not for shape,
-            // framing or length, which the preview applies as it draws.
-            .task(id: items.map { "\($0.mediaPath)#\($0.quarterTurns)" }) { await loadPreview() }
+            // Restarts when the range's clips, their rotation or the clip length change.
+            // Shape, framing and the date are applied as it draws, so they don't.
+            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion)) {
+                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion)
+            }
             .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) { resetResult() }
+            .onChange(of: timestamp) { resetResult() }
             // A light tick for each choice. The slider ticks once per tenth of a second,
             // as its value only changes in whole steps.
             .sensoryFeedback(.selection, trigger: rangeKind)
             .sensoryFeedback(.selection, trigger: clipLength)
             .sensoryFeedback(.selection, trigger: ratio)
             .sensoryFeedback(.selection, trigger: framing)
+            .sensoryFeedback(.selection, trigger: timestamp)
             #if DEBUG
             // Testing aids: `-runExport YES` starts the export as soon as the screen opens.
             .task {
@@ -209,6 +223,42 @@ struct ExportView: View {
         }
     }
 
+    private var timestampSection: some View {
+        Section {
+            Toggle("Year", isOn: $showsYear)
+            Toggle("Month", isOn: $showsMonth)
+            Toggle("Day", isOn: $showsDay)
+            Picker("Day Style", selection: $dayStyleRaw) {
+                ForEach(TimestampSettings.DayStyle.allCases, id: \.self) { style in
+                    Text(dayExample(style)).tag(style.rawValue)
+                }
+            }
+            .pickerStyle(.segmented)
+            .disabled(!showsDay)
+            Picker("Position", selection: $positionRaw) {
+                Text("Top Left").tag(TimestampSettings.Position.topLeft.rawValue)
+                Text("Top Right").tag(TimestampSettings.Position.topRight.rawValue)
+                Text("Bottom Left").tag(TimestampSettings.Position.bottomLeft.rawValue)
+                Text("Bottom Right").tag(TimestampSettings.Position.bottomRight.rawValue)
+            }
+            .disabled(!timestamp.isVisible)
+        } header: {
+            Text("Timestamp")
+        } footer: {
+            Text(timestamp.isVisible
+                ? "The month and year go on top, with the day underneath."
+                : "No date is shown on the clips.")
+        }
+    }
+
+    /// The day as each style would write it, for the first day in the range.
+    private func dayExample(_ style: TimestampSettings.DayStyle) -> String {
+        var example = timestamp
+        example.dayStyle = style
+        example.showsDay = true
+        return Caption(day: range.start, settings: example, rangeKind: rangeKind)?.day ?? ""
+    }
+
     @ViewBuilder
     private var exportSection: some View {
         Section {
@@ -254,7 +304,21 @@ struct ExportView: View {
     private var preference: FilmingPreference { FilmingPreference(rawValue: preferenceRaw) ?? .horizontal }
     private var ratio: ExportRatio { chosenRatio ?? ExportRatio.defaultRatio(for: preference) }
     /// Built from the slider's value, which `ExportSettings` snaps to a tenth of a second.
-    private var settings: ExportSettings { ExportSettings(clipLength: clipLength, ratio: ratio, framing: framing) }
+    private var settings: ExportSettings {
+        var settings = ExportSettings(clipLength: clipLength, ratio: ratio, framing: framing)
+        settings.timestampPosition = timestamp.position
+        return settings
+    }
+
+    private var timestamp: TimestampSettings {
+        TimestampSettings(
+            showsYear: showsYear,
+            showsMonth: showsMonth,
+            showsDay: showsDay,
+            position: TimestampSettings.Position(rawValue: positionRaw) ?? .bottomLeft,
+            dayStyle: TimestampSettings.DayStyle(rawValue: dayStyleRaw) ?? .short
+        )
+    }
 
     private var range: ExportRange {
         ExportRange.make(
@@ -300,7 +364,14 @@ struct ExportView: View {
     }
 
     private func startExport() {
-        let items = items
+        // Dates are worked out here rather than in `items`, which is read on every redraw.
+        let timestamp = timestamp
+        let rangeKind = rangeKind
+        let items = items.map { item in
+            var item = item
+            item.caption = Caption(day: item.day, settings: timestamp, rangeKind: rangeKind)
+            return item
+        }
         let settings = settings
         savedToPhotos = false
         phase = .exporting(0)
@@ -339,130 +410,10 @@ struct ExportView: View {
         }
         shortestDuration = shortest
     }
-
-    /// Loads stills for the preview one at a time, so it starts as soon as the first is
-    /// ready. A long range is sampled down to `Recap.maximumFrames`.
-    private func loadPreview() async {
-        let sources = Recap.sample(items).map {
-            PreviewFrame.Source(day: $0.day, url: $0.mediaURL, isVideo: $0.kind == .video, quarterTurns: $0.quarterTurns)
-        }
-        previewFrames = []
-        for source in sources {
-            guard !Task.isCancelled else { return }
-            if let frame = await PreviewFrame.load(source) {
-                previewFrames.append(frame)
-            }
-        }
-    }
 }
 
-/// One still in the export preview, already turned by the clip's rotation.
-private struct PreviewFrame: Sendable {
-    let day: DayKey
-    let image: UIImage
-
-    struct Source: Sendable {
-        let day: DayKey
-        let url: URL
-        let isVideo: Bool
-        let quarterTurns: Int
-    }
-
-    /// Off the main thread, so scrolling the form stays smooth while stills decode.
-    /// 480 pixels is sharp enough for the card and keeps 60 stills to about 40 MB.
-    @concurrent
-    static func load(_ source: Source) async -> PreviewFrame? {
-        await MediaStore.download([source.url])
-        let image = source.isVideo
-            ? await ThumbnailService.thumbnail(forVideoAt: source.url, maxPixelSize: 480)
-            : ThumbnailService.thumbnail(forImageAt: source.url, maxPixelSize: 480)
-        return image.map { PreviewFrame(day: source.day, image: ThumbnailService.rotated($0, quarterTurns: source.quarterTurns)) }
-    }
-}
-
-/// A flipbook of the range's clips in the chosen shape and framing, each held for the
-/// chosen clip length. Stills only, to keep it light; the note underneath says so.
-/// It mirrors the renderer: Fit shows the whole picture over a blurred, darkened fill;
-/// Fill crops.
-private struct ExportPreview: View {
-    let frames: [PreviewFrame]
-    let isEmpty: Bool
-    let ratio: ExportRatio
-    let framing: Framing
-    let secondsPerFrame: Double
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(spacing: 6) {
-            Color.black
-                .aspectRatio(CGFloat(ratio.widthUnits) / CGFloat(ratio.heightUnits), contentMode: .fit)
-                .frame(maxHeight: 280)
-                .overlay { content }
-                // Square corners: rounding cut into the picture and the date label.
-                .clipped()
-                .animation(.snappy, value: ratio)
-                .animation(.snappy, value: framing)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("Preview of \(frames.count) clips in \(ratio.rawValue), \(framing == .fit ? "fit" : "fill")")
-
-            Text("Static preview")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.vertical, 8)
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if isEmpty {
-            Text("No clips in this range").font(.footnote).foregroundStyle(.white.opacity(0.7))
-        } else if frames.isEmpty {
-            ProgressView().tint(.white)
-        } else if reduceMotion || frames.count == 1 {
-            frameView(frames[0])
-        } else {
-            TimelineView(.periodic(from: .now, by: secondsPerFrame)) { context in
-                // From the clock rather than a counter, so it keeps going after a redraw.
-                let index = Int(context.date.timeIntervalSinceReferenceDate / secondsPerFrame) % frames.count
-                frameView(frames[index])
-            }
-        }
-    }
-
-    private func frameView(_ frame: PreviewFrame) -> some View {
-        // Explicit sizes, using the same scale rules as the renderer, so what's shown
-        // here is what the export will look like.
-        GeometryReader { geometry in
-            let box = geometry.size
-            let source = frame.image.size
-            let fill = max(box.width / source.width, box.height / source.height)
-            let fit = min(box.width / source.width, box.height / source.height)
-            ZStack {
-                Image(uiImage: frame.image)
-                    .resizable()
-                    .frame(width: source.width * fill, height: source.height * fill)
-                    .blur(radius: framing == .fit ? 16 : 0)
-                    .brightness(framing == .fit ? -0.3 : 0)
-                if framing == .fit {
-                    Image(uiImage: frame.image)
-                        .resizable()
-                        .frame(width: source.width * fit, height: source.height * fit)
-                }
-            }
-            .frame(width: box.width, height: box.height)
-        }
-        .clipped()
-        .overlay(alignment: .bottomLeading) {
-            Text(frame.day.startDate(in: .current), format: .dateTime.day().month(.abbreviated))
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(.ultraThinMaterial, in: .capsule)
-                .environment(\.colorScheme, .dark)
-                .padding(8)
-        }
-    }
+private struct PreviewKey: Equatable {
+    let clips: [String]
+    let clipLength: Double
+    let isAnimated: Bool
 }
