@@ -40,10 +40,13 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     private let queue = DispatchQueue(label: "clipaday.capture-session")
     private var isConfigured = false
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var rotationObservation: NSKeyValueObservation?
     // AVCapturePhotoOutput holds its delegate weakly, so in-flight captures are kept alive here.
     private var processors: [Int64: LivePhotoCaptureProcessor] = [:]
 
-    func start() async throws {
+    /// Starts the camera. `onRotationChange` receives the horizon-level capture angle
+    /// whenever the phone is turned; it follows the physical device, not the interface.
+    func start(onRotationChange: @escaping @MainActor @Sendable (Double) -> Void) async throws {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw CaptureError.cameraAccessDenied
         }
@@ -51,7 +54,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         let includeAudio = await AVCaptureDevice.requestAccess(for: .audio)
 
         try await onQueue {
-            try self.configureIfNeeded(includeAudio: includeAudio)
+            try self.configureIfNeeded(includeAudio: includeAudio, onRotationChange: onRotationChange)
             if !self.session.isRunning {
                 self.session.startRunning()
             }
@@ -97,7 +100,10 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
     // MARK: - Private
 
-    private func configureIfNeeded(includeAudio: Bool) throws {
+    private func configureIfNeeded(
+        includeAudio: Bool,
+        onRotationChange: @escaping @MainActor @Sendable (Double) -> Void
+    ) throws {
         guard !isConfigured else { return }
 
         guard let camera = AVCaptureDevice.default(for: .video) else {
@@ -128,7 +134,15 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         photoOutput.isLivePhotoCaptureEnabled = true
         photoOutput.maxPhotoQualityPrioritization = .quality
 
-        rotationCoordinator = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: camera, previewLayer: nil)
+        rotationObservation = coordinator.observe(
+            \.videoRotationAngleForHorizonLevelCapture,
+            options: [.initial, .new]
+        ) { coordinator, _ in
+            let angle = coordinator.videoRotationAngleForHorizonLevelCapture
+            Task { @MainActor in onRotationChange(angle) }
+        }
+        rotationCoordinator = coordinator
         isConfigured = true
     }
 

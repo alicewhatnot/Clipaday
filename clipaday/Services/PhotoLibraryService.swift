@@ -1,3 +1,4 @@
+import ClipCore
 import Photos
 
 /// Saves media to the camera roll. Only add-only access is ever requested:
@@ -5,13 +6,20 @@ import Photos
 nonisolated enum PhotoLibraryService {
     enum SaveError: LocalizedError {
         case accessDenied
+        case missingPairedVideo
 
         var errorDescription: String? {
-            "Saving to Photos is turned off. You can allow it in Settings."
+            switch self {
+            case .accessDenied: "Saving to Photos is turned off. You can allow it in Settings."
+            case .missingPairedVideo: "This Live Photo's video is missing."
+            }
         }
     }
 
-    static func saveLivePhoto(stillURL: URL, movieURL: URL) async throws {
+    /// Saves the original files unchanged. The app keeps its own copy.
+    static func save(kind: MediaKind, mediaURL: URL, pairedVideoURL: URL?) async throws {
+        if kind == .livePhoto, pairedVideoURL == nil { throw SaveError.missingPairedVideo }
+
         let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
         guard status == .authorized || status == .limited else {
             throw SaveError.accessDenied
@@ -22,8 +30,17 @@ nonisolated enum PhotoLibraryService {
             // Copy rather than move: the app keeps its own original after exporting.
             let options = PHAssetResourceCreationOptions()
             options.shouldMoveFile = false
-            request.addResource(with: .photo, fileURL: stillURL, options: options)
-            request.addResource(with: .pairedVideo, fileURL: movieURL, options: options)
+            switch kind {
+            case .photo:
+                request.addResource(with: .photo, fileURL: mediaURL, options: options)
+            case .video:
+                request.addResource(with: .video, fileURL: mediaURL, options: options)
+            case .livePhoto:
+                request.addResource(with: .photo, fileURL: mediaURL, options: options)
+                if let pairedVideoURL {
+                    request.addResource(with: .pairedVideo, fileURL: pairedVideoURL, options: options)
+                }
+            }
         }
     }
 }

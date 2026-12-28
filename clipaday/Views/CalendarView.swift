@@ -1,0 +1,166 @@
+import ClipCore
+import SwiftData
+import SwiftUI
+
+/// A month at a time, one cell per day, with a thumbnail wherever there's a clip.
+struct CalendarView: View {
+    @Environment(\.scenePhase) private var scenePhase
+    @Query private var entries: [Entry]
+    @State private var today = DayKey.today
+    @State private var month = CalendarMonth(containing: DayKey.today)
+    @State private var isShowingSettings = false
+    @State private var isShowingCamera = false
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 12) {
+                    monthHeader
+                    weekdayHeader
+                    LazyVGrid(columns: columns, spacing: 6) {
+                        ForEach(0..<month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday), id: \.self) { _ in
+                            Color.clear.aspectRatio(1, contentMode: .fit)
+                        }
+                        ForEach(month.days, id: \.self) { day in
+                            dayCell(day)
+                        }
+                    }
+                }
+                .padding()
+            }
+            .navigationTitle("Clip a Day")
+            .navigationDestination(for: DayKey.self) { day in
+                DayView(day: day)
+            }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
+                }
+            }
+            .safeAreaInset(edge: .bottom) {
+                if entriesByDay[today] == nil {
+                    Button {
+                        isShowingCamera = true
+                    } label: {
+                        Label("Take Today's Live Photo", systemImage: "camera.fill")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .padding()
+                    .background(.bar)
+                }
+            }
+            .sheet(isPresented: $isShowingSettings) { SettingsView() }
+            .fullScreenCover(isPresented: $isShowingCamera) { CameraScreen() }
+            .onChange(of: scenePhase) { _, phase in
+                // The day may have changed while the app was in the background.
+                if phase == .active { today = DayKey.today }
+            }
+        }
+    }
+
+    private var entriesByDay: [DayKey: Entry] {
+        Dictionary(entries.compactMap { entry in entry.dayKey.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
+    }
+
+    private var monthHeader: some View {
+        HStack {
+            Button("Previous Month", systemImage: "chevron.left") { month = month.adding(months: -1) }
+                .labelStyle(.iconOnly)
+            Spacer()
+            Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year())
+                .font(.title2.bold())
+            Spacer()
+            Button("Next Month", systemImage: "chevron.right") { month = month.adding(months: 1) }
+                .labelStyle(.iconOnly)
+                // No browsing into months that haven't started.
+                .disabled(month.firstDay >= CalendarMonth(containing: today).firstDay)
+        }
+        .font(.title3)
+    }
+
+    private var weekdayHeader: some View {
+        let calendar = Calendar.current
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let offset = calendar.firstWeekday - 1
+        let ordered = Array(symbols[offset...] + symbols[..<offset])
+        return HStack(spacing: 6) {
+            ForEach(Array(ordered.enumerated()), id: \.offset) { _, symbol in
+                Text(symbol)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private func dayCell(_ day: DayKey) -> some View {
+        let entry = entriesByDay[day]
+        let isFuture = day > today
+        NavigationLink(value: day) {
+            DayCell(day: day, entry: entry, isToday: day == today, isFuture: isFuture)
+        }
+        .buttonStyle(.plain)
+        .disabled(isFuture)
+    }
+}
+
+private struct DayCell: View {
+    let day: DayKey
+    let entry: Entry?
+    let isToday: Bool
+    let isFuture: Bool
+
+    @State private var thumbnail: UIImage?
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: 8)
+            .fill(.fill.tertiary)
+            .aspectRatio(1, contentMode: .fit)
+            .overlay {
+                if let thumbnail {
+                    Image(uiImage: thumbnail)
+                        .resizable()
+                        .scaledToFill()
+                }
+            }
+            .overlay(alignment: .topLeading) {
+                Text("\(day.day)")
+                    .font(.caption2.weight(isToday ? .bold : .regular))
+                    .foregroundStyle(entry == nil ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
+                    .shadow(color: entry == nil ? .clear : .black.opacity(0.5), radius: 2)
+                    .padding(4)
+            }
+            .clipShape(.rect(cornerRadius: 8))
+            .overlay {
+                if isToday {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                }
+            }
+            .opacity(isFuture ? 0.4 : 1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(accessibilityText)
+            .task(id: entry?.mediaPath) { await loadThumbnail() }
+    }
+
+    private var accessibilityText: String {
+        let date = day.startDate(in: .current).formatted(date: .complete, time: .omitted)
+        return entry == nil ? date : String(localized: "\(date), has a clip")
+    }
+
+    private func loadThumbnail() async {
+        guard let entry, let url = try? MediaStore.url(for: entry.mediaPath) else {
+            thumbnail = nil
+            return
+        }
+        thumbnail = switch entry.kind {
+        case .video: await ThumbnailService.thumbnail(forVideoAt: url, maxPixelSize: 200)
+        case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 200)
+        }
+    }
+}
