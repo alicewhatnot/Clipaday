@@ -77,10 +77,9 @@ struct ImportView: View {
                 chosenItems = []
                 prepareChosen(items)
             }
-            .confirmationDialog(
+            .alert(
                 batchReplaceTitle,
                 isPresented: $isConfirmingBatch,
-                titleVisibility: .visible,
                 presenting: pendingBatch
             ) { batch in
                 Button("Replace \(batch.filledDays.count) Days", role: .destructive) { commit(replacingFilled: true) }
@@ -89,10 +88,9 @@ struct ImportView: View {
             } message: { batch in
                 Text(batchReplaceMessage(batch))
             }
-            .confirmationDialog(
+            .alert(
                 "Replace This Day's Clip?",
                 isPresented: $isReplacingSingle,
-                titleVisibility: .visible,
                 presenting: singleDayToReplace
             ) { _ in
                 Button("Choose a Replacement") { isPickingFromDay = true }

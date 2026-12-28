@@ -77,10 +77,9 @@ struct DayView: View {
                 }
             }
         }
-        .confirmationDialog(
+        .alert(
             "Replace this clip?",
             isPresented: $isShowingReplaceOptions,
-            titleVisibility: .visible,
             presenting: shownEntry
         ) { _ in
             if replacementActions.contains(.capture) {
@@ -99,10 +98,9 @@ struct DayView: View {
         } message: { entry in
             Text("The current clip will be removed once the new one is saved. \(Self.copyNote(for: entry))")
         }
-        .confirmationDialog(
+        .alert(
             "Delete this clip?",
             isPresented: $isShowingDeleteConfirmation,
-            titleVisibility: .visible,
             presenting: shownEntry
         ) { entry in
             Button("Delete Clip", role: .destructive) { delete(entry) }
@@ -176,10 +174,9 @@ struct DayView: View {
         }
         .padding(.horizontal)
         .padding(.top, 8)
-        .confirmationDialog(
+        .alert(
             "Keep this clip?",
             isPresented: $isConfirmingKeep,
-            titleVisibility: .visible,
             presenting: shownEntry
         ) { keep in
             Button("Delete the Others", role: .destructive) { keepOnly(keep) }

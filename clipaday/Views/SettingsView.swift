@@ -111,10 +111,9 @@ struct SettingsView: View {
                     }
                 }
             }
-            .confirmationDialog(
+            .alert(
                 "Save \(unsavedEntries.count) clips to Photos?",
-                isPresented: $isConfirmingSaveAll,
-                titleVisibility: .visible
+                isPresented: $isConfirmingSaveAll
             ) {
                 Button("Save to Photos") { Task { await saveAll() } }
                 Button("Cancel", role: .cancel) {}

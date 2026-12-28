@@ -80,10 +80,9 @@ struct CalendarView: View {
                     todayButton(at: context.date)
                 }
             }
-            .confirmationDialog(
+            .alert(
                 "Replace Today's Clip?",
                 isPresented: $isConfirmingReplaceToday,
-                titleVisibility: .visible,
                 presenting: entriesByDay[today]
             ) { entry in
                 Button("Take New Photo or Video") {
