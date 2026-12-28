@@ -33,8 +33,9 @@ struct CalendarView: View {
             // the height, so a six-week month always fits: the full width on an iPhone,
             // centred on an iPad.
             GeometryReader { geometry in
-                calendar
-                    .frame(width: calendarWidth(fitting: geometry.size))
+                let width = calendarWidth(fitting: geometry.size)
+                calendar(width: width)
+                    .frame(width: width)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .padding()
@@ -189,7 +190,7 @@ struct CalendarView: View {
         }
     }
 
-    private var calendar: some View {
+    private func calendar(width: CGFloat) -> some View {
         VStack(spacing: 12) {
             recentMonths
             monthHeader
@@ -201,26 +202,30 @@ struct CalendarView: View {
                 ForEach(month.days, id: \.self) { day in
                     dayCell(day)
                 }
-                // Always six rows, so the calendar is the same size every month and
-                // nothing beneath it moves.
-                ForEach(0..<trailingBlanks, id: \.self) { _ in
-                    Color.clear.aspectRatio(1, contentMode: .fit)
-                }
             }
             .id(month)
             .transition(.push(from: isMovingForward ? .trailing : .leading))
 
             calendarOptions
 
+            // Space for the rows this month doesn't need, so the stats stay in the same
+            // place whether a month spans four, five or six weeks.
+            Color.clear.frame(height: CGFloat(6 - rowCount) * (cellSize(forWidth: width) + 6))
+
             ProgressPanel(today: today, filledDays: entriesByDay.keys)
                 .padding(.top, 8)
         }
     }
 
-    /// Blank cells after the last day, filling the grid to six weeks.
-    private var trailingBlanks: Int {
-        let used = month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday) + month.days.count
-        return max(0, 42 - used)
+    /// Weeks the shown month spans in the grid.
+    private var rowCount: Int {
+        let cells = month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday) + month.days.count
+        return (cells + 6) / 7
+    }
+
+    /// A day square's side for a grid `width` wide, with 6pt between columns.
+    private func cellSize(forWidth width: CGFloat) -> CGFloat {
+        (width - 6 * 6) / 7
     }
 
     /// The widest the calendar can be while a six-week month, its headers and the options
@@ -461,6 +466,9 @@ private struct MonthStrip: View {
             // the middle, and make "aligned to a view" mean centred.
             .contentMargins(.horizontal, max(0, (geometry.size.width - Self.itemWidth) / 2), for: .scrollContent)
             .scrollTargetBehavior(.viewAligned)
+            // Starts at the end, where this month is: setting the position alone sometimes
+            // ran before layout, leaving this month at the edge instead of the middle.
+            .defaultScrollAnchor(.trailing)
             .scrollPosition(id: $centred, anchor: .center)
             .scrollIndicators(.hidden)
             .onScrollPhaseChange { _, phase in
