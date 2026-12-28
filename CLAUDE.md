@@ -53,6 +53,7 @@ Do not add third-party dependencies without asking.
 - **One entry per day.** Enforce this in code, since CloudKit does not support unique constraints.
 - **Origin:** each item is `inApp` or `imported`, with an optional `exportedAt` date. "Export everything not from the camera roll" uses these fields.
 - **Media type:** `photo`, `video` or `livePhoto`. A Live Photo has two files, a still and a paired video.
+- **Display size:** store each item's display width and height after applying rotation metadata (EXIF orientation for stills, the track's transform for video), for captures and imports alike. Derive orientation from these values; never store it separately.
 - **CloudKit-ready from the start:** give every property a default or make it optional, make relationships optional, and do not use `@Attribute(.unique)`.
 
 ## Known pitfalls
@@ -76,9 +77,14 @@ Do not add third-party dependencies without asking.
 
 ### Video export
 - Expect mixed orientations, HDR and SDR, stills, and clips shorter than the chosen length.
-- Convert each entry to a standard segment (1080p, 30fps, SDR), cache it, then join the segments.
-- The cache must be invalidated when the entry, clip length or export settings change.
+- Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
+- The cache key must include the entry, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
+
+### Orientation
+- The filming preference (Horizontal or Vertical) is a default, never a restriction. Changing it must not alter existing entries.
+- Captures must have the correct orientation even with the iPhone's rotation lock on. Use `AVCaptureDevice.RotationCoordinator`, which follows the physical device rather than the interface.
+- Never crop or rotate original files. Rotation is metadata; cropping only happens when rendering an export.
 
 ### Data loss
 - Deleting the app deletes its in-app media. Do not release publicly before backup works.
@@ -95,11 +101,21 @@ Do not add third-party dependencies without asking.
 - [ ] Import a photo, video or Live Photo
 - [ ] One entry per day in a simple calendar
 - [ ] Daily reminder at a chosen time
+- [ ] Filming orientation preference:
+  - One onboarding screen, "How do you usually film?", with Horizontal and Vertical. Save the choice and make it editable in Settings.
+  - In the camera, show a small, unobtrusive rotate hint when the phone doesn't match the preference. Never block capture.
+  - Store display width and height for every capture and import (see Data model rules).
 
 ### Phase 1: complete MVP
 - [ ] Export a week, month, year or custom range with a chosen clip length
 - [ ] Save in-app media to the camera roll, individually or all at once
 - [ ] In-app video recording
+- [ ] Export ratios:
+  - Horizontal: 16:9, 4:3, 3:2, 1:1. Vertical: 9:16, 3:4, 2:3, 1:1.
+  - Ratios matching the preference show as "Recommended"; the rest go under "Other shapes" with a neutral note such as "Crops a lot". No red or warning styling.
+  - Default to 4:3 for horizontal and 3:4 for vertical.
+  - Live preview, with Fit (blurred background, default) and Fill (crop).
+  - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
 - [ ] Replace, delete and backfill days
 - [ ] Straight after the MVP: add the user's own music file to an export
 
@@ -137,3 +153,6 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - Work on the current phase only, and tick off roadmap items when they are done.
 - Unit test date logic, entry rules and export timing.
 - Camera and Live Photo features must be tested on a real iPhone, as the simulator has no camera. Say clearly when something still needs a device test.
+- Always commit your work. Make one small commit per completed piece of work, with a clear message, once the project builds and tests pass. Never leave finished work uncommitted at the end of a session.
+- Only commit files related to the change. Never commit secrets. Don't push unless asked.
+- End every task by printing a short changelog in the terminal: what was added, changed and fixed, the commit hashes, and anything unfinished or needing a test on a real iPhone.
