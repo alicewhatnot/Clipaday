@@ -10,11 +10,7 @@ struct RecapPreview: View {
     let onTap: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @AppStorage(AppSettings.recapQuarterTurns) private var storedTurns = 0
     @State private var frames: [Frame] = []
-    /// Counts up without wrapping, so the fourth tap carries on clockwise instead of
-    /// spinning back three quarters. Only `storedTurns` is kept between launches.
-    @State private var turns: Int?
 
     private static let secondsPerClip = 0.5
 
@@ -42,23 +38,6 @@ struct RecapPreview: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Preview of your last \(entries.count) clips")
         .accessibilityHint("Opens Export")
-        // Kept outside the card's button so tapping it rotates instead of opening Export.
-        .overlay(alignment: .topTrailing) {
-            if !frames.isEmpty {
-                Button("Rotate Preview", systemImage: "rotate.right") {
-                    let next = (turns ?? storedTurns) + 1
-                    withAnimation(.snappy) { turns = next }
-                    storedTurns = next % 4
-                }
-                .labelStyle(.iconOnly)
-                .font(.footnote.weight(.semibold))
-                .padding(8)
-                .background(.ultraThinMaterial, in: .circle)
-                .environment(\.colorScheme, .dark)
-                .foregroundStyle(.white)
-                .padding(8)
-            }
-        }
         .task(id: entries.map(\.mediaPath)) {
             frames = await Self.loadFrames(for: entries.compactMap(FrameSource.init))
         }
@@ -103,19 +82,12 @@ struct RecapPreview: View {
         .foregroundStyle(.white)
     }
 
-    /// The still, turned by the chosen quarter turns and still filling the card. A
-    /// sideways turn lays the picture out with width and height swapped before rotating.
-    /// Only the display turns; the clip's files are never changed.
     private func picture(_ image: UIImage, in size: CGSize) -> some View {
-        let quarterTurns = turns ?? storedTurns
-        let isSideways = quarterTurns % 2 == 1
-        return Image(uiImage: image)
+        Image(uiImage: image)
             .resizable()
             .scaledToFill()
-            .frame(width: isSideways ? size.height : size.width, height: isSideways ? size.width : size.height)
-            .clipped()
-            .rotationEffect(.degrees(Double(quarterTurns) * 90))
             .frame(width: size.width, height: size.height)
+            .clipped()
     }
 
     // MARK: - Loading
