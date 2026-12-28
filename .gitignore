@@ -33,3 +33,6 @@ DerivedData/
 .claude/settings.local.json
 .claude/skills/
 .agents/
+
+# Records which skills are installed locally; personal to each machine.
+skills-lock.json
