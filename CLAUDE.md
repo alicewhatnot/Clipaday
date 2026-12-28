@@ -4,7 +4,7 @@
 
 An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
 
-**Status:** Phase 0 and Phase 1 built (music excepted, which comes straight after the MVP). Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (run its tests with `swift test` in that folder).
+**Status:** Phase 0 and Phase 1 built (music excepted, which comes straight after the MVP). Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (see Running for how to test it).
 
 **Key date:** Phase 0 should be usable by 1 January 2027, so a full year can be collected. If it slips, days are backfilled by importing Live Photos taken with the normal Camera app.
 
@@ -64,7 +64,7 @@ Do not add third-party dependencies without asking.
 - The still and video share a hidden identifier. Keep both original files unchanged, or they will not save to Photos as a Live Photo.
 - Prefer HEIC. A developer has reported JPEG and MOV pairs failing to save on iOS 26.6.2: https://developer.apple.com/forums/thread/845589
 - Sound needs microphone permission. Capture should still work if it is denied.
-- Use the one shared `LivePhotoCaptureService`. A camera view that owns its own service can end up with two sessions on the same camera when SwiftUI rebuilds it; iOS interrupts one, giving a black preview and black captures.
+- Use the one shared `LivePhotoCaptureService` rather than creating one per view, so there is never more than one session on the camera.
 - The photo picker doesn't reliably report a Live Photo content type. Try loading `PHLivePhoto` first and fall back to a still only when there's no paired video.
 
 ### Permissions
@@ -152,13 +152,13 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 ## Running
 
 - **Simulator:** `scripts/run-sim.sh` builds, boots the simulator if needed, installs and launches. Pass a name to choose another simulator, e.g. `scripts/run-sim.sh "iPhone 17e"`. The default is iPhone 18 Pro.
-- **Unit tests:** `swift test` in `ClipCore/`.
+- **Unit tests:** in `ClipCore/`, run `swift test --scratch-path ~/Library/Developer/Xcode/DerivedData/clipcore-swift-test`. A plain `swift test` builds into `.build/` here and fails code signing for the same iCloud reason as below.
 - **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
   - `-openExport YES` opens the export screen; add `-runExport YES` to start exporting straight away
-  - `-openCamera YES` opens the camera, with an on-screen readout of the session's state; add `-autoCapture YES` to take one Live Photo into `Documents/debug-capture.*` without making an entry
-  - On Viridis: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openCamera YES` (the `--` is needed). Screenshot with `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`, and copy files with `xcrun devicectl device copy from --domain-type appDataContainer`.
-  - A black camera in these tests may just mean the phone is lying face-down: compare with Apple's Camera app (`com.apple.camera`) before treating it as a bug.
+  - On Viridis, pass them after `--`: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openDay 2027-01-01`
+- **Device screenshots and files:** `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`; copy app files with `xcrun devicectl device copy from --domain-type appDataContainer`.
+- **A black camera may be the device, not the app.** Compare with Apple's Camera app (`com.apple.camera`) before debugging the app's camera code.
 - **Logs:** capture, import and export log under subsystem `clipaday` (categories `camera`, `import`, `export`).
 - **Physical device:** the test iPhone is called **Viridis**. Camera, Live Photo and rotation-lock checks are done on it. `scripts/run-sim.sh Viridis` builds, signs, installs and launches on it; the phone must be connected (cable or same Wi-Fi) and unlocked.
 - Build output goes to `~/Library/Developer/Xcode/DerivedData`, not the repo: this folder is under `~/Documents`, and iCloud Drive's extended attributes make code signing fail there.

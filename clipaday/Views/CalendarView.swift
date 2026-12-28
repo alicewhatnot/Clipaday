@@ -85,8 +85,6 @@ struct CalendarView: View {
                 }
                 // `-openExport YES` opens the export screen.
                 if UserDefaults.standard.bool(forKey: "openExport") { isShowingExport = true }
-                // `-openCamera YES` opens the camera.
-                if UserDefaults.standard.bool(forKey: "openCamera") { isShowingCamera = true }
             }
             #endif
             .onChange(of: scenePhase) { _, phase in
