@@ -23,6 +23,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 - Private by default: no account or server in the iOS version.
 - Exporting original media is always free.
 - No watermark, including in the free tier.
+- The app colour is raspberry (`AccentColor`: #C8285A in light mode, #FF5A8A in dark), set as the global accent. Use `.tint` or `Color.accentColor`; never hard-code system blue.
 
 ## Stack
 
