@@ -369,6 +369,7 @@ private struct ExportPreview: View {
             Text("Static preview")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.vertical, 8)
     }

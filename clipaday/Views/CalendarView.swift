@@ -215,7 +215,7 @@ struct CalendarView: View {
     private func calendarWidth(fitting size: CGSize) -> CGFloat {
         let spacing: CGFloat = 6
         // Month tiles, month and weekday headers, the options row and the gaps between them.
-        let chrome: CGFloat = 150 + MonthTile.height * 2 + 6 + 12
+        let chrome: CGFloat = 150 + MonthStrip.height + 12
         let cellForHeight = (size.height - chrome - spacing * 5) / 6
         let widthForHeight = cellForHeight * 7 + spacing * 6
         return max(280, min(size.width, widthForHeight))
@@ -296,24 +296,14 @@ struct CalendarView: View {
         withAnimation(.snappy) { month = current }
     }
 
-    /// The last 12 months as tiles, oldest at the top left and this month at the bottom
-    /// right, for jumping straight to one. Older months are a swipe or chevron away.
+    /// A strip of months to slide through, with the shown month centred. At least five
+    /// years back, or to the oldest clip if that's further.
     private var recentMonths: some View {
         let current = CalendarMonth(containing: today)
-        let months = (0..<12).map { current.adding(months: $0 - 11) }
-        return Grid(horizontalSpacing: 6, verticalSpacing: 6) {
-            ForEach(0..<2, id: \.self) { row in
-                GridRow {
-                    ForEach(months[(row * 6)..<(row * 6 + 6)], id: \.self) { tileMonth in
-                        MonthTile(
-                            month: tileMonth,
-                            isShown: tileMonth == month,
-                            isCurrent: tileMonth == current
-                        ) { show(tileMonth) }
-                    }
-                }
-            }
-        }
+        let oldestClip = entriesByDay.keys.min().map(CalendarMonth.init(containing:))
+        var first = current.adding(months: -60)
+        if let oldestClip, oldestClip.firstDay < first.firstDay { first = oldestClip }
+        return MonthStrip(month: month, first: first, current: current) { show($0) }
     }
 
     private func show(_ target: CalendarMonth) {
@@ -357,32 +347,97 @@ struct CalendarView: View {
     }
 }
 
-/// A month's three-letter name, filled in when it's the month on show.
-private struct MonthTile: View {
-    static let height: CGFloat = 36
+/// Months in a row that scroll with momentum and snap, with a tick as each one passes
+/// the middle. The centred month is the one shown; the rest are greyed out, and tapping
+/// one slides it to the middle. The calendar changes once the strip comes to rest,
+/// rather than at every month that flies past.
+private struct MonthStrip: View {
+    static let height: CGFloat = 44
+    private static let itemWidth: CGFloat = 64
 
+    /// The month on show, which the strip follows when it changes elsewhere.
     let month: CalendarMonth
-    let isShown: Bool
-    let isCurrent: Bool
-    let action: () -> Void
+    let first: CalendarMonth
+    let current: CalendarMonth
+    let onSelect: (CalendarMonth) -> Void
+
+    /// The month under the middle, updated live while scrolling.
+    @State private var centred: CalendarMonth?
+    @State private var isUserScrolling = false
 
     var body: some View {
-        Button(action: action) {
-            Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.abbreviated))
-                .font(.subheadline.weight(isShown || isCurrent ? .semibold : .regular))
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .frame(maxWidth: .infinity, minHeight: Self.height)
-                .foregroundStyle(isShown ? AnyShapeStyle(.white) : isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .background(
-                    isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary),
-                    in: .rect(cornerRadius: 8)
+        GeometryReader { geometry in
+            ScrollView(.horizontal) {
+                LazyHStack(spacing: 0) {
+                    ForEach(months, id: \.self) { item in
+                        label(for: item)
+                    }
+                }
+                .scrollTargetLayout()
+            }
+            // Margins of half the width either side let the first and last months reach
+            // the middle, and make "aligned to a view" mean centred.
+            .contentMargins(.horizontal, max(0, (geometry.size.width - Self.itemWidth) / 2), for: .scrollContent)
+            .scrollTargetBehavior(.viewAligned)
+            .scrollPosition(id: $centred, anchor: .center)
+            .scrollIndicators(.hidden)
+            .onScrollPhaseChange { _, phase in
+                isUserScrolling = phase == .interacting || phase == .decelerating
+                if phase == .idle, let centred, centred != month { onSelect(centred) }
+            }
+            .sensoryFeedback(.selection, trigger: centred) { _, _ in isUserScrolling }
+            // Fade the ends so it reads as a strip that carries on.
+            .mask {
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.15),
+                            .init(color: .black, location: 0.85), .init(color: .clear, location: 1)],
+                    startPoint: .leading, endPoint: .trailing
                 )
-                .contentShape(.rect)
+            }
+        }
+        .frame(height: Self.height)
+        .onAppear { centred = month }
+        .onChange(of: month) { _, newMonth in
+            // Chevrons, swipes, Today and reminders move the calendar; the strip follows.
+            guard centred != newMonth else { return }
+            withAnimation(.snappy) { centred = newMonth }
+        }
+    }
+
+    private var months: [CalendarMonth] {
+        var result: [CalendarMonth] = []
+        var item = first
+        while item.firstDay <= current.firstDay {
+            result.append(item)
+            item = item.adding(months: 1)
+        }
+        return result
+    }
+
+    private func label(for item: CalendarMonth) -> some View {
+        let isCentred = item == (centred ?? month)
+        let date = item.firstDay.startDate(in: .current)
+        return Button {
+            withAnimation(.snappy) { centred = item }
+            onSelect(item)
+        } label: {
+            VStack(spacing: 0) {
+                Text(date, format: .dateTime.month(.abbreviated))
+                    .font(.body.weight(isCentred ? .semibold : .regular))
+                    .foregroundStyle(isCentred ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                // Month names repeat, so each January carries its year.
+                Text(date, format: .dateTime.year())
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .opacity(item.month == 1 ? 1 : 0)
+            }
+            .frame(width: Self.itemWidth, height: Self.height)
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year()))
-        .accessibilityAddTraits(isShown ? .isSelected : [])
+        .animation(.snappy, value: isCentred)
+        .accessibilityLabel(Text(date, format: .dateTime.month(.wide).year()))
+        .accessibilityAddTraits(isCentred ? .isSelected : [])
     }
 }
 
