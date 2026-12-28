@@ -6,6 +6,10 @@ import SwiftUI
 struct CalendarView: View {
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
+    @AppStorage(AppSettings.showButtonLabels) private var showButtonLabels = true
+    /// Today's clip, once the user has confirmed replacing it from the bottom button.
+    @State private var replacingToday: Entry?
+    @State private var isConfirmingReplaceToday = false
     @Query private var entries: [Entry]
     @State private var today = DayKey.today
     @State private var month = CalendarMonth(containing: DayKey.today)
@@ -54,34 +58,47 @@ struct CalendarView: View {
                 DayPager(day: day) { month = CalendarMonth(containing: $0) }
             }
             .toolbar {
-                // Words rather than icons: the two are easy to mix up as symbols.
+                // Words next to the icons by default: the two are easy to mix up as symbols.
                 ToolbarItemGroup(placement: .topBarLeading) {
-                    Button("Import") { isShowingImport = true }
-                    Button("Export") { isShowingExport = true }
-                        .disabled(entries.isEmpty)
+                    Button { isShowingImport = true } label: {
+                        ToolbarLabel("Import", systemImage: "square.and.arrow.down", showsTitle: showButtonLabels)
+                    }
+                    Button { isShowingExport = true } label: {
+                        ToolbarLabel("Export", systemImage: "square.and.arrow.up", showsTitle: showButtonLabels)
+                    }
+                    .disabled(entries.isEmpty)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Settings", systemImage: "gearshape") { isShowingSettings = true }
                 }
             }
             .safeAreaInset(edge: .bottom) {
-                if entriesByDay[today] == nil {
-                    Button {
-                        isShowingCamera = true
-                    } label: {
-                        Label("Add Today's Clip", systemImage: "camera.fill")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .padding()
-                    .background(.bar)
+                // Re-read every minute so the hint appears and goes at the right moment,
+                // and the button follows the day start without reopening the app.
+                TimelineView(.everyMinute) { context in
+                    todayButton(at: context.date)
                 }
+            }
+            .confirmationDialog(
+                "Replace Today's Clip?",
+                isPresented: $isConfirmingReplaceToday,
+                titleVisibility: .visible,
+                presenting: entriesByDay[today]
+            ) { entry in
+                Button("Take New Photo or Video") {
+                    replacingToday = entry
+                    isShowingCamera = true
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { entry in
+                Text("The current clip will be removed once the new one is saved. \(DayView.copyNote(for: entry))")
             }
             .sheet(isPresented: $isShowingSettings) { SettingsView() }
             .sheet(isPresented: $isShowingExport) { ExportView() }
             .sheet(isPresented: $isShowingImport) { ImportView() }
-            .fullScreenCover(isPresented: $isShowingCamera) { CameraScreen() }
+            .fullScreenCover(isPresented: $isShowingCamera, onDismiss: { replacingToday = nil }) {
+                CameraScreen(replacing: replacingToday)
+            }
             #if DEBUG
             // Testing aid: `simctl launch <device> <bundle id> -openDay 2027-01-01` opens that day.
             .onAppear {
@@ -101,6 +118,45 @@ struct CalendarView: View {
             }
             .onChange(of: dayStartMinutes) { today = DayKey.today }
         }
+    }
+
+    /// Adds today's clip, or replaces it once there is one. After midnight but before
+    /// the day start, a line says which day the clip will go on.
+    private func todayButton(at now: Date) -> some View {
+        let day = DayKey(date: now, timeZone: .current, dayStartsAt: dayStartMinutes)
+        let entry = entriesByDay[day]
+        return VStack(spacing: 8) {
+            if day != DayKey(date: now, timeZone: .current) {
+                let dayName = day.startDate(in: .current).formatted(.dateTime.weekday(.wide).day().month(.wide))
+                let dayStart = Calendar.current.date(bySettingHour: dayStartMinutes / 60, minute: dayStartMinutes % 60, second: 0, of: now) ?? now
+                let startText = dayStart.formatted(date: .omitted, time: .shortened)
+                Text(entry == nil
+                    ? "Your new day starts at \(startText), so this will be saved to \(dayName)."
+                    : "Your new day starts at \(startText), so this will replace \(dayName)'s clip.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            Button {
+                if entry == nil {
+                    isShowingCamera = true
+                } else {
+                    isConfirmingReplaceToday = true
+                }
+            } label: {
+                Label(
+                    entry == nil ? "Add Today's Clip" : "Replace Today's Clip",
+                    systemImage: entry == nil ? "camera.fill" : "arrow.triangle.2.circlepath.camera.fill"
+                )
+                .labelStyle(.titleAndIcon)
+                .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+        }
+        .padding()
+        .background(.bar)
+        .onChange(of: day) { _, newDay in today = newDay }
     }
 
     private var entriesByDay: [DayKey: Entry] {
@@ -214,6 +270,34 @@ private struct DayCell: View {
         thumbnail = switch entry.kind {
         case .video: await ThumbnailService.thumbnail(forVideoAt: url, maxPixelSize: 200)
         case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 200)
+        }
+    }
+}
+
+/// A toolbar button's icon, with its name beside it unless the user turned labels off.
+/// Toolbars draw a plain `Label` as an icon only, so the pair is laid out by hand.
+/// Either way VoiceOver reads the name.
+private struct ToolbarLabel: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let showsTitle: Bool
+
+    init(_ title: LocalizedStringKey, systemImage: String, showsTitle: Bool) {
+        self.title = title
+        self.systemImage = systemImage
+        self.showsTitle = showsTitle
+    }
+
+    var body: some View {
+        if showsTitle {
+            HStack(spacing: 6) {
+                Image(systemName: systemImage)
+                Text(title)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(Text(title))
+        } else {
+            Label(title, systemImage: systemImage)
         }
     }
 }

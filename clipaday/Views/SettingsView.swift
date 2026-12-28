@@ -7,6 +7,7 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
+    @AppStorage(AppSettings.showButtonLabels) private var showButtonLabels = true
     @AppStorage(AppSettings.reminderEnabled) private var reminderEnabled = false
     @AppStorage(AppSettings.reminderMinutes) private var reminderMinutes = AppSettings.defaultReminderMinutes
     @State private var notificationsDenied = false
@@ -42,6 +43,14 @@ struct SettingsView: View {
                     Text(dayStartMinutes == 0
                         ? "Each day runs from midnight to midnight."
                         : "Clips taken after midnight but before \(dayStartTitle(dayStartMinutes)) count as the day before. Clips you've already added stay where they are.")
+                }
+
+                Section {
+                    Toggle("Show Button Labels", isOn: $showButtonLabels)
+                } header: {
+                    Text("Display")
+                } footer: {
+                    Text("Shows the words Import and Export next to their icons on the calendar.")
                 }
 
                 Section {
