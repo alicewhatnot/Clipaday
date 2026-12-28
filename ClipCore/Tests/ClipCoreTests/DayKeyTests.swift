@@ -140,3 +140,18 @@ struct CalendarMonthTests {
         #expect(CalendarMonth(containing: DayKey("2027-03-15")!) == CalendarMonth(year: 2027, month: 3))
     }
 }
+
+@Suite struct DayProgressTests {
+    @Test func monthProgressCountsToday() {
+        #expect(DayKey("2026-06-01")!.monthProgress == 1.0 / 30)
+        #expect(DayKey("2026-06-30")!.monthProgress == 1)
+        #expect(DayKey("2028-02-29")!.monthProgress == 1, "leap February")
+    }
+
+    @Test func yearProgressCountsToday() {
+        #expect(DayKey("2026-01-01")!.yearProgress == 1.0 / 365)
+        #expect(DayKey("2026-12-31")!.yearProgress == 1)
+        #expect(DayKey("2028-12-31")!.yearProgress == 1, "leap year has 366 days")
+        #expect(DayKey("2028-03-01")!.yearProgress == 61.0 / 366)
+    }
+}

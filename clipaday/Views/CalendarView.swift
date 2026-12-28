@@ -201,12 +201,26 @@ struct CalendarView: View {
                 ForEach(month.days, id: \.self) { day in
                     dayCell(day)
                 }
+                // Always six rows, so the calendar is the same size every month and
+                // nothing beneath it moves.
+                ForEach(0..<trailingBlanks, id: \.self) { _ in
+                    Color.clear.aspectRatio(1, contentMode: .fit)
+                }
             }
             .id(month)
             .transition(.push(from: isMovingForward ? .trailing : .leading))
 
             calendarOptions
+
+            ProgressPanel(today: today, filledDays: entriesByDay.keys)
+                .padding(.top, 8)
         }
+    }
+
+    /// Blank cells after the last day, filling the grid to six weeks.
+    private var trailingBlanks: Int {
+        let used = month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday) + month.days.count
+        return max(0, 42 - used)
     }
 
     /// The widest the calendar can be while a six-week month, its headers and the options
@@ -214,7 +228,7 @@ struct CalendarView: View {
     private func calendarWidth(fitting size: CGSize) -> CGFloat {
         let spacing: CGFloat = 6
         // Month tiles, month and weekday headers, the options row and the gaps between them.
-        let chrome: CGFloat = 150 + MonthStrip.height + 12
+        let chrome: CGFloat = 150 + MonthStrip.height + 12 + ProgressPanel.height + 20
         let cellForHeight = (size.height - chrome - spacing * 5) / 6
         let widthForHeight = cellForHeight * 7 + spacing * 6
         return max(280, min(size.width, widthForHeight))
@@ -343,6 +357,75 @@ struct CalendarView: View {
         }
         .buttonStyle(.plain)
         .disabled(isFuture)
+    }
+}
+
+/// How far through the month and year today is, as two bars on the left two-thirds,
+/// with the number of clips this year on the right. Tapping the number switches it to
+/// this month and back.
+private struct ProgressPanel: View {
+    static let height: CGFloat = 52
+
+    let today: DayKey
+    let filledDays: Dictionary<DayKey, Entry>.Keys
+
+    @State private var isShowingMonth = false
+
+    var body: some View {
+        GeometryReader { geometry in
+            HStack(spacing: 16) {
+                VStack(spacing: 10) {
+                    bar(
+                        title: today.startDate(in: .current).formatted(.dateTime.month(.abbreviated)),
+                        value: today.monthProgress
+                    )
+                    bar(
+                        title: today.startDate(in: .current).formatted(.dateTime.year()),
+                        value: today.yearProgress
+                    )
+                }
+                .frame(width: geometry.size.width * 2 / 3)
+
+                Button {
+                    withAnimation(.snappy) { isShowingMonth.toggle() }
+                } label: {
+                    VStack(spacing: 0) {
+                        Text(clipCount, format: .number)
+                            .font(.title.bold())
+                            .monospacedDigit()
+                            .contentTransition(.numericText(value: Double(clipCount)))
+                        Text(isShowingMonth ? "clips this month" : "clips this year")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .sensoryFeedback(.selection, trigger: isShowingMonth)
+                .accessibilityHint("Switches between this year and this month")
+            }
+        }
+        .frame(height: Self.height)
+    }
+
+    private func bar(title: String, value: Double) -> some View {
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .frame(width: 38, alignment: .leading)
+            ProgressView(value: value)
+                .tint(.accentColor)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(title): \(value.formatted(.percent.precision(.fractionLength(0)))) through")
+    }
+
+    private var clipCount: Int {
+        filledDays.filter { day in
+            day.year == today.year && (!isShowingMonth || day.month == today.month) && day <= today
+        }.count
     }
 }
 

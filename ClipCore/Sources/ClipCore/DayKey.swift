@@ -90,6 +90,19 @@ public struct DayKey: Hashable, Comparable, Sendable, Codable, CustomStringConve
         try container.encode(string)
     }
 
+    /// How far through the month this day is, counting the day itself: the 1st of a
+    /// 30-day month is 1/30, the 30th is 1.
+    public var monthProgress: Double {
+        Double(day) / Double(Self.daysInMonth(year: year, month: month))
+    }
+
+    /// How far through the year this day is, counting the day itself.
+    public var yearProgress: Double {
+        let dayOfYear = (1..<month).reduce(day) { $0 + Self.daysInMonth(year: year, month: $1) }
+        let daysInYear = (1...12).reduce(0) { $0 + Self.daysInMonth(year: year, month: $1) }
+        return Double(dayOfYear) / Double(daysInYear)
+    }
+
     static func daysInMonth(year: Int, month: Int) -> Int {
         switch month {
         case 2:
