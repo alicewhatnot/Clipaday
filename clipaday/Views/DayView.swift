@@ -72,7 +72,7 @@ struct DayView: View {
             presenting: entries.first
         ) { _ in
             if replacementActions.contains(.capture) {
-                Button("Take New Live Photo") {
+                Button("Take New Photo or Video") {
                     isReplacing = true
                     isShowingCamera = true
                 }
@@ -143,14 +143,14 @@ struct DayView: View {
             Label("No Clip Yet", systemImage: "calendar.badge.plus")
         } description: {
             if allowedActions.contains(.capture) {
-                Text("Take a Live Photo, or import a photo or video.")
+                Text("Take a Live Photo or video, or import one.")
             } else {
                 Text("Import a photo, video or Live Photo for this day.")
             }
         } actions: {
             if !isImporting {
                 if allowedActions.contains(.capture) {
-                    Button("Take Live Photo", systemImage: "camera.fill") { isShowingCamera = true }
+                    Button("Open Camera", systemImage: "camera.fill") { isShowingCamera = true }
                         .buttonStyle(.borderedProminent)
                 }
                 if allowedActions.contains(.importMedia) {

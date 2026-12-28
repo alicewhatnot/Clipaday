@@ -41,7 +41,22 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
     let session = AVCaptureSession()
 
+    enum Mode: Sendable {
+        case livePhoto
+        case video
+    }
+
+    /// Longest in-app video. A day's clip only needs a few seconds, and this keeps
+    /// a forgotten recording from filling the phone.
+    static let maxVideoDuration: Double = 60
+
     private let photoOutput = AVCapturePhotoOutput()
+    // Live Photo capture is unavailable while a movie output is in the session, so only
+    // one of the two outputs is attached at a time.
+    private let movieOutput = AVCaptureMovieFileOutput()
+    private var desiredMode: Mode = .livePhoto
+    private var activeMode: Mode = .livePhoto
+    private var recorder: MovieRecorder?
     // Session configuration and startRunning() block, so all session work runs here,
     // off the main thread. Every mutable property below is only touched on this queue.
     private let queue = DispatchQueue(label: "clipaday.capture-session")
@@ -94,8 +109,52 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Switches between Live Photo and video by swapping outputs. Safe to call before start.
+    func setMode(_ mode: Mode) {
+        queue.async {
+            self.desiredMode = mode
+            if self.isConfigured { self.applyMode() }
+        }
+    }
+
+    /// Records until `stopRecording()` or the time limit. `onFinish` gets the movie file.
+    func startRecording(onFinish: @escaping @MainActor @Sendable (Result<URL, Error>) -> Void) {
+        queue.async {
+            guard self.activeMode == .video, !self.movieOutput.isRecording else { return }
+            if let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture,
+               let connection = self.movieOutput.connection(with: .video),
+               connection.isVideoRotationAngleSupported(angle) {
+                connection.videoRotationAngle = angle
+            }
+            let url = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension("mov")
+            let recorder = MovieRecorder { result in
+                self.queue.async { self.recorder = nil }
+                if case .failure(let error) = result {
+                    self.log.error("Recording failed: \(error.localizedDescription)")
+                }
+                Task { @MainActor in onFinish(result) }
+            }
+            self.recorder = recorder
+            self.movieOutput.startRecording(to: url, recordingDelegate: recorder)
+            self.log.info("Recording started")
+        }
+    }
+
+    func stopRecording() {
+        queue.async {
+            if self.movieOutput.isRecording { self.movieOutput.stopRecording() }
+        }
+    }
+
     func stop() {
         queue.async {
+            // Closing the camera mid-recording abandons that recording.
+            if self.movieOutput.isRecording {
+                self.recorder?.discard = true
+                self.movieOutput.stopRecording()
+            }
             self.isWanted = false
             self.onRotationChange = nil
             if self.session.isRunning {
@@ -108,7 +167,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     func captureLivePhoto() async throws -> CapturedLivePhoto {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
-                guard self.photoOutput.isLivePhotoCaptureEnabled else {
+                guard self.activeMode == .livePhoto, self.photoOutput.isLivePhotoCaptureEnabled else {
                     continuation.resume(throwing: CaptureError.livePhotoUnsupported)
                     return
                 }
@@ -184,7 +243,30 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         }
         rotationCoordinator = coordinator
         isConfigured = true
+        applyMode()
         log.info("Configured \(camera.localizedName), audio: \(includeAudio), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
+    }
+
+    /// Attaches the output for `desiredMode`. Runs on `queue`.
+    private func applyMode() {
+        guard desiredMode != activeMode else { return }
+        session.beginConfiguration()
+        switch desiredMode {
+        case .video:
+            session.removeOutput(photoOutput)
+            session.sessionPreset = .high
+            if session.canAddOutput(movieOutput) { session.addOutput(movieOutput) }
+            movieOutput.maxRecordedDuration = CMTime(seconds: Self.maxVideoDuration, preferredTimescale: 600)
+        case .livePhoto:
+            session.removeOutput(movieOutput)
+            session.sessionPreset = .photo
+            if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
+            // Re-enabled each time: the setting doesn't survive the output being removed.
+            photoOutput.isLivePhotoCaptureEnabled = photoOutput.isLivePhotoCaptureSupported
+        }
+        session.commitConfiguration()
+        activeMode = desiredMode
+        log.info("Mode: \(String(describing: self.activeMode))")
     }
 
     /// Passes the angle to whichever camera screen is open. Runs on `queue`.
@@ -285,5 +367,32 @@ private nonisolated final class LivePhotoCaptureProcessor: NSObject, AVCapturePh
         } else {
             completion(.failure(LivePhotoCaptureService.CaptureError.missingMovie))
         }
+    }
+}
+
+/// Reports when a movie recording ends.
+private nonisolated final class MovieRecorder: NSObject, AVCaptureFileOutputRecordingDelegate, @unchecked Sendable {
+    private let completion: (Result<URL, Error>) -> Void
+    /// Set when the camera closes mid-recording; the file is then thrown away.
+    var discard = false
+
+    init(completion: @escaping (Result<URL, Error>) -> Void) {
+        self.completion = completion
+    }
+
+    func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo url: URL, from connections: [AVCaptureConnection], error: Error?) {
+        if discard {
+            try? FileManager.default.removeItem(at: url)
+            return
+        }
+        // Reaching the time limit reports an error, but the file is complete.
+        if let error {
+            let finished = (error as NSError).userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool ?? false
+            if !finished {
+                completion(.failure(error))
+                return
+            }
+        }
+        completion(.success(url))
     }
 }

@@ -64,7 +64,7 @@ struct CalendarView: View {
                     Button {
                         isShowingCamera = true
                     } label: {
-                        Label("Take Today's Live Photo", systemImage: "camera.fill")
+                        Label("Add Today's Clip", systemImage: "camera.fill")
                             .frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
@@ -85,6 +85,8 @@ struct CalendarView: View {
                 }
                 // `-openExport YES` opens the export screen.
                 if UserDefaults.standard.bool(forKey: "openExport") { isShowingExport = true }
+                // `-openCamera YES` opens the camera.
+                if UserDefaults.standard.bool(forKey: "openCamera") { isShowingCamera = true }
             }
             #endif
             .onChange(of: scenePhase) { _, phase in

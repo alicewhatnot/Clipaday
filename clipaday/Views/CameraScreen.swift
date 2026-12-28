@@ -2,7 +2,7 @@ import ClipCore
 import SwiftData
 import SwiftUI
 
-/// Full-screen Live Photo camera for today's entry.
+/// Full-screen camera for today's entry: a Live Photo, or a video.
 struct CameraScreen: View {
     /// Today's existing entry, when the user has confirmed replacing it.
     var replacing: Entry?
@@ -15,6 +15,8 @@ struct CameraScreen: View {
     /// Horizon-level capture angle from the rotation coordinator; nil until the camera starts.
     @State private var captureAngle: Double?
     @State private var isCapturing = false
+    @State private var mode: LivePhotoCaptureService.Mode = .livePhoto
+    @State private var recordingStartedAt: Date?
     @State private var errorMessage: String?
 
     var body: some View {
@@ -47,13 +49,22 @@ struct CameraScreen: View {
 
                 Spacer()
 
+                if let recordingStartedAt {
+                    RecordingTimer(startedAt: recordingStartedAt)
+                }
+
                 shutterButton
-                    .padding(.bottom, 32)
+                    .padding(.bottom, 12)
+
+                modePicker
+                    .padding(.bottom, 24)
             }
             .animation(.easeInOut, value: showsRotateHint)
         }
         .statusBarHidden()
+        .onChange(of: mode) { _, mode in camera.setMode(mode) }
         .task {
+            camera.setMode(mode)
             do {
                 try await camera.start { angle in captureAngle = angle }
             } catch is CancellationError {
@@ -80,69 +91,170 @@ struct CameraScreen: View {
         )
     }
 
+    private var isRecording: Bool { recordingStartedAt != nil }
+
+    private var modePicker: some View {
+        HStack(spacing: 28) {
+            modeButton("LIVE PHOTO", for: .livePhoto)
+            modeButton("VIDEO", for: .video)
+        }
+        .font(.footnote.weight(.semibold))
+        .disabled(isRecording || isCapturing)
+        .opacity(isRecording ? 0 : 1)
+    }
+
+    private func modeButton(_ title: LocalizedStringKey, for option: LivePhotoCaptureService.Mode) -> some View {
+        Button(title) { mode = option }
+            .foregroundStyle(mode == option ? Color.yellow : .white)
+            .accessibilityAddTraits(mode == option ? .isSelected : [])
+    }
+
     private var shutterButton: some View {
         Button {
-            Task { await capture() }
+            switch mode {
+            case .livePhoto: Task { await capture() }
+            case .video: toggleRecording()
+            }
         } label: {
             ZStack {
                 Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
-                Circle().fill(.white).frame(width: 62, height: 62)
+                switch mode {
+                case .livePhoto:
+                    Circle().fill(.white).frame(width: 62, height: 62)
+                case .video:
+                    RoundedRectangle(cornerRadius: isRecording ? 6 : 31)
+                        .fill(.red)
+                        .frame(width: isRecording ? 30 : 62, height: isRecording ? 30 : 62)
+                }
                 if isCapturing {
-                    ProgressView().tint(.black)
+                    ProgressView().tint(mode == .video ? .white : .black)
                 }
             }
+            .animation(.snappy, value: isRecording)
         }
         .disabled(isCapturing)
-        .accessibilityLabel("Take Live Photo")
+        .accessibilityLabel(shutterLabel)
+    }
+
+    private var shutterLabel: LocalizedStringKey {
+        switch mode {
+        case .livePhoto: "Take Live Photo"
+        case .video: isRecording ? "Stop Recording" : "Record Video"
+        }
+    }
+
+    /// Today's day, fixed at the moment of capture, in the time zone the user is in.
+    private struct CaptureMoment {
+        let capturedAt: Date
+        let timeZone: TimeZone
+        let day: DayKey
+        /// The entry being replaced, if the user chose to replace today's clip.
+        let existing: Entry?
+
+        @MainActor
+        init(store: EntryStore, replacing: Entry?) throws {
+            capturedAt = .now
+            timeZone = .current
+            day = DayKey(date: capturedAt, timeZone: timeZone)
+            // Checked before capturing so a filled day never leaves an unused file behind.
+            // Only the entry the user chose to replace may already be there; if midnight
+            // has passed since, today is a new day and this becomes a normal add.
+            let found = try store.entry(for: day)
+            if let found, found != replacing { throw EntryRules.Violation.dayAlreadyFilled }
+            existing = found
+        }
     }
 
     private func capture() async {
         isCapturing = true
         defer { isCapturing = false }
-
-        // The day is fixed at the moment of capture, in the time zone the user is in.
-        let capturedAt = Date.now
-        let timeZone = TimeZone.current
-        let day = DayKey(date: capturedAt, timeZone: timeZone)
         let store = EntryStore(context: modelContext)
-
         do {
-            // Check before capturing so a filled day never leaves an unused file behind.
-            // Only the entry the user chose to replace may already be there; if midnight
-            // has passed since, today is a new day and this becomes a normal add.
-            let existing = try store.entry(for: day)
-            if let existing, existing != replacing { throw EntryRules.Violation.dayAlreadyFilled }
-
+            let moment = try CaptureMoment(store: store, replacing: replacing)
             let capture = try await camera.captureLivePhoto()
             let media = try MediaStore.saveLivePhoto(capture)
             let size = try MediaInspector.displaySize(ofImageAt: MediaStore.url(for: media.mediaPath))
-            if let existing {
-                try store.replace(
-                    existing,
-                    with: .capture,
-                    today: day,
-                    kind: .livePhoto,
-                    media: media,
-                    displaySize: size,
-                    capturedAt: capturedAt,
-                    timeZone: timeZone
-                )
-            } else {
-                try store.add(
-                    .capture,
-                    day: day,
-                    today: day,
-                    kind: .livePhoto,
-                    media: media,
-                    displaySize: size,
-                    capturedAt: capturedAt,
-                    timeZone: timeZone
-                )
-            }
+            try save(.livePhoto, media: media, size: size, at: moment, in: store)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func toggleRecording() {
+        if isRecording {
+            camera.stopRecording()
+            return
+        }
+        let store = EntryStore(context: modelContext)
+        do {
+            let moment = try CaptureMoment(store: store, replacing: replacing)
+            recordingStartedAt = moment.capturedAt
+            camera.startRecording { result in
+                Task { await finishRecording(result, moment: moment, store: store) }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func finishRecording(_ result: Result<URL, Error>, moment: CaptureMoment, store: EntryStore) async {
+        recordingStartedAt = nil
+        isCapturing = true
+        defer { isCapturing = false }
+        do {
+            let url = try result.get()
+            let size = try await MediaInspector.displaySize(ofVideoAt: url)
+            let media = try MediaStore.adoptFile(at: url)
+            try save(.video, media: media, size: size, at: moment, in: store)
+            dismiss()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func save(_ kind: MediaKind, media: StoredMedia, size: DisplaySize, at moment: CaptureMoment, in store: EntryStore) throws {
+        if let existing = moment.existing {
+            try store.replace(
+                existing,
+                with: .capture,
+                today: moment.day,
+                kind: kind,
+                media: media,
+                displaySize: size,
+                capturedAt: moment.capturedAt,
+                timeZone: moment.timeZone
+            )
+        } else {
+            try store.add(
+                .capture,
+                day: moment.day,
+                today: moment.day,
+                kind: kind,
+                media: media,
+                displaySize: size,
+                capturedAt: moment.capturedAt,
+                timeZone: moment.timeZone
+            )
+        }
+    }
+}
+
+/// Elapsed time while recording, like the Camera app's red counter.
+private struct RecordingTimer: View {
+    let startedAt: Date
+
+    var body: some View {
+        TimelineView(.periodic(from: startedAt, by: 1)) { context in
+            Text(Duration.seconds(max(0, context.date.timeIntervalSince(startedAt))), format: .time(pattern: .minuteSecond))
+                .font(.callout.monospacedDigit().weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(.red, in: .capsule)
+        }
+        .padding(.bottom, 12)
+        .accessibilityLabel("Recording")
     }
 }
 
