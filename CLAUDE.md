@@ -119,7 +119,7 @@ Do not add third-party dependencies without asking.
 ### Phase 0: usable by 1 January 2027
 - [ ] In-app Live Photo capture
 - [ ] Import a photo, video or Live Photo
-- [ ] One entry per day in a simple calendar
+- [ ] One entry per day in a simple calendar, with 6 × 2 tiles for the last 12 months above it (this month at the bottom right)
 - [ ] Daily reminder at a chosen time
 - [ ] Filming orientation preference:
   - One onboarding screen, "How do you usually film?", with Horizontal and Vertical. Save the choice and make it editable in Settings.

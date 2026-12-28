@@ -192,6 +192,7 @@ struct CalendarView: View {
 
     private var calendar: some View {
         VStack(spacing: 12) {
+            recentMonths
             monthHeader
             weekdayHeader
             LazyVGrid(columns: columns, spacing: 6) {
@@ -213,8 +214,8 @@ struct CalendarView: View {
     /// row still fit in `size`. Cells are square, so the grid's height follows its width.
     private func calendarWidth(fitting size: CGSize) -> CGFloat {
         let spacing: CGFloat = 6
-        // Month and weekday headers, the options row and the gaps between them.
-        let chrome: CGFloat = 150
+        // Month tiles, month and weekday headers, the options row and the gaps between them.
+        let chrome: CGFloat = 150 + MonthTile.height * 2 + 6 + 12
         let cellForHeight = (size.height - chrome - spacing * 5) / 6
         let widthForHeight = cellForHeight * 7 + spacing * 6
         return max(280, min(size.width, widthForHeight))
@@ -295,6 +296,32 @@ struct CalendarView: View {
         withAnimation(.snappy) { month = current }
     }
 
+    /// The last 12 months as tiles, oldest at the top left and this month at the bottom
+    /// right, for jumping straight to one. Older months are a swipe or chevron away.
+    private var recentMonths: some View {
+        let current = CalendarMonth(containing: today)
+        let months = (0..<12).map { current.adding(months: $0 - 11) }
+        return Grid(horizontalSpacing: 6, verticalSpacing: 6) {
+            ForEach(0..<2, id: \.self) { row in
+                GridRow {
+                    ForEach(months[(row * 6)..<(row * 6 + 6)], id: \.self) { tileMonth in
+                        MonthTile(
+                            month: tileMonth,
+                            isShown: tileMonth == month,
+                            isCurrent: tileMonth == current
+                        ) { show(tileMonth) }
+                    }
+                }
+            }
+        }
+    }
+
+    private func show(_ target: CalendarMonth) {
+        guard target != month else { return }
+        isMovingForward = month.firstDay < target.firstDay
+        withAnimation(.snappy) { month = target }
+    }
+
     private var weekdayHeader: some View {
         let calendar = Calendar.current
         let symbols = calendar.veryShortStandaloneWeekdaySymbols
@@ -327,6 +354,35 @@ struct CalendarView: View {
         }
         .buttonStyle(.plain)
         .disabled(isFuture)
+    }
+}
+
+/// A month's three-letter name, filled in when it's the month on show.
+private struct MonthTile: View {
+    static let height: CGFloat = 36
+
+    let month: CalendarMonth
+    let isShown: Bool
+    let isCurrent: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.abbreviated))
+                .font(.subheadline.weight(isShown || isCurrent ? .semibold : .regular))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, minHeight: Self.height)
+                .foregroundStyle(isShown ? AnyShapeStyle(.white) : isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
+                .background(
+                    isShown ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary),
+                    in: .rect(cornerRadius: 8)
+                )
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year()))
+        .accessibilityAddTraits(isShown ? .isSelected : [])
     }
 }
 
