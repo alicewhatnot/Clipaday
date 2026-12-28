@@ -1,7 +1,7 @@
 import ClipCore
 import SwiftUI
 
-/// The date on an exported clip: the month and year, then the day in larger type.
+/// The date on an exported clip: the year, then the day in larger type.
 /// Sized from the frame rather than in points, so the preview and the rendered video
 /// (which draws this same view) look the same at any size.
 struct TimestampOverlay: View {

@@ -145,7 +145,7 @@ Do not add third-party dependencies without asking.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
   - The summary stays a fixed size, with missing days grouped into runs.
 - [ ] Export preview: plays the range's clips in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation and date), showing the first clip's first frame while loading. The Export button sits under it (built; checked in the simulator)
-- [ ] Timestamp on exports: year and month on top, the day below ("7 Jun" or "7th of June"; just "7"/"7th" when the month is already shown or the export is a month), in any corner. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key (built; needs a device test). Proposed as part of the paid unlock in Phase 3.
+- [ ] Timestamp on exports: the year on top (optional, and only with the month on), the date below ("22 Dec" or "22nd December"; "22" or "22nd" with the month off), in any corner, or off. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key (built; needs a device test). Proposed as part of the paid unlock in Phase 3.
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on

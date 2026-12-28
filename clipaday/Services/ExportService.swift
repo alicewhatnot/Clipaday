@@ -18,18 +18,17 @@ nonisolated struct ExportItem: Sendable {
     var caption: Caption?
 }
 
-/// The date drawn on a clip: an optional month and year line, then the day.
+/// The date drawn on a clip: an optional year line, then the day (with its month if on).
 nonisolated struct Caption: Hashable, Sendable {
     let top: String?
     let day: String?
 
     var lines: [String] { [top, day].compactMap(\.self) }
 
-    init?(day key: DayKey, settings: TimestampSettings, rangeKind: ExportRange.Kind) {
-        guard settings.isVisible else { return nil }
-        let lines = settings.lines(for: key, rangeKind: rangeKind)
-        top = settings.showsYear || settings.showsMonth ? lines.first : nil
-        day = settings.showsDay ? lines.last : nil
+    init?(day key: DayKey, settings: TimestampSettings) {
+        guard settings.isShown else { return nil }
+        top = settings.yearLine(for: key)
+        day = settings.dateLine(for: key)
     }
 }
 

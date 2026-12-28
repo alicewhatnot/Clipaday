@@ -30,11 +30,11 @@ enum AppSettings {
     /// The export's date stamp: which parts show, where, and the day's style.
     static let timestampYear = "timestampYear"
     static let timestampMonth = "timestampMonth"
-    static let timestampDay = "timestampDay"
+    static let timestampShown = "timestampShown"
     /// `TimestampSettings.Position` raw value.
     static let timestampPosition = "timestampPosition"
-    /// `TimestampSettings.DayStyle` raw value.
-    static let timestampDayStyle = "timestampDayStyle"
+    /// `TimestampSettings.DateStyle` raw value.
+    static let timestampStyle = "timestampStyle"
 }
 
 extension MediaKind {

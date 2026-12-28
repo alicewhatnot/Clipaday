@@ -21,9 +21,9 @@ struct ExportView: View {
     @State private var playback = PreviewPlayback()
     @AppStorage(AppSettings.timestampYear) private var showsYear = true
     @AppStorage(AppSettings.timestampMonth) private var showsMonth = true
-    @AppStorage(AppSettings.timestampDay) private var showsDay = true
+    @AppStorage(AppSettings.timestampShown) private var showsTimestamp = true
     @AppStorage(AppSettings.timestampPosition) private var positionRaw = TimestampSettings.Position.bottomLeft.rawValue
-    @AppStorage(AppSettings.timestampDayStyle) private var dayStyleRaw = TimestampSettings.DayStyle.short.rawValue
+    @AppStorage(AppSettings.timestampStyle) private var styleRaw = TimestampSettings.DateStyle.short.rawValue
     /// How long the shortest video or Live Photo in the range moves for, to warn when
     /// the chosen length is longer.
     @State private var shortestDuration: Double?
@@ -55,9 +55,17 @@ struct ExportView: View {
                     framing: framing,
                     timestampPosition: timestamp.position
                 ) { day in
-                    Caption(day: day, settings: timestamp, rangeKind: rangeKind)
+                    Caption(day: day, settings: timestamp)
                 }
                 .frame(maxWidth: .infinity)
+                .overlay(alignment: .bottomLeading) {
+                    // The player loads each clip as it goes, which the export doesn't.
+                    Text("Preview only: pauses won't appear in the export.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .alignmentGuide(.bottom) { $0[.top] - 4 }
+                }
+                .padding(.bottom, 18)
                 .padding(.horizontal)
                 .padding(.vertical, 8)
                 .background(Color(.systemGroupedBackground))
@@ -222,38 +230,43 @@ struct ExportView: View {
 
     private var timestampSection: some View {
         Section {
-            Toggle("Year", isOn: $showsYear)
-            Toggle("Month", isOn: $showsMonth)
-            Toggle("Day", isOn: $showsDay)
-            Picker("Day Style", selection: $dayStyleRaw) {
-                ForEach(TimestampSettings.DayStyle.allCases, id: \.self) { style in
-                    Text(dayExample(style)).tag(style.rawValue)
+            Toggle("Show Timestamp", isOn: $showsTimestamp)
+            Group {
+                Toggle("Month", isOn: $showsMonth)
+                // The year needs the month: a year over a bare day number reads oddly.
+                Toggle("Year", isOn: Binding(get: { timestamp.includesYear }, set: { showsYear = $0 }))
+                    .disabled(!showsMonth)
+                Picker("Date Style", selection: $styleRaw) {
+                    ForEach(TimestampSettings.DateStyle.allCases, id: \.self) { style in
+                        Text(dateExample(style)).tag(style.rawValue)
+                    }
                 }
-            }
-            .pickerStyle(.segmented)
-            .disabled(!showsDay)
-            Picker("Position", selection: $positionRaw) {
+                .pickerStyle(.segmented)
+                Picker("Position", selection: $positionRaw) {
                 Text("Top Left").tag(TimestampSettings.Position.topLeft.rawValue)
                 Text("Top Right").tag(TimestampSettings.Position.topRight.rawValue)
                 Text("Bottom Left").tag(TimestampSettings.Position.bottomLeft.rawValue)
                 Text("Bottom Right").tag(TimestampSettings.Position.bottomRight.rawValue)
+                }
             }
-            .disabled(!timestamp.isVisible)
+            .disabled(!showsTimestamp)
         } header: {
             Text("Timestamp")
         } footer: {
-            Text(timestamp.isVisible
-                ? "The month and year go on top, with the day underneath."
-                : "No date is shown on the clips.")
+            if !showsTimestamp {
+                Text("No date is shown on the clips.")
+            } else if timestamp.includesYear {
+                Text("The year goes on top, with the date underneath.")
+            }
         }
     }
 
-    /// The day as each style would write it, for the first day in the range.
-    private func dayExample(_ style: TimestampSettings.DayStyle) -> String {
+    /// The date as each style would write it, for the first day in the range.
+    private func dateExample(_ style: TimestampSettings.DateStyle) -> String {
         var example = timestamp
-        example.dayStyle = style
-        example.showsDay = true
-        return Caption(day: range.start, settings: example, rangeKind: rangeKind)?.day ?? ""
+        example.style = style
+        example.isShown = true
+        return example.dateLine(for: range.start) ?? ""
     }
 
     @ViewBuilder
@@ -309,11 +322,12 @@ struct ExportView: View {
 
     private var timestamp: TimestampSettings {
         TimestampSettings(
+            isShown: showsTimestamp,
             showsYear: showsYear,
             showsMonth: showsMonth,
-            showsDay: showsDay,
+
             position: TimestampSettings.Position(rawValue: positionRaw) ?? .bottomLeft,
-            dayStyle: TimestampSettings.DayStyle(rawValue: dayStyleRaw) ?? .short
+            style: TimestampSettings.DateStyle(rawValue: styleRaw) ?? .short
         )
     }
 
@@ -363,10 +377,9 @@ struct ExportView: View {
     private func startExport() {
         // Dates are worked out here rather than in `items`, which is read on every redraw.
         let timestamp = timestamp
-        let rangeKind = rangeKind
         let items = items.map { item in
             var item = item
-            item.caption = Caption(day: item.day, settings: timestamp, rangeKind: rangeKind)
+            item.caption = Caption(day: item.day, settings: timestamp)
             return item
         }
         let settings = settings

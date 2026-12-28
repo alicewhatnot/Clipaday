@@ -1,7 +1,7 @@
 import Foundation
 
-/// The date drawn on each clip of an export: an optional top line with the month and
-/// year, then the day underneath.
+/// The date drawn on each clip of an export: the year on top (if wanted), then the day,
+/// with its month if wanted, underneath.
 public struct TimestampSettings: Hashable, Codable, Sendable {
     public enum Position: String, CaseIterable, Codable, Sendable {
         case topLeft, topRight, bottomLeft, bottomRight
@@ -10,68 +10,60 @@ public struct TimestampSettings: Hashable, Codable, Sendable {
         public var isLeading: Bool { self == .topLeft || self == .bottomLeft }
     }
 
-    /// "7 Jun" or "7th of June".
-    public enum DayStyle: String, CaseIterable, Codable, Sendable {
+    /// "22 Dec" or "22nd December"; without the month, "22" or "22nd".
+    public enum DateStyle: String, CaseIterable, Codable, Sendable {
         case short, long
     }
 
+    public var isShown: Bool
+    /// Only takes effect with the month on: a year over a bare day number reads oddly.
     public var showsYear: Bool
     public var showsMonth: Bool
-    public var showsDay: Bool
     public var position: Position
-    public var dayStyle: DayStyle
+    public var style: DateStyle
 
     public init(
+        isShown: Bool = true,
         showsYear: Bool = true,
         showsMonth: Bool = true,
-        showsDay: Bool = true,
         position: Position = .bottomLeft,
-        dayStyle: DayStyle = .short
+        style: DateStyle = .short
     ) {
+        self.isShown = isShown
         self.showsYear = showsYear
         self.showsMonth = showsMonth
-        self.showsDay = showsDay
         self.position = position
-        self.dayStyle = dayStyle
+        self.style = style
     }
 
-    public var isVisible: Bool { showsYear || showsMonth || showsDay }
+    /// Whether the year line is drawn, which needs the month too.
+    public var includesYear: Bool { showsYear && showsMonth }
 
-    /// The lines to draw for `day`: the month and year (whichever are on), then the day.
-    /// The day leaves out its month when the top line already shows it, or when the
-    /// export is a single month, so it reads "7th" rather than repeating "June".
-    public func lines(for day: DayKey, rangeKind: ExportRange.Kind, locale: Locale = .current) -> [String] {
+    /// The top line: the year, or nil when it's off.
+    public func yearLine(for day: DayKey, locale: Locale = .current) -> String? {
+        guard isShown, includesYear else { return nil }
+        return Self.format(day.startDate(in: .gmt), template: "yyyy", locale: locale)
+    }
+
+    /// The bottom line: the day, with its month when that's on.
+    public func dateLine(for day: DayKey, locale: Locale = .current) -> String? {
+        guard isShown else { return nil }
         let date = day.startDate(in: .gmt)
-        var result: [String] = []
-
-        let topTemplate = (showsMonth ? "MMMM" : "") + (showsYear ? "yyyy" : "")
-        if !topTemplate.isEmpty {
-            result.append(Self.format(date, template: topTemplate, locale: locale))
-        }
-
-        if showsDay {
-            let includesMonth = !(showsMonth || rangeKind == .month)
-            result.append(dayText(date, day: day.day, includesMonth: includesMonth, locale: locale))
-        }
-        return result
-    }
-
-    private func dayText(_ date: Date, day: Int, includesMonth: Bool, locale: Locale) -> String {
-        switch dayStyle {
+        switch style {
         case .short:
-            return Self.format(date, template: includesMonth ? "dMMM" : "d", locale: locale)
+            return Self.format(date, template: showsMonth ? "dMMM" : "d", locale: locale)
         case .long:
-            // Ordinals with "of" are an English way of writing dates; other languages get
-            // their own long form, such as "7 juin".
+            // Ordinals are an English way of writing dates; other languages get their own
+            // long form, such as "22 décembre".
             guard locale.language.languageCode == .english else {
-                return Self.format(date, template: includesMonth ? "dMMMM" : "d", locale: locale)
+                return Self.format(date, template: showsMonth ? "dMMMM" : "d", locale: locale)
             }
             let formatter = NumberFormatter()
             formatter.locale = locale
             formatter.numberStyle = .ordinal
-            let ordinal = formatter.string(from: day as NSNumber) ?? "\(day)"
-            guard includesMonth else { return ordinal }
-            return "\(ordinal) of \(Self.format(date, template: "MMMM", locale: locale))"
+            let ordinal = formatter.string(from: day.day as NSNumber) ?? "\(day.day)"
+            guard showsMonth else { return ordinal }
+            return "\(ordinal) \(Self.format(date, template: "MMMM", locale: locale))"
         }
     }
 
