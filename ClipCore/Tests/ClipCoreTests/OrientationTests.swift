@@ -88,3 +88,19 @@ struct OrientationTests {
         #expect(FilmingPreference(rawValue: "vertical") == .vertical)
     }
 }
+
+@Suite struct UserRotationTests {
+    @Test func oddTurnsSwapTheSize() {
+        let landscape = DisplaySize(width: 1920, height: 1080)
+        #expect(landscape.rotated(byQuarterTurns: 1) == DisplaySize(width: 1080, height: 1920))
+        #expect(landscape.rotated(byQuarterTurns: 1).orientation == .vertical)
+        #expect(landscape.rotated(byQuarterTurns: 3) == DisplaySize(width: 1080, height: 1920))
+        #expect(landscape.rotated(byQuarterTurns: -1) == DisplaySize(width: 1080, height: 1920))
+    }
+
+    @Test func evenTurnsKeepTheSize() {
+        let landscape = DisplaySize(width: 1920, height: 1080)
+        #expect(landscape.rotated(byQuarterTurns: 0) == landscape)
+        #expect(landscape.rotated(byQuarterTurns: 2) == landscape)
+    }
+}

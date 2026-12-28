@@ -74,6 +74,12 @@ public struct DisplaySize: Hashable, Codable, Sendable {
     }
 
     public var orientation: Orientation { Orientation(width: width, height: height) }
+
+    /// The size after the user turns the clip by `quarterTurns` quarter turns. Odd turns
+    /// swap width and height; negative turns count anticlockwise.
+    public func rotated(byQuarterTurns quarterTurns: Int) -> DisplaySize {
+        quarterTurns.isMultiple(of: 2) ? self : DisplaySize(width: height, height: width)
+    }
 }
 
 /// Whether the camera should show its small rotate hint. It's only a nudge: capture

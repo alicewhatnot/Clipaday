@@ -141,6 +141,10 @@ struct ExportSettingsTests {
         #expect(other.segmentCacheKey(mediaPath: path, kind: .livePhoto) != key)
         #expect(base.segmentCacheKey(mediaPath: "Media/B.heic", kind: .livePhoto) != key, "a replaced clip has a new path")
         #expect(base.segmentCacheKey(mediaPath: path, kind: .photo) != key)
+        #expect(base.segmentCacheKey(mediaPath: path, kind: .livePhoto, quarterTurns: 1) != key, "rotating re-renders")
+        #expect(base.segmentCacheKey(mediaPath: path, kind: .livePhoto, quarterTurns: 4) == key, "a full turn is no turn")
+        #expect(base.segmentCacheKey(mediaPath: path, kind: .livePhoto, quarterTurns: -1)
+            == base.segmentCacheKey(mediaPath: path, kind: .livePhoto, quarterTurns: 3))
     }
 
     @Test func defaultsToOneSecondFit() {

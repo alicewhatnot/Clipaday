@@ -127,10 +127,12 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     }
 
     /// Identifies a rendered segment. It changes whenever the clip (its file path changes on
-    /// replace), its kind, the clip length, the ratio or the framing changes, so a stale
-    /// segment is never reused. Bump the version when the renderer's output changes.
-    public func segmentCacheKey(mediaPath: String, kind: MediaKind) -> String {
-        "v1|\(mediaPath)|\(kind.rawValue)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)"
+    /// replace), its kind, the user's rotation, the clip length, the ratio or the framing
+    /// changes, so a stale segment is never reused. Bump the version when the renderer's
+    /// output changes.
+    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0) -> String {
+        let turns = ((quarterTurns % 4) + 4) % 4
+        return "v2|\(mediaPath)|\(kind.rawValue)|\(turns)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)"
     }
 }
 
