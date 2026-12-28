@@ -122,14 +122,24 @@ extension ExportRange {
 /// own metadata. The day is the one the photographer was in, so travel doesn't move it.
 public struct CaptureTime: Hashable, Sendable {
     public let day: DayKey
+    /// Minutes since midnight at the start of `day`. Past 1440 for a clip taken after
+    /// midnight that still belongs to `day` because of a later day start.
     public let minuteOfDay: Int
     public let date: Date
     public let timeZone: TimeZone
 
-    public init(date: Date, timeZone: TimeZone) {
-        let parts = DayKey.calendar(in: timeZone).dateComponents([.hour, .minute], from: date)
-        self.day = DayKey(date: date, timeZone: timeZone)
-        self.minuteOfDay = parts.hour! * 60 + parts.minute!
+    /// `dayStartsAt` is minutes after midnight, as in `DayKey(date:timeZone:dayStartsAt:)`.
+    public init(date: Date, timeZone: TimeZone, dayStartsAt: Int = 0) {
+        let parts = DayKey.calendar(in: timeZone).dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let calendarDay = DayKey(year: parts.year!, month: parts.month!, day: parts.day!)!
+        self.init(calendarDay: calendarDay, minute: parts.hour! * 60 + parts.minute!, date: date,
+                  timeZone: timeZone, dayStartsAt: dayStartsAt)
+    }
+
+    private init(calendarDay: DayKey, minute: Int, date: Date, timeZone: TimeZone, dayStartsAt: Int) {
+        let isBeforeDayStart = minute < dayStartsAt
+        self.day = isBeforeDayStart ? calendarDay.adding(days: -1) : calendarDay
+        self.minuteOfDay = isBeforeDayStart ? minute + 24 * 60 : minute
         self.date = date
         self.timeZone = timeZone
     }
@@ -137,7 +147,7 @@ public struct CaptureTime: Hashable, Sendable {
     /// EXIF `DateTimeOriginal` (`2027:01:01 14:03:22`) with the optional
     /// `OffsetTimeOriginal` (`+01:00`). Without an offset the day and time are still
     /// exact; only the absolute moment falls back to `fallbackTimeZone`.
-    public init?(exifDateTime: String, offset: String?, fallbackTimeZone: TimeZone) {
+    public init?(exifDateTime: String, offset: String?, fallbackTimeZone: TimeZone, dayStartsAt: Int = 0) {
         let halves = exifDateTime.trimmingCharacters(in: .whitespaces).split(separator: " ")
         guard halves.count == 2 else { return nil }
         let date = halves[0].split(separator: ":").compactMap { Int($0) }
@@ -145,12 +155,12 @@ public struct CaptureTime: Hashable, Sendable {
         guard date.count == 3, time.count >= 2 else { return nil }
         let zone = offset.flatMap(Self.timeZone(fromOffset:)) ?? fallbackTimeZone
         self.init(year: date[0], month: date[1], day: date[2], hour: time[0], minute: time[1],
-                  second: time.count > 2 ? time[2] : 0, timeZone: zone)
+                  second: time.count > 2 ? time[2] : 0, timeZone: zone, dayStartsAt: dayStartsAt)
     }
 
     /// QuickTime creation dates, such as `2027-01-01T14:03:22+0100`, which iPhones write
     /// in local time with its offset. Fractional seconds are ignored.
-    public init?(iso8601 string: String, fallbackTimeZone: TimeZone) {
+    public init?(iso8601 string: String, fallbackTimeZone: TimeZone, dayStartsAt: Int = 0) {
         let trimmed = string.trimmingCharacters(in: .whitespaces)
         guard trimmed.count >= 16 else { return nil }
         let stamp = trimmed.prefix(19)
@@ -165,19 +175,16 @@ public struct CaptureTime: Hashable, Sendable {
         let zone = rest.isEmpty ? fallbackTimeZone : Self.timeZone(fromOffset: String(rest))
         guard let zone else { return nil }
         self.init(year: date[0], month: date[1], day: date[2], hour: time[0], minute: time[1],
-                  second: time.count > 2 ? time[2] : 0, timeZone: zone)
+                  second: time.count > 2 ? time[2] : 0, timeZone: zone, dayStartsAt: dayStartsAt)
     }
 
-    private init?(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, timeZone: TimeZone) {
+    private init?(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int, timeZone: TimeZone, dayStartsAt: Int) {
         guard let key = DayKey(year: year, month: month, day: day),
               (0..<24).contains(hour), (0..<60).contains(minute), (0...60).contains(second),
               let date = DayKey.calendar(in: timeZone).date(
                 from: DateComponents(year: year, month: month, day: day, hour: hour, minute: minute, second: second))
         else { return nil }
-        self.day = key
-        self.minuteOfDay = hour * 60 + minute
-        self.date = date
-        self.timeZone = timeZone
+        self.init(calendarDay: key, minute: hour * 60 + minute, date: date, timeZone: timeZone, dayStartsAt: dayStartsAt)
     }
 
     /// `Z`, `+01:00`, `+0100` or `-05`.

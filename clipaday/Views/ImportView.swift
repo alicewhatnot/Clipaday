@@ -19,7 +19,8 @@ struct ImportView: View {
     @State private var pendingBatch: PreparedBatch?
     @State private var isConfirmingBatch = false
 
-    @State private var singleDay = Date.now
+    // From `DayKey.today`, not `.now`: after midnight but before the day start, it's still yesterday.
+    @State private var singleDay = DayKey.today.startDate(in: .current)
     @State private var singleItem: PhotosPickerItem?
     @State private var isPickingSingle = false
     @State private var singleDayToReplace: Entry?

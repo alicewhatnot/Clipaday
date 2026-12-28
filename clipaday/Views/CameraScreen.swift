@@ -155,7 +155,7 @@ struct CameraScreen: View {
         init(store: EntryStore, replacing: Entry?) throws {
             capturedAt = .now
             timeZone = .current
-            day = DayKey(date: capturedAt, timeZone: timeZone)
+            day = DayKey(date: capturedAt, timeZone: timeZone, dayStartsAt: AppSettings.dayStart)
             // Checked before capturing so a filled day never leaves an unused file behind.
             // Only the entry the user chose to replace may already be there; if midnight
             // has passed since, today is a new day and this becomes a normal add.

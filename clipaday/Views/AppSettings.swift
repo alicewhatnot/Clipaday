@@ -9,6 +9,16 @@ enum AppSettings {
     /// `ReminderTime.minutesSinceMidnight`.
     static let reminderMinutes = "reminderMinutes"
     static let defaultReminderMinutes = ReminderTime.defaultTime.minutesSinceMidnight
+    /// Minutes after midnight when a new day begins; clips before it count as the day before.
+    nonisolated static let dayStartMinutes = "dayStartMinutes"
+    /// Midnight to 6am: late enough for a night out, early enough to stay the night before.
+    static let dayStartChoices = Array(stride(from: 0, through: 6 * 60, by: 60))
+
+    /// The stored day start, readable from services. 0 (midnight) when never set.
+    nonisolated static var dayStart: Int {
+        UserDefaults.standard.integer(forKey: dayStartMinutes)
+    }
+
     /// `MediaPriority.storageString`: which kind Import prefers when a day has several.
     static let importPriority = "importPriority"
     /// Minutes since midnight; Import prefers the clip taken closest to this time.
@@ -50,6 +60,6 @@ extension FilmingPreference {
 }
 
 extension DayKey {
-    /// Today for someone in the phone's current time zone.
-    static var today: DayKey { DayKey(date: .now, timeZone: .current) }
+    /// Today for someone in the phone's current time zone, using the day start from Settings.
+    static var today: DayKey { DayKey(date: .now, timeZone: .current, dayStartsAt: AppSettings.dayStart) }
 }

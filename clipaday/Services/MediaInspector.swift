@@ -40,6 +40,8 @@ nonisolated enum MediaInspector {
 
     // MARK: - When it was taken
 
+    /// Both readers place the clip using the day start from Settings.
+    ///
     /// From EXIF `DateTimeOriginal`, in the time zone the photo was taken in when the
     /// camera recorded one. Nil when the photo has no date, e.g. a saved image.
     static func captureTime(ofImageAt url: URL) -> CaptureTime? {
@@ -52,7 +54,7 @@ nonisolated enum MediaInspector {
             ?? tiff?[kCGImagePropertyTIFFDateTime] as? String
         else { return nil }
         let offset = exif?[kCGImagePropertyExifOffsetTimeOriginal] as? String
-        return CaptureTime(exifDateTime: stamp, offset: offset, fallbackTimeZone: .current)
+        return CaptureTime(exifDateTime: stamp, offset: offset, fallbackTimeZone: .current, dayStartsAt: AppSettings.dayStart)
     }
 
     /// From the QuickTime creation date, which iPhones write in local time with its
@@ -62,15 +64,15 @@ nonisolated enum MediaInspector {
         if let metadata = try? await asset.load(.metadata),
            let item = AVMetadataItem.metadataItems(from: metadata, filteredByIdentifier: .quickTimeMetadataCreationDate).first,
            let string = try? await item.load(.stringValue),
-           let time = CaptureTime(iso8601: string, fallbackTimeZone: .current) {
+           let time = CaptureTime(iso8601: string, fallbackTimeZone: .current, dayStartsAt: AppSettings.dayStart) {
             return time
         }
         guard let item = try? await asset.load(.creationDate) else { return nil }
         if let date = try? await item.load(.dateValue) {
-            return CaptureTime(date: date, timeZone: .current)
+            return CaptureTime(date: date, timeZone: .current, dayStartsAt: AppSettings.dayStart)
         }
         if let string = try? await item.load(.stringValue) {
-            return CaptureTime(iso8601: string, fallbackTimeZone: .current)
+            return CaptureTime(iso8601: string, fallbackTimeZone: .current, dayStartsAt: AppSettings.dayStart)
         }
         return nil
     }

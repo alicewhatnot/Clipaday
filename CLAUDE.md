@@ -50,6 +50,7 @@ Do not add third-party dependencies without asking.
 ## Data model rules
 
 - **Day:** store the calendar day as a string (`2027-01-01`) as well as the capture timestamp. Never work out an entry's day from the timestamp later, as travel would move it.
+- **Day start:** Settings has "Day Starts At" (midnight to 6am). A clip taken after midnight but before it belongs to the day before. It applies when a day is decided (captures, imports, "today"); changing it never moves existing entries. Use `DayKey.today` and pass `AppSettings.dayStart` rather than `DayKey(date:timeZone:)` for anything the user took.
 - **One entry per day.** Enforce this in code, since CloudKit does not support unique constraints.
 - **Origin:** each item is `inApp` or `imported`, with an optional `exportedAt` date. "Export everything not from the camera roll" uses these fields.
 - **Media type:** `photo`, `video` or `livePhoto`. A Live Photo has two files, a still and a paired video.

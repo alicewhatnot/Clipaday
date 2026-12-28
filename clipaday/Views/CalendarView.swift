@@ -5,6 +5,7 @@ import SwiftUI
 /// A month at a time, one cell per day, with a thumbnail wherever there's a clip.
 struct CalendarView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @Query private var entries: [Entry]
     @State private var today = DayKey.today
     @State private var month = CalendarMonth(containing: DayKey.today)
@@ -97,6 +98,7 @@ struct CalendarView: View {
                 // The day may have changed while the app was in the background.
                 if phase == .active { today = DayKey.today }
             }
+            .onChange(of: dayStartMinutes) { today = DayKey.today }
         }
     }
 

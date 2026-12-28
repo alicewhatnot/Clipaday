@@ -6,6 +6,7 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
+    @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @AppStorage(AppSettings.reminderEnabled) private var reminderEnabled = false
     @AppStorage(AppSettings.reminderMinutes) private var reminderMinutes = AppSettings.defaultReminderMinutes
     @State private var notificationsDenied = false
@@ -27,6 +28,20 @@ struct SettingsView: View {
                     Text("Filming")
                 } footer: {
                     Text("Used as a default. It never changes clips you've already added.")
+                }
+
+                Section {
+                    Picker("Day Starts At", selection: $dayStartMinutes) {
+                        ForEach(AppSettings.dayStartChoices, id: \.self) { minutes in
+                            Text(dayStartTitle(minutes)).tag(minutes)
+                        }
+                    }
+                } header: {
+                    Text("Days")
+                } footer: {
+                    Text(dayStartMinutes == 0
+                        ? "Each day runs from midnight to midnight."
+                        : "Clips taken after midnight but before \(dayStartTitle(dayStartMinutes)) count as the day before. Clips you've already added stay where they are.")
                 }
 
                 Section {
@@ -95,6 +110,12 @@ struct SettingsView: View {
                 Task { await updateReminder(enabling: reminderEnabled) }
             }
         }
+    }
+
+    private func dayStartTitle(_ minutes: Int) -> String {
+        guard minutes > 0 else { return String(localized: "Midnight") }
+        let date = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
+        return date.formatted(date: .omitted, time: .shortened)
     }
 
     /// Bridges the stored minutes to the `Date` a DatePicker needs. Only the

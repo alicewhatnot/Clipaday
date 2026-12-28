@@ -150,4 +150,32 @@ private func day(_ string: String) -> DayKey { DayKey(string)! }
         #expect(time.day == day("2027-01-01"))
         #expect(time.minuteOfDay == 23 * 60 + 30)
     }
+
+    @Test func lateNightClipsBelongToTheDayBeforeTheDayStart() throws {
+        let time = try #require(CaptureTime(exifDateTime: "2027:01:02 03:00:00", offset: "+00:00", fallbackTimeZone: london, dayStartsAt: 4 * 60))
+        #expect(time.day == day("2027-01-01"))
+        // 3am the next morning, measured from the 1st's midnight, so it's 13 hours from 2pm.
+        #expect(time.minuteOfDay == 27 * 60)
+
+        let after = try #require(CaptureTime(exifDateTime: "2027:01:02 04:00:00", offset: "+00:00", fallbackTimeZone: london, dayStartsAt: 4 * 60))
+        #expect(after.day == day("2027-01-02"))
+        #expect(after.minuteOfDay == 4 * 60)
+    }
+
+    @Test func dayStartAppliesToDates() {
+        let date = day("2027-01-02").startDate(in: .gmt).addingTimeInterval(2 * 3600) // 2am on the 2nd
+        #expect(CaptureTime(date: date, timeZone: .gmt, dayStartsAt: 3 * 60).day == day("2027-01-01"))
+        #expect(CaptureTime(date: date, timeZone: .gmt).day == day("2027-01-02"))
+        #expect(DayKey(date: date, timeZone: .gmt, dayStartsAt: 3 * 60) == day("2027-01-01"))
+        #expect(DayKey(date: date, timeZone: .gmt, dayStartsAt: 0) == day("2027-01-02"))
+        // Across a year boundary.
+        let newYear = day("2027-01-01").startDate(in: .gmt).addingTimeInterval(3600)
+        #expect(DayKey(date: newYear, timeZone: .gmt, dayStartsAt: 2 * 60) == day("2026-12-31"))
+    }
+
+    @Test func aLateNightClipIsFurtherFromTheAfternoonThanAnEveningOne() {
+        let lateNight = ImportCandidate(id: 1, day: day("2027-01-01"), kind: .photo, minuteOfDay: 27 * 60)
+        let evening = ImportCandidate(id: 2, day: day("2027-01-01"), kind: .photo, minuteOfDay: 20 * 60)
+        #expect(ImportPlanner.isPreferred(evening, over: lateNight, priority: .default, preferredMinute: 14 * 60))
+    }
 }

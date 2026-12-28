@@ -86,7 +86,7 @@ struct ImportService {
         var summary = ImportSummary(source: .library, isLimitedAccess: status == .limited)
 
         let filled = try filledDays(in: range)
-        let candidates = await LibraryScanner.candidates(in: range, timeZone: .current)
+        let candidates = await LibraryScanner.candidates(in: range, timeZone: .current, dayStartsAt: AppSettings.dayStart)
         let picks = ImportPlanner.choose(
             from: candidates.filter { !filled.contains($0.day) },
             priority: priority,
@@ -288,13 +288,17 @@ private extension PreparedBatch.Pick {
 nonisolated enum LibraryScanner {
     /// Photos and videos taken in `range`, excluding screenshots and screen recordings.
     /// The library keeps only an absolute date, so the day is worked out in `timeZone`.
+    /// Each day runs from `dayStartsAt` minutes after midnight to the same time next morning.
     @concurrent
-    static func candidates(in range: ExportRange, timeZone: TimeZone) async -> [ImportCandidate<String>] {
+    static func candidates(in range: ExportRange, timeZone: TimeZone, dayStartsAt: Int) async -> [ImportCandidate<String>] {
+        func dayStart(_ day: DayKey) -> Date {
+            day.startDate(in: timeZone).addingTimeInterval(TimeInterval(dayStartsAt * 60))
+        }
         let options = PHFetchOptions()
         options.predicate = NSPredicate(
             format: "creationDate >= %@ AND creationDate < %@ AND (mediaType == %d OR mediaType == %d)",
-            range.start.startDate(in: timeZone) as NSDate,
-            range.end.adding(days: 1).startDate(in: timeZone) as NSDate,
+            dayStart(range.start) as NSDate,
+            dayStart(range.end.adding(days: 1)) as NSDate,
             PHAssetMediaType.image.rawValue,
             PHAssetMediaType.video.rawValue
         )
@@ -315,7 +319,7 @@ nonisolated enum LibraryScanner {
             } else {
                 .photo
             }
-            let time = CaptureTime(date: date, timeZone: timeZone)
+            let time = CaptureTime(date: date, timeZone: timeZone, dayStartsAt: dayStartsAt)
             candidates.append(ImportCandidate(id: asset.localIdentifier, day: time.day, kind: kind, minuteOfDay: time.minuteOfDay))
         }
         return candidates

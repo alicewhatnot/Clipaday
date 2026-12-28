@@ -28,6 +28,15 @@ public struct DayKey: Hashable, Comparable, Sendable, Codable, CustomStringConve
         self.day = parts.day!
     }
 
+    /// Like `init(date:timeZone:)`, but a day runs from `dayStartsAt` minutes after
+    /// midnight until the same time the next morning, so a 3am clip with a 4am start
+    /// still counts as the night before. 0 means days start at midnight.
+    public init(date: Date, timeZone: TimeZone, dayStartsAt: Int) {
+        let parts = Self.calendar(in: timeZone).dateComponents([.hour, .minute], from: date)
+        let calendarDay = DayKey(date: date, timeZone: timeZone)
+        self = parts.hour! * 60 + parts.minute! < dayStartsAt ? calendarDay.adding(days: -1) : calendarDay
+    }
+
     /// Parses the stored `yyyy-MM-dd` form. Anything else returns nil.
     public init?(_ string: String) {
         let parts = string.split(separator: "-", omittingEmptySubsequences: false)
