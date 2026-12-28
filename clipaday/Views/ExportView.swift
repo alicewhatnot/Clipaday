@@ -39,31 +39,28 @@ struct ExportView: View {
     var body: some View {
         NavigationStack {
             Form {
-                // In a header rather than a row: a form row clips its content to its
-                // rounded corners, which cut into the picture and the note.
-                Section {
-                } header: {
-                    ExportPreview(
-                        playback: playback,
-                        isEmpty: items.isEmpty,
-                        ratio: ratio,
-                        framing: framing,
-                        timestampPosition: timestamp.position
-                    ) { day in
-                        Caption(day: day, settings: timestamp, rangeKind: rangeKind)
-                    }
-                    .frame(maxWidth: .infinity)
-                    .textCase(nil)
-                    .listRowInsets(EdgeInsets())
-                    .padding(.vertical, 8)
-                }
-
                 exportSection
                 rangeSection
                 clipLengthSection
                 shapeSections
                 framingSection
                 timestampSection
+            }
+            // Pinned above the form, so every change can be seen while scrolling the options.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                ExportPreview(
+                    playback: playback,
+                    isEmpty: items.isEmpty,
+                    ratio: ratio,
+                    framing: framing,
+                    timestampPosition: timestamp.position
+                ) { day in
+                    Caption(day: day, settings: timestamp, rangeKind: rangeKind)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal)
+                .padding(.vertical, 8)
+                .background(Color(.systemGroupedBackground))
             }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
