@@ -4,7 +4,7 @@
 
 An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
 
-**Status:** prototype built (Live Photo capture, storage, playback, save to Photos); waiting on a real iPhone test before it is ticked off. Update this line as phases are completed.
+**Status:** Phase 0 built (calendar, Live Photo capture, import, daily reminder, filming preference). Nothing is ticked off until it passes a real iPhone test. The shared package is `ClipCore/` (run its tests with `swift test` in that folder). Update this line as phases are completed.
 
 **Key date:** Phase 0 should be usable by 1 January 2027, so a full year can be collected. If it slips, days are backfilled by importing Live Photos taken with the normal Camera app.
 
