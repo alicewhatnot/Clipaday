@@ -129,7 +129,7 @@ Do not add third-party dependencies without asking.
   - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
 - [ ] Replace, delete and backfill days (built early so Phase 0 can be tested; needs a device test before ticking)
 - [ ] Import screen (built; Auto Import checked in the simulator, needs a device test):
-  - Auto Import for this week, month or year so far, or a custom range. Never replaces a clip.
+  - Auto Import for this week, month or year so far, or a custom range. Never replaces a clip. A second step chooses All Photos or one album (remembered) and confirms before anything is added.
   - Choose Photos: a batch, each placed on the day it was taken, replacing filled days after confirmation.
   - Add to One Day: any photo or video for a chosen day.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
@@ -170,7 +170,7 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
   - `-openExport YES` opens the export screen; add `-runExport YES` to start exporting straight away
-  - `-openImport YES` opens the import screen; add `-autoImport week|month|year` to run Auto Import straight away
+  - `-openImport YES` opens the import screen; add `-autoImport week|month|year` to run Auto Import straight away, from the last source chosen
   - On Viridis, pass them after `--`: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openDay 2027-01-01`
 - **Device screenshots and files:** `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`; copy app files with `xcrun devicectl device copy from --domain-type appDataContainer`.
 - **A black camera may be the device, not the app.** Compare with Apple's Camera app (`com.apple.camera`) before debugging the app's camera code.

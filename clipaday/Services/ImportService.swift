@@ -70,15 +70,25 @@ struct ImportService {
 
     // MARK: - Auto Import
 
-    /// Fills each empty day in `range` with the best photo or video taken that day.
-    /// Never replaces a clip. Stops early, keeping what's done, if the task is cancelled.
+    /// Asks for read access, needed before albums can be listed. Throws if refused.
+    /// Returns whether access is limited to photos the user chose to share.
+    func requestLibraryAccess() async throws -> Bool {
+        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        guard status == .authorized || status == .limited else { throw AccessError.denied }
+        return status == .limited
+    }
+
+    /// Fills each empty day in `range` with the best photo or video taken that day,
+    /// from the whole library or one album. Never replaces a clip. Stops early, keeping
+    /// what's done, if the task is cancelled. Call `requestLibraryAccess` first.
     func importFromLibrary(
         range: ExportRange,
+        source: LibrarySource,
         priority: MediaPriority,
         preferredMinute: Int,
         progress: Progress
     ) async throws -> ImportSummary {
-        let status = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+        let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
         guard status == .authorized || status == .limited else { throw AccessError.denied }
 
         let today = DayKey.today
@@ -86,7 +96,7 @@ struct ImportService {
         var summary = ImportSummary(source: .library, isLimitedAccess: status == .limited)
 
         let filled = try filledDays(in: range)
-        let candidates = await LibraryScanner.candidates(in: range, timeZone: .current, dayStartsAt: AppSettings.dayStart)
+        let candidates = await LibraryScanner.candidates(in: range, from: source, timeZone: .current, dayStartsAt: AppSettings.dayStart)
         let picks = ImportPlanner.choose(
             from: candidates.filter { !filled.contains($0.day) },
             priority: priority,
@@ -284,13 +294,56 @@ private extension PreparedBatch.Pick {
     }
 }
 
+/// Where Auto Import looks: everything in the library, or one album.
+nonisolated enum LibrarySource: Hashable, Sendable {
+    case allPhotos
+    case album(id: String)
+
+    /// Stored as the album's identifier, or empty for all photos.
+    init(storageString: String) {
+        self = storageString.isEmpty ? .allPhotos : .album(id: storageString)
+    }
+
+    var storageString: String {
+        switch self {
+        case .allPhotos: ""
+        case .album(let id): id
+        }
+    }
+}
+
+/// An album the user can import from.
+nonisolated struct LibraryAlbum: Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let count: Int
+}
+
 /// Finds what's in the photo library for a range of days. Needs read access.
 nonisolated enum LibraryScanner {
+    /// Favourites first, then the user's own albums by name. Empty albums are left out.
+    @concurrent
+    static func albums() async -> [LibraryAlbum] {
+        var albums: [LibraryAlbum] = []
+        func add(_ collections: PHFetchResult<PHAssetCollection>) {
+            collections.enumerateObjects { collection, _, _ in
+                let count = PHAsset.fetchAssets(in: collection, options: nil).count
+                guard count > 0 else { return }
+                albums.append(LibraryAlbum(id: collection.localIdentifier, title: collection.localizedTitle ?? "", count: count))
+            }
+        }
+        add(PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumFavorites, options: nil))
+        let favourites = albums.count
+        add(PHAssetCollection.fetchAssetCollections(with: .album, subtype: .any, options: nil))
+        albums[favourites...].sort { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        return albums
+    }
+
     /// Photos and videos taken in `range`, excluding screenshots and screen recordings.
     /// The library keeps only an absolute date, so the day is worked out in `timeZone`.
     /// Each day runs from `dayStartsAt` minutes after midnight to the same time next morning.
     @concurrent
-    static func candidates(in range: ExportRange, timeZone: TimeZone, dayStartsAt: Int) async -> [ImportCandidate<String>] {
+    static func candidates(in range: ExportRange, from source: LibrarySource, timeZone: TimeZone, dayStartsAt: Int) async -> [ImportCandidate<String>] {
         func dayStart(_ day: DayKey) -> Date {
             day.startDate(in: timeZone).addingTimeInterval(TimeInterval(dayStartsAt * 60))
         }
@@ -307,7 +360,18 @@ nonisolated enum LibraryScanner {
         options.sortDescriptors = [NSSortDescriptor(key: "creationDate", ascending: true)]
 
         var candidates: [ImportCandidate<String>] = []
-        PHAsset.fetchAssets(with: options).enumerateObjects { asset, _, _ in
+        let assets: PHFetchResult<PHAsset>
+        switch source {
+        case .allPhotos:
+            assets = PHAsset.fetchAssets(with: options)
+        case .album(let id):
+            // An album deleted since it was chosen finds nothing rather than everything.
+            guard let album = PHAssetCollection.fetchAssetCollections(withLocalIdentifiers: [id], options: nil).firstObject else {
+                return []
+            }
+            assets = PHAsset.fetchAssets(in: album, options: options)
+        }
+        assets.enumerateObjects { asset, _, _ in
             guard let date = asset.creationDate,
                   !asset.mediaSubtypes.contains(.photoScreenshot),
                   !asset.mediaSubtypes.contains(.videoScreenRecording)

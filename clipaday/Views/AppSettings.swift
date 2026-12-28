@@ -23,6 +23,8 @@ enum AppSettings {
 
     /// `MediaPriority.storageString`: which kind Import prefers when a day has several.
     static let importPriority = "importPriority"
+    /// `LibrarySource.storageString`: the album Auto Import last used, or empty for all photos.
+    static let importSource = "importSource"
     /// Minutes since midnight; Import prefers the clip taken closest to this time.
     static let importPreferredMinutes = "importPreferredMinutes"
 }

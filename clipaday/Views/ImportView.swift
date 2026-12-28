@@ -10,6 +10,7 @@ struct ImportView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(AppSettings.importPriority) private var priorityRaw = MediaPriority.default.storageString
     @AppStorage(AppSettings.importPreferredMinutes) private var preferredMinutes = ImportPlanner.defaultPreferredMinute
+    @AppStorage(AppSettings.importSource) private var sourceRaw = ""
 
     @State private var rangeKind: ExportRange.Kind = .month
     @State private var customStart = DayKey.today.adding(days: -6).startDate(in: .current)
@@ -30,6 +31,8 @@ struct ImportView: View {
     @State private var work: Task<Void, Never>?
     @State private var summary: ImportSummary?
     @State private var isAccessDenied = false
+    /// Albums to offer, once access is granted; the source sheet shows while set.
+    @State private var sourceChoice: SourceChoice?
     @State private var errorMessage: String?
 
     private var service: ImportService { ImportService(context: modelContext) }
@@ -101,6 +104,17 @@ struct ImportView: View {
                 guard let item else { return }
                 importSingle(item)
             }
+            .sheet(item: $sourceChoice) { choice in
+                LibrarySourceSheet(
+                    choice: choice,
+                    selection: $sourceRaw,
+                    rangeText: rangeDescription,
+                    dayCountText: dayCountText(autoRange.dayCount)
+                ) { source in
+                    sourceChoice = nil
+                    importFromLibrary(source: source)
+                }
+            }
             .alert(
                 "Couldn't Import",
                 isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
@@ -112,7 +126,7 @@ struct ImportView: View {
                 // `-autoImport week|month|year` runs Auto Import straight away.
                 if let raw = UserDefaults.standard.string(forKey: "autoImport"), let kind = ExportRange.Kind(rawValue: raw), work == nil {
                     rangeKind = kind
-                    importFromLibrary()
+                    importFromLibrary(source: LibrarySource(storageString: sourceRaw))
                 }
             }
             #endif
@@ -139,7 +153,7 @@ struct ImportView: View {
 
             LabeledContent(rangeDescription, value: dayCountText(autoRange.dayCount))
 
-            Button("Import from Library", systemImage: "photo.stack") { importFromLibrary() }
+            Button("Import from Library…", systemImage: "photo.stack") { chooseSource() }
                 .disabled(isWorking)
         } header: {
             Text("Auto Import")
@@ -224,14 +238,33 @@ struct ImportView: View {
 
     // MARK: - Actions
 
-    private func importFromLibrary() {
+    /// Asks for access if needed, then offers the whole library or an album to confirm.
+    private func chooseSource() {
+        isAccessDenied = false
+        Task {
+            do {
+                let isLimited = try await service.requestLibraryAccess()
+                let albums = await LibraryScanner.albums()
+                // A remembered album that's gone falls back to all photos.
+                if case .album(let id) = LibrarySource(storageString: sourceRaw), !albums.contains(where: { $0.id == id }) {
+                    sourceRaw = ""
+                }
+                sourceChoice = SourceChoice(albums: albums, isLimited: isLimited)
+            } catch {
+                isAccessDenied = true
+            }
+        }
+    }
+
+    private func importFromLibrary(source: LibrarySource) {
         isAccessDenied = false
         let range = autoRange
         let priority = priority
         let minute = preferredMinutes
         run(String(localized: "Importing from your library…")) { report in
             do {
-                summary = try await service.importFromLibrary(range: range, priority: priority, preferredMinute: minute, progress: report)
+                _ = try await service.requestLibraryAccess()
+                summary = try await service.importFromLibrary(range: range, source: source, priority: priority, preferredMinute: minute, progress: report)
             } catch ImportService.AccessError.denied {
                 isAccessDenied = true
             } catch {
@@ -361,6 +394,69 @@ struct ImportView: View {
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
             preferredMinutes = (parts.hour ?? 14) * 60 + (parts.minute ?? 0)
         }
+    }
+}
+
+private struct SourceChoice: Identifiable {
+    let id = UUID()
+    let albums: [LibraryAlbum]
+    let isLimited: Bool
+}
+
+/// The second step of Auto Import: where to look, and a last check before anything is added.
+private struct LibrarySourceSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let choice: SourceChoice
+    @Binding var selection: String
+    let rangeText: String
+    let dayCountText: String
+    let onImport: (LibrarySource) -> Void
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Import From", selection: $selection) {
+                        Label("All Photos", systemImage: "photo.on.rectangle").tag("")
+                        ForEach(choice.albums) { album in
+                            LabeledContent {
+                                Text(album.count, format: .number)
+                            } label: {
+                                Label(album.title, systemImage: "rectangle.stack")
+                            }
+                            .tag(album.id)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
+                } header: {
+                    Text("Import From")
+                } footer: {
+                    if choice.isLimited {
+                        Text("The app can only see the photos you've shared with it. Allow full access in Settings to choose from your whole library.")
+                    } else if choice.albums.isEmpty {
+                        Text("You don't have any albums, so Auto Import will look through all your photos.")
+                    }
+                }
+
+                Section {
+                    LabeledContent(rangeText, value: dayCountText)
+                } footer: {
+                    Text("Finds one photo or video for each empty day, by the date it was taken. Days that already have a clip aren't changed.")
+                }
+            }
+            .navigationTitle("Auto Import")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") { onImport(LibrarySource(storageString: selection)) }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
     }
 }
 
