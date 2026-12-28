@@ -16,8 +16,11 @@ struct LivePhotoPlayer: UIViewRepresentable {
     func updateUIView(_ view: PHLivePhotoView, context: Context) {
         guard view.livePhoto !== livePhoto else { return }
         view.livePhoto = livePhoto
-        // Play once on arrival so it's obvious the motion was captured.
-        view.startPlayback(with: .full)
+        // Play once on opening the day. Deferred a turn of the run loop: playback asked
+        // for before the view is on screen is silently ignored.
+        DispatchQueue.main.async {
+            view.startPlayback(with: .full)
+        }
     }
 }
 

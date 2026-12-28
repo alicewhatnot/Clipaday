@@ -232,6 +232,8 @@ private struct EntryView: View {
     var body: some View {
         VStack(spacing: 20) {
             media
+                // Sized to the clip's own shape so the badge sits on the picture, not above it.
+                .aspectRatio(aspectRatio, contentMode: .fit)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
 
             details
@@ -259,6 +261,11 @@ private struct EntryView: View {
         )
     }
 
+    private var aspectRatio: CGFloat? {
+        guard entry.displayWidth > 0, entry.displayHeight > 0 else { return nil }
+        return CGFloat(entry.displayWidth) / CGFloat(entry.displayHeight)
+    }
+
     @ViewBuilder
     private var media: some View {
         switch entry.kind {
@@ -266,8 +273,17 @@ private struct EntryView: View {
             if let livePhoto {
                 LivePhotoPlayer(livePhoto: livePhoto)
                     .overlay(alignment: .topLeading) {
-                        Image(uiImage: PHLivePhotoView.livePhotoBadgeImage(options: .overContent))
-                            .padding(12)
+                        // Drawn with the system symbol: PHLivePhotoView's badge image can come
+                        // back empty, which left no sign the photo was live.
+                        Label("LIVE", systemImage: "livephoto")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 6)
+                            .padding(.vertical, 3)
+                            .background(.ultraThinMaterial, in: .capsule)
+                            .environment(\.colorScheme, .dark)
+                            .padding(8)
+                            .accessibilityLabel("Live Photo")
                     }
             } else {
                 ProgressView()
@@ -314,7 +330,10 @@ private struct EntryView: View {
             case .photo:
                 image = ThumbnailService.thumbnail(forImageAt: mediaURL, maxPixelSize: 2048)
             case .video:
-                player = AVPlayer(url: mediaURL)
+                let player = AVPlayer(url: mediaURL)
+                self.player = player
+                // Opening a day plays its clip straight away, like a Live Photo does.
+                player.play()
             }
         } catch {
             errorMessage = error.localizedDescription

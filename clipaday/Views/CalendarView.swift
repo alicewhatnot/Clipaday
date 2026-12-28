@@ -10,11 +10,14 @@ struct CalendarView: View {
     @State private var month = CalendarMonth(containing: DayKey.today)
     @State private var isShowingSettings = false
     @State private var isShowingCamera = false
+    @State private var path: [DayKey] = []
+    /// Which way the grid slides when the month changes.
+    @State private var isMovingForward = true
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             ScrollView {
                 VStack(spacing: 12) {
                     monthHeader
@@ -27,9 +30,21 @@ struct CalendarView: View {
                             dayCell(day)
                         }
                     }
+                    .id(month)
+                    .transition(.push(from: isMovingForward ? .trailing : .leading))
                 }
                 .padding()
+                .contentShape(.rect)
+                // Simultaneous so taps on days and vertical scrolling still work.
+                .simultaneousGesture(
+                    DragGesture(minimumDistance: 30).onEnded { value in
+                        let dx = value.translation.width
+                        guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                        showMonth(byAdding: dx < 0 ? 1 : -1)
+                    }
+                )
             }
+            .clipped()
             .navigationTitle("Clip a Day")
             .navigationDestination(for: DayKey.self) { day in
                 DayView(day: day)
@@ -55,6 +70,15 @@ struct CalendarView: View {
             }
             .sheet(isPresented: $isShowingSettings) { SettingsView() }
             .fullScreenCover(isPresented: $isShowingCamera) { CameraScreen() }
+            #if DEBUG
+            // Testing aid: `simctl launch <device> <bundle id> -openDay 2027-01-01` opens that day.
+            .onAppear {
+                if let key = UserDefaults.standard.string(forKey: "openDay"), let day = DayKey(key), path.isEmpty {
+                    month = CalendarMonth(containing: day)
+                    path = [day]
+                }
+            }
+            #endif
             .onChange(of: scenePhase) { _, phase in
                 // The day may have changed while the app was in the background.
                 if phase == .active { today = DayKey.today }
@@ -68,18 +92,30 @@ struct CalendarView: View {
 
     private var monthHeader: some View {
         HStack {
-            Button("Previous Month", systemImage: "chevron.left") { month = month.adding(months: -1) }
+            Button("Previous Month", systemImage: "chevron.left") { showMonth(byAdding: -1) }
                 .labelStyle(.iconOnly)
             Spacer()
             Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year())
                 .font(.title2.bold())
             Spacer()
-            Button("Next Month", systemImage: "chevron.right") { month = month.adding(months: 1) }
+            Button("Next Month", systemImage: "chevron.right") { showMonth(byAdding: 1) }
                 .labelStyle(.iconOnly)
-                // No browsing into months that haven't started.
-                .disabled(month.firstDay >= CalendarMonth(containing: today).firstDay)
+                .disabled(!canShowNextMonth)
         }
         .font(.title3)
+    }
+
+    /// No browsing into months that haven't started.
+    private var canShowNextMonth: Bool {
+        month.firstDay < CalendarMonth(containing: today).firstDay
+    }
+
+    private func showMonth(byAdding offset: Int) {
+        if offset > 0, !canShowNextMonth { return }
+        isMovingForward = offset > 0
+        withAnimation(.snappy) {
+            month = month.adding(months: offset)
+        }
     }
 
     private var weekdayHeader: some View {
