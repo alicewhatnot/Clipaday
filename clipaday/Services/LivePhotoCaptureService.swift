@@ -84,6 +84,9 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         let inputs = session.inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device.localizedName }
         let outputs = session.outputs.map { String(describing: type(of: $0)) }
         note("\(label): running \(session.isRunning), interrupted \(session.isInterrupted), auth v\(video) a\(audio), in \(inputs), out \(outputs), preset \(session.sessionPreset.rawValue)")
+        if let device = (session.inputs.first as? AVCaptureDeviceInput)?.device {
+            note("Device: connected \(device.isConnected), suspended \(device.isSuspended), ISO \(Int(device.iso)), exposure \(String(format: "%.4f", device.exposureDuration.seconds))s, adjusting \(device.isAdjustingExposure), format \(device.activeFormat.formatDescription.dimensions.width)x\(device.activeFormat.formatDescription.dimensions.height)")
+        }
     }
 
     private override init() {

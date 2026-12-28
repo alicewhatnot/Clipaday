@@ -73,6 +73,19 @@ struct CameraScreen: View {
             camera.setMode(mode)
             do {
                 try await camera.start { angle in captureAngle = angle }
+                #if DEBUG
+                // Testing aid: `-autoCapture YES` takes one Live Photo after 3 seconds and
+                // writes it to Documents/debug-capture.* without creating an entry.
+                if UserDefaults.standard.bool(forKey: "autoCapture") {
+                    try await Task.sleep(for: .seconds(3))
+                    let capture = try await camera.captureLivePhoto()
+                    let folder = URL.documentsDirectory
+                    try capture.stillData.write(to: folder.appending(path: "debug-capture.heic"))
+                    try? FileManager.default.removeItem(at: folder.appending(path: "debug-capture.mov"))
+                    try FileManager.default.moveItem(at: capture.movieURL, to: folder.appending(path: "debug-capture.mov"))
+                    CameraDiagnostics.shared.add("Auto capture written: \(capture.stillData.count) bytes")
+                }
+                #endif
             } catch is CancellationError {
                 // The screen closed while starting.
             } catch {
