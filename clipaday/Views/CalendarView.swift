@@ -434,6 +434,18 @@ private struct ProgressPanel: View {
     }
 }
 
+/// Rounds where a scroll comes to rest to the nearest month. The margins either side
+/// mean an offset of whole item widths always centres a month. Unlike `.viewAligned`,
+/// it doesn't depend on which months the lazy stack has built, which made hard flicks
+/// catch on the next month.
+private struct MonthSnap: ScrollTargetBehavior {
+    let itemWidth: CGFloat
+
+    func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
+        target.rect.origin.x = (target.rect.origin.x / itemWidth).rounded() * itemWidth
+    }
+}
+
 /// Months in a row that scroll with momentum and snap, with a tick as each one passes
 /// the middle. The centred month is the one shown; the rest are greyed out, and tapping
 /// one slides it to the middle. The calendar changes once the strip comes to rest,
@@ -465,9 +477,9 @@ private struct MonthStrip: View {
             // Margins of half the width either side let the first and last months reach
             // the middle, and make "aligned to a view" mean centred.
             .contentMargins(.horizontal, max(0, (geometry.size.width - Self.itemWidth) / 2), for: .scrollContent)
-            // No limit on how far one swipe travels, so a flick glides through the years
-            // with momentum and only settles on a month once it slows down.
-            .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
+            // The system's own momentum decides where a flick ends; that point is only
+            // rounded to the nearest month, so a hard swipe glides through the years.
+            .scrollTargetBehavior(MonthSnap(itemWidth: Self.itemWidth))
             // Starts at the end, where this month is: setting the position alone sometimes
             // ran before layout, leaving this month at the edge instead of the middle.
             .defaultScrollAnchor(.trailing)
