@@ -147,21 +147,25 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     /// output changes.
     public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0) -> String {
         let turns = ((quarterTurns % 4) + 4) % 4
-        return "v2|\(mediaPath)|\(kind.rawValue)|\(turns)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)"
+        return "v3|\(mediaPath)|\(kind.rawValue)|\(turns)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)"
     }
 }
 
 /// Which part of each clip is used, and how long the result runs.
 public enum ExportTiming {
-    /// The stretch of a source clip to use. A clip shorter than `clipLength` is used whole,
-    /// so its segment is shorter. With a `focusTime` (the still in a Live Photo) the window
-    /// is centred on it; otherwise it starts at the beginning.
-    public static func window(clipLength: Double, sourceDuration: Double, focusTime: Double? = nil) -> (start: Double, duration: Double) {
+    /// The stretch of a source clip to use: the middle `clipLength` seconds, which for a
+    /// Live Photo is around its still. A clip shorter than `clipLength` is used whole, and
+    /// its segment holds the last frame for the rest of the time (see `freezesAtEnd`).
+    public static func window(clipLength: Double, sourceDuration: Double) -> (start: Double, duration: Double) {
         guard sourceDuration > 0, clipLength > 0 else { return (0, 0) }
         let duration = min(clipLength, sourceDuration)
-        guard let focusTime else { return (0, duration) }
-        let start = min(max(focusTime - duration / 2, 0), sourceDuration - duration)
-        return (start, duration)
+        return ((sourceDuration - duration) / 2, duration)
+    }
+
+    /// Whether a clip is too short to fill `clipLength`, so its last frame is held at the
+    /// end. Judged in whole frames, so a clip a hair short doesn't count.
+    public static func freezesAtEnd(clipLength: Double, sourceDuration: Double) -> Bool {
+        frameCount(duration: min(clipLength, sourceDuration)) < frameCount(duration: clipLength)
     }
 
     /// Frames in a segment, at least one so no clip disappears.

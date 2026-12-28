@@ -15,6 +15,20 @@ nonisolated struct ExportItem: Sendable {
     var quarterTurns = 0
 }
 
+extension ExportService {
+    /// The length of an item's moving part, or nil for a still or a file that's only in
+    /// iCloud (reading it would download it just to warn about it).
+    static func movingDuration(of item: ExportItem) async -> Double? {
+        let url: URL? = switch item.kind {
+        case .photo: nil
+        case .livePhoto: item.pairedVideoURL
+        case .video: item.mediaURL
+        }
+        guard let url, MediaStore.isOnDevice(url) else { return nil }
+        return try? await AVURLAsset(url: url).load(.duration).seconds
+    }
+}
+
 /// Turns a range of entries into one video.
 ///
 /// Each entry is first rendered to a standard segment (the ratio's size, 30fps, SDR) and
@@ -82,13 +96,12 @@ nonisolated enum ExportService {
                 try await renderStill(item.mediaURL, turn: turn, settings: settings, to: partial)
             case .livePhoto:
                 if let movie = item.pairedVideoURL {
-                    // A Live Photo's still sits in the middle of its movie.
-                    try await renderMovie(movie, focusOnMiddle: true, turn: turn, settings: settings, to: partial)
+                    try await renderMovie(movie, turn: turn, settings: settings, to: partial)
                 } else {
                     try await renderStill(item.mediaURL, turn: turn, settings: settings, to: partial)
                 }
             case .video:
-                try await renderMovie(item.mediaURL, focusOnMiddle: false, turn: turn, settings: settings, to: partial)
+                try await renderMovie(item.mediaURL, turn: turn, settings: settings, to: partial)
             }
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -113,18 +126,16 @@ nonisolated enum ExportService {
         try await writer.finish(frameCount: frameCount)
     }
 
-    private static func renderMovie(_ url: URL, focusOnMiddle: Bool, turn: CGImagePropertyOrientation, settings: ExportSettings, to output: URL) async throws {
+    /// Uses the middle of the clip. A clip shorter than the chosen length holds its last
+    /// frame to the end, so every segment is the same length and the rhythm stays even.
+    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, settings: ExportSettings, to output: URL) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw ExportError.writerFailed("No video track.")
         }
         let duration = try await asset.load(.duration).seconds
         let transform = try await track.load(.preferredTransform)
-        let window = ExportTiming.window(
-            clipLength: settings.clipLength,
-            sourceDuration: duration,
-            focusTime: focusOnMiddle ? duration / 2 : nil
-        )
+        let window = ExportTiming.window(clipLength: settings.clipLength, sourceDuration: duration)
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(
@@ -149,8 +160,9 @@ nonisolated enum ExportService {
         var pending = readerOutput.copyNextSampleBuffer()
 
         // Resample to 30fps: each output frame shows the latest source frame at or before
-        // its time, so 60fps clips drop frames and 24fps clips repeat them.
-        let frameCount = ExportTiming.frameCount(duration: window.duration)
+        // its time, so 60fps clips drop frames and 24fps clips repeat them. Past the end of
+        // a short clip the reader has nothing more, so its last frame is repeated.
+        let frameCount = ExportTiming.frameCount(duration: settings.clipLength)
         for index in 0..<frameCount {
             try Task.checkCancellation()
             let time = window.start + Double(index) / Double(ExportSettings.framesPerSecond)

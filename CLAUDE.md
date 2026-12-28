@@ -92,6 +92,7 @@ Do not add third-party dependencies without asking.
 - Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
 - Frames are read with `AVAssetReader` and rotated by hand from the track's preferred transform, so rotation is applied exactly once. End each segment's writer session at its frame count, or the last frame loses its duration when segments are joined.
 - The cache key must include the entry, its rotation, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
+- Each clip uses its middle part (`ExportTiming.window`). A clip shorter than the chosen length is used whole and holds its last frame, so every segment is exactly the clip length; Export warns when any clip in the range will freeze. Bump the cache key version when this changes (now `v3`).
 - Clip length is a slider from 0.1 to 3 seconds in 0.1 s steps. `ExportSettings` snaps it to a tenth, so float noise from the slider never changes the cache key.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
 
@@ -179,7 +180,7 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - **Unit tests:** in `ClipCore/`, run `swift test --scratch-path ~/Library/Developer/Xcode/DerivedData/clipcore-swift-test`. A plain `swift test` builds into `.build/` here and fails code signing for the same iCloud reason as below.
 - **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
-  - `-openExport YES` opens the export screen; add `-runExport YES` to start exporting straight away
+  - `-openExport YES` opens the export screen; add `-clipLength 2.5` to set the clip length and `-runExport YES` to start exporting straight away
   - `-openImport YES` opens the import screen; add `-autoImport week|month|year` to run Auto Import straight away, from the last source chosen
   - On Viridis, pass them after `--`: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openDay 2027-01-01`
 - **Device screenshots and files:** `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`; copy app files with `xcrun devicectl device copy from --domain-type appDataContainer`.

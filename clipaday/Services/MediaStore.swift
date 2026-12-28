@@ -121,6 +121,11 @@ nonisolated enum MediaStore {
         return fileExtension.isEmpty ? "\(mediaFolder)/\(name)" : "\(mediaFolder)/\(name).\(fileExtension)"
     }
 
+    /// Whether a file can be read now without waiting for iCloud.
+    static func isOnDevice(_ url: URL) -> Bool {
+        FileManager.default.fileExists(atPath: url.path) && isDownloaded(url)
+    }
+
     private static func isDownloaded(_ url: URL) -> Bool {
         var url = url
         url.removeAllCachedResourceValues()

@@ -18,6 +18,9 @@ struct ExportView: View {
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
     @State private var previewFrames: [PreviewFrame] = []
+    /// How long the shortest video or Live Photo in the range moves for, to warn when
+    /// the chosen length is longer.
+    @State private var shortestDuration: Double?
     @State private var savedToPhotos = false
 
     private enum Phase: Equatable {
@@ -65,6 +68,7 @@ struct ExportView: View {
             // Reloads when the range's clips or their rotation change, not for shape,
             // framing or length, which the preview applies as it draws.
             .task(id: items.map { "\($0.mediaPath)#\($0.quarterTurns)" }) { await loadPreview() }
+            .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) { resetResult() }
             // A light tick for each choice. The slider ticks once per tenth of a second,
@@ -74,8 +78,11 @@ struct ExportView: View {
             .sensoryFeedback(.selection, trigger: ratio)
             .sensoryFeedback(.selection, trigger: framing)
             #if DEBUG
-            // Testing aid: `-runExport YES` starts the export as soon as the screen opens.
+            // Testing aids: `-runExport YES` starts the export as soon as the screen opens.
             .task {
+                // `-clipLength 2.5` sets the slider.
+                let length = UserDefaults.standard.double(forKey: "clipLength")
+                if length > 0 { clipLength = ExportSettings.normalisedClipLength(length) }
                 if UserDefaults.standard.bool(forKey: "runExport") { startExport() }
             }
             #endif
@@ -108,7 +115,7 @@ struct ExportView: View {
     }
 
     private var clipLengthSection: some View {
-        Section("Length of Each Clip") {
+        Section {
             LabeledContent("Clip Length") {
                 Text(Self.lengthText(clipLength))
                     .monospacedDigit()
@@ -128,6 +135,18 @@ struct ExportView: View {
             .accessibilityValue(Self.lengthText(clipLength))
             .font(.footnote)
             .foregroundStyle(.secondary)
+        } header: {
+            Text("Length of Each Clip")
+        } footer: {
+            if let shortestDuration,
+               ExportTiming.freezesAtEnd(clipLength: settings.clipLength, sourceDuration: shortestDuration) {
+                Label(
+                    "Some clips are shorter than this, so they'll freeze on their last frame until it's time for the next. The shortest is \(Self.lengthText(shortestDuration)).",
+                    systemImage: "exclamationmark.triangle"
+                )
+            } else {
+                Text("Each clip uses its middle part.")
+            }
         }
     }
 
@@ -267,9 +286,9 @@ struct ExportView: View {
         let range = range
         let dates = "\(range.start.startDate(in: .current).formatted(date: .abbreviated, time: .omitted)) – \(range.end.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))"
         let count = items.count
-        // An upper bound: clips shorter than the chosen length are used whole.
+        // Exact: every clip takes the chosen length, short ones holding their last frame.
         let seconds = Duration.seconds(Double(count) * settings.clipLength)
-        return String(localized: "\(dates). \(count) clips, up to \(seconds.formatted(.time(pattern: .minuteSecond))).")
+        return String(localized: "\(dates). \(count) clips, \(seconds.formatted(.time(pattern: .minuteSecond))).")
     }
 
     private func resetResult() {
@@ -308,6 +327,17 @@ struct ExportView: View {
         } catch {
             phase = .failed(error.localizedDescription)
         }
+    }
+
+    private func loadShortestDuration() async {
+        var shortest: Double?
+        for item in items {
+            guard !Task.isCancelled else { return }
+            if let duration = await ExportService.movingDuration(of: item), duration > 0 {
+                shortest = min(shortest ?? duration, duration)
+            }
+        }
+        shortestDuration = shortest
     }
 
     /// Loads stills for the preview one at a time, so it starts as soon as the first is

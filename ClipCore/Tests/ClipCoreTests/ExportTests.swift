@@ -80,9 +80,11 @@ struct ExportRangeTests {
 }
 
 struct ExportTimingTests {
-    @Test func usesTheStartOfAVideo() {
+    @Test func usesTheMiddleOfAClip() {
         let window = ExportTiming.window(clipLength: 1, sourceDuration: 10)
-        #expect(window.start == 0 && window.duration == 1)
+        #expect(window.start == 4.5 && window.duration == 1)
+        let livePhoto = ExportTiming.window(clipLength: 1, sourceDuration: 3)
+        #expect(livePhoto.start == 1 && livePhoto.duration == 1)
     }
 
     @Test func shortClipsAreUsedWhole() {
@@ -90,16 +92,13 @@ struct ExportTimingTests {
         #expect(window.start == 0 && window.duration == 0.8)
     }
 
-    @Test func livePhotoWindowIsCentredOnTheStill() {
-        let window = ExportTiming.window(clipLength: 1, sourceDuration: 3, focusTime: 1.5)
-        #expect(window.start == 1 && window.duration == 1)
-    }
-
-    @Test func centredWindowStaysInsideTheClip() {
-        let early = ExportTiming.window(clipLength: 2, sourceDuration: 3, focusTime: 0.2)
-        #expect(early.start == 0 && early.duration == 2)
-        let late = ExportTiming.window(clipLength: 2, sourceDuration: 3, focusTime: 2.9)
-        #expect(late.start == 1 && late.duration == 2)
+    @Test func shortClipsFreezeAtTheEnd() {
+        #expect(ExportTiming.freezesAtEnd(clipLength: 2, sourceDuration: 0.8))
+        #expect(!ExportTiming.freezesAtEnd(clipLength: 1, sourceDuration: 3))
+        #expect(!ExportTiming.freezesAtEnd(clipLength: 3, sourceDuration: 3))
+        // Less than half a frame short rounds to the same frame count.
+        #expect(!ExportTiming.freezesAtEnd(clipLength: 3, sourceDuration: 2.99))
+        #expect(ExportTiming.freezesAtEnd(clipLength: 3, sourceDuration: 2.9))
     }
 
     @Test func emptyInputsGiveNothing() {
