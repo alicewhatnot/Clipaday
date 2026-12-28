@@ -259,16 +259,16 @@ private struct EntryView: View {
         )
     }
 
-    /// Just above the picture's top right. A white icon in a dark circle, so it shows on
-    /// light and dark backgrounds alike.
+    /// Just above the picture's top right. A bare icon in the primary colour: black in
+    /// light mode, white in dark. The padding keeps the tap target comfortable.
     private var rotateButton: some View {
         Button("Rotate Left", systemImage: "rotate.left") { rotateLeft() }
             .labelStyle(.iconOnly)
-            .font(.body.weight(.semibold))
-            .foregroundStyle(.white)
-            .padding(8)
-            .background(.ultraThinMaterial, in: .circle)
-            .environment(\.colorScheme, .dark)
+            .font(.title3)
+            .foregroundStyle(.primary)
+            .buttonStyle(.borderless)
+            .padding(6)
+            .contentShape(.rect)
     }
 
     /// Turns the clip a quarter turn anticlockwise for showing and exporting. Saved
