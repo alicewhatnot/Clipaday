@@ -161,7 +161,7 @@ struct CalendarView: View {
         .frame(maxWidth: 520)
         .padding()
         .frame(maxWidth: .infinity)
-        .background(.bar)
+        // No bar behind it: the page doesn't scroll, so nothing passes underneath.
         .onChange(of: day) { _, newDay in today = newDay }
     }
 
