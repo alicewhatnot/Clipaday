@@ -248,14 +248,8 @@ struct CalendarView: View {
 
             calendarOptions
 
-            // The space left over, including any from weeks this month doesn't need, is
-            // split one part above the stats to two below.
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-                ProgressPanel(today: today, filledDays: entriesByDay.keys)
-                Spacer(minLength: 0)
-                Spacer(minLength: 0)
-            }
+            ProgressPanel(today: today, filledDays: entriesByDay.keys)
+                .padding(.top, 8)
         }
     }
 
