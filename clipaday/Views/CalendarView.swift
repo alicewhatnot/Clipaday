@@ -353,7 +353,7 @@ struct CalendarView: View {
 /// rather than at every month that flies past.
 private struct MonthStrip: View {
     static let height: CGFloat = 44
-    private static let itemWidth: CGFloat = 64
+    private static let itemWidth: CGFloat = 76
 
     /// The month on show, which the strip follows when it changes elsewhere.
     let month: CalendarMonth
@@ -404,6 +404,14 @@ private struct MonthStrip: View {
         }
     }
 
+    /// "Mar" this year; "Mar ’25" in any other, since month names repeat. The apostrophe
+    /// keeps it from reading as the 25th of March.
+    private func title(for item: CalendarMonth, date: Date) -> String {
+        let name = date.formatted(.dateTime.month(.abbreviated))
+        guard item.year != current.year else { return name }
+        return "\(name) ’" + String(format: "%02d", item.year % 100)
+    }
+
     private var months: [CalendarMonth] {
         var result: [CalendarMonth] = []
         var item = first
@@ -421,17 +429,12 @@ private struct MonthStrip: View {
             withAnimation(.snappy) { centred = item }
             onSelect(item)
         } label: {
-            VStack(spacing: 0) {
-                Text(date, format: .dateTime.month(.abbreviated))
-                    .font(.body.weight(isCentred ? .semibold : .regular))
-                    .foregroundStyle(isCentred ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
-                // Month names repeat, so each January carries its year.
-                Text(date, format: .dateTime.year())
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .opacity(item.month == 1 ? 1 : 0)
-            }
-            .frame(width: Self.itemWidth, height: Self.height)
+            Text(title(for: item, date: date))
+                .font(.body.weight(isCentred ? .semibold : .regular))
+                .foregroundStyle(isCentred ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(width: Self.itemWidth, height: Self.height)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
