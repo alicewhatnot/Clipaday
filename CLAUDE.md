@@ -4,7 +4,7 @@
 
 An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
 
-**Status:** Phase 0 built (calendar, Live Photo capture, import, daily reminder, filming preference). Nothing is ticked off until it passes a real iPhone test. The shared package is `ClipCore/` (run its tests with `swift test` in that folder). Update this line as phases are completed.
+**Status:** Phase 0 and Phase 1 built (music excepted, which comes straight after the MVP). Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (run its tests with `swift test` in that folder).
 
 **Key date:** Phase 0 should be usable by 1 January 2027, so a full year can be collected. If it slips, days are backfilled by importing Live Photos taken with the normal Camera app.
 
@@ -64,6 +64,8 @@ Do not add third-party dependencies without asking.
 - The still and video share a hidden identifier. Keep both original files unchanged, or they will not save to Photos as a Live Photo.
 - Prefer HEIC. A developer has reported JPEG and MOV pairs failing to save on iOS 26.6.2: https://developer.apple.com/forums/thread/845589
 - Sound needs microphone permission. Capture should still work if it is denied.
+- Use the one shared `LivePhotoCaptureService`. A camera view that owns its own service can end up with two sessions on the same camera when SwiftUI rebuilds it; iOS interrupts one, giving a black preview and black captures.
+- The photo picker doesn't reliably report a Live Photo content type. Try loading `PHLivePhoto` first and fall back to a still only when there's no paired video.
 
 ### Permissions
 - `PhotosPicker` does not need full library access, so do not request it.
@@ -78,6 +80,7 @@ Do not add third-party dependencies without asking.
 ### Video export
 - Expect mixed orientations, HDR and SDR, stills, and clips shorter than the chosen length.
 - Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
+- Frames are read with `AVAssetReader` and rotated by hand from the track's preferred transform, so rotation is applied exactly once. End each segment's writer session at its frame count, or the last frame loses its duration when segments are joined.
 - The cache key must include the entry, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
 
@@ -107,9 +110,9 @@ Do not add third-party dependencies without asking.
   - Store display width and height for every capture and import (see Data model rules).
 
 ### Phase 1: complete MVP
-- [ ] Export a week, month, year or custom range with a chosen clip length
-- [ ] Save in-app media to the camera roll, individually or all at once
-- [ ] In-app video recording
+- [ ] Export a week, month, year or custom range with a chosen clip length (built; checked in the simulator, needs a device test)
+- [ ] Save in-app media to the camera roll, individually or all at once (built; needs a device test)
+- [ ] In-app video recording (built; needs a device test)
 - [ ] Export ratios:
   - Horizontal: 16:9, 4:3, 3:2, 1:1. Vertical: 9:16, 3:4, 2:3, 1:1.
   - Ratios matching the preference show as "Recommended"; the rest go under "Other shapes" with a neutral note such as "Crops a lot". No red or warning styling.
@@ -150,6 +153,11 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 
 - **Simulator:** `scripts/run-sim.sh` builds, boots the simulator if needed, installs and launches. Pass a name to choose another simulator, e.g. `scripts/run-sim.sh "iPhone 17e"`. The default is iPhone 18 Pro.
 - **Unit tests:** `swift test` in `ClipCore/`.
+- **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
+  - `-openDay yyyy-MM-dd` opens that day
+  - `-openExport YES` opens the export screen; add `-runExport YES` to start exporting straight away
+  - `-openCamera YES` opens the camera
+- **Logs:** capture, import and export log under subsystem `clipaday` (categories `camera`, `import`, `export`).
 - **Physical device:** the test iPhone is called **Viridis**. Camera, Live Photo and rotation-lock checks are done on it. `scripts/run-sim.sh Viridis` builds, signs, installs and launches on it; the phone must be connected (cable or same Wi-Fi) and unlocked.
 - Build output goes to `~/Library/Developer/Xcode/DerivedData`, not the repo: this folder is under `~/Documents`, and iCloud Drive's extended attributes make code signing fail there.
 
