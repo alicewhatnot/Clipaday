@@ -10,6 +10,8 @@ struct LivePhotoPlayer: UIViewRepresentable {
     func makeUIView(context: Context) -> PHLivePhotoView {
         let view = PHLivePhotoView()
         view.delegate = context.coordinator
+        // Clips are silent everywhere in the app.
+        view.isMuted = true
         view.contentMode = .scaleAspectFit
         view.clipsToBounds = true
         return view

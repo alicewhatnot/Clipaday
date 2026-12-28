@@ -90,15 +90,13 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw CaptureError.cameraAccessDenied
         }
-        // Sound is optional: if the microphone is denied we still capture, just silently.
-        let includeAudio = await AVCaptureDevice.requestAccess(for: .audio)
 
         try await onQueue {
             guard self.isWanted else {
                 self.log.info("Start skipped: the camera screen closed first")
                 return
             }
-            try self.configureIfNeeded(includeAudio: includeAudio)
+            try self.configureIfNeeded()
             if let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture {
                 self.report(angle)
             }
@@ -202,7 +200,8 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
     // MARK: - Private
 
-    private func configureIfNeeded(includeAudio: Bool) throws {
+    /// Video only: clips never have sound, so there's no microphone input or permission.
+    private func configureIfNeeded() throws {
         guard !isConfigured else { return }
 
         guard let camera = AVCaptureDevice.default(for: .video) else {
@@ -217,13 +216,6 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
         guard session.canAddInput(cameraInput) else { throw CaptureError.cameraUnavailable }
         session.addInput(cameraInput)
-
-        if includeAudio,
-           let mic = AVCaptureDevice.default(for: .audio),
-           let micInput = try? AVCaptureDeviceInput(device: mic),
-           session.canAddInput(micInput) {
-            session.addInput(micInput)
-        }
 
         guard session.canAddOutput(photoOutput) else { throw CaptureError.cameraUnavailable }
         session.addOutput(photoOutput)
@@ -244,7 +236,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         rotationCoordinator = coordinator
         isConfigured = true
         applyMode()
-        log.info("Configured \(camera.localizedName), audio: \(includeAudio), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
+        log.info("Configured \(camera.localizedName), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
     }
 
     /// Attaches the output for `desiredMode`. Runs on `queue`.

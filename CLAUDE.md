@@ -65,7 +65,7 @@ Do not add third-party dependencies without asking.
 - Live Photo capture is unavailable while an `AVCaptureMovieFileOutput` is in the session. Swap outputs when changing between photo and video modes.
 - The still and video share a hidden identifier. Keep both original files unchanged, or they will not save to Photos as a Live Photo.
 - Prefer HEIC. A developer has reported JPEG and MOV pairs failing to save on iOS 26.6.2: https://developer.apple.com/forums/thread/845589
-- Sound needs microphone permission. Capture should still work if it is denied.
+- Clips have no sound. Capture never adds a microphone input (so no microphone permission), and all playback is muted. Imported files keep their audio track untouched, because changing an original would break a Live Photo's pairing; it's just never played or exported.
 - Use the one shared `LivePhotoCaptureService` rather than creating one per view, so there is never more than one session on the camera.
 - The photo picker doesn't reliably report a Live Photo content type. Try loading `PHLivePhoto` first and fall back to a still only when there's no paired video.
 
@@ -73,7 +73,7 @@ Do not add third-party dependencies without asking.
 - `PhotosPicker` does not need full library access, so do not request it for picker imports.
 - Auto Import is the one feature that reads the library (`NSPhotoLibraryUsageDescription`), asked for only when it's used. With limited access it searches only the shared photos and says so.
 - Saving to the camera roll only needs add-only access.
-- Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
+- Required Info.plist keys: `NSCameraUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
 
 ### Import
 - Chosen photos are placed by their own metadata (EXIF `DateTimeOriginal` with its offset, or the QuickTime creation date), so the day is the one they were taken on, wherever that was.

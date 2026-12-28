@@ -11,8 +11,6 @@ enum AppSettings {
     static let defaultReminderMinutes = ReminderTime.defaultTime.minutesSinceMidnight
     /// Minutes after midnight when a new day begins; clips before it count as the day before.
     nonisolated static let dayStartMinutes = "dayStartMinutes"
-    /// Whether videos on a day's page play without sound.
-    static let videoMuted = "videoMuted"
     /// Whether toolbar buttons show their names next to their icons. On by default.
     static let showButtonLabels = "showButtonLabels"
     /// Midnight to 6am: late enough for a night out, early enough to stay the night before.
