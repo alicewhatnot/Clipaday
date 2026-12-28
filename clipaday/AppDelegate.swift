@@ -19,22 +19,31 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         return true
     }
 
+    // The completion-handler forms, not the `async` ones: the async versions hand the
+    // completion back to iOS off the main thread, which crashed the app when a reminder
+    // was tapped.
+
     /// Tapping a reminder goes straight to the camera.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        didReceive response: UNNotificationResponse
-    ) async {
-        guard response.actionIdentifier == UNNotificationDefaultActionIdentifier,
-              response.notification.request.identifier.hasPrefix(NotificationService.reminderPrefix)
-        else { return }
-        await MainActor.run { AppRouter.shared.isCameraRequested = true }
+        didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let isReminder = response.actionIdentifier == UNNotificationDefaultActionIdentifier
+            && response.notification.request.identifier.hasPrefix(NotificationService.reminderPrefix)
+        nonisolated(unsafe) let completionHandler = completionHandler
+        DispatchQueue.main.async {
+            if isReminder { AppRouter.shared.isCameraRequested = true }
+            completionHandler()
+        }
     }
 
     /// Still show a reminder that arrives while the app is open.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter,
-        willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        [.banner, .list, .sound]
+        willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        completionHandler([.banner, .list, .sound])
     }
 }
