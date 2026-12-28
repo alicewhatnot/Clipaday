@@ -64,6 +64,12 @@ struct ExportView: View {
             .task(id: items.map { "\($0.mediaPath)#\($0.quarterTurns)" }) { await loadPreview() }
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) { resetResult() }
+            // A light tick for each choice. The slider ticks once per tenth of a second,
+            // as its value only changes in whole steps.
+            .sensoryFeedback(.selection, trigger: rangeKind)
+            .sensoryFeedback(.selection, trigger: clipLength)
+            .sensoryFeedback(.selection, trigger: ratio)
+            .sensoryFeedback(.selection, trigger: framing)
             #if DEBUG
             // Testing aid: `-runExport YES` starts the export as soon as the screen opens.
             .task {

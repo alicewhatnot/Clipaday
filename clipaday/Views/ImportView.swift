@@ -66,6 +66,9 @@ struct ImportView: View {
                 }
             }
             .interactiveDismissDisabled(isWorking || pendingBatch != nil)
+            // A light tick for each choice: the range, and reordering the media types.
+            .sensoryFeedback(.selection, trigger: rangeKind)
+            .sensoryFeedback(.selection, trigger: priorityRaw)
             .onChange(of: chosenItems) { _, items in
                 guard !items.isEmpty else { return }
                 chosenItems = []
@@ -454,6 +457,7 @@ private struct LibrarySourceSheet: View {
             }
             .navigationTitle("Auto Import")
             .navigationBarTitleDisplayMode(.inline)
+            .sensoryFeedback(.selection, trigger: selection)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
