@@ -23,6 +23,8 @@ enum AppSettings {
 
     /// `MediaPriority.storageString`: which kind Import prefers when a day has several.
     static let importPriority = "importPriority"
+    /// How many quarter turns clockwise the calendar's recap preview is shown at, 0 to 3.
+    static let recapQuarterTurns = "recapQuarterTurns"
     /// `LibrarySource.storageString`: the album Auto Import last used, or empty for all photos.
     static let importSource = "importSource"
     /// Minutes since midnight; Import prefers the clip taken closest to this time.

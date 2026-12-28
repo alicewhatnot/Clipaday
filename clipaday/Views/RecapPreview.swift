@@ -10,7 +10,11 @@ struct RecapPreview: View {
     let onTap: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage(AppSettings.recapQuarterTurns) private var storedTurns = 0
     @State private var frames: [Frame] = []
+    /// Counts up without wrapping, so the fourth tap carries on clockwise instead of
+    /// spinning back three quarters. Only `storedTurns` is kept between launches.
+    @State private var turns: Int?
 
     private static let secondsPerClip = 0.5
 
@@ -20,11 +24,41 @@ struct RecapPreview: View {
                 .fill(.fill.tertiary)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay { content }
+                // On the card, not each clip, so it stays still while the clips slide.
+                .overlay(alignment: .topLeading) {
+                    if !frames.isEmpty {
+                        Label("Last \(entries.count) Clips", systemImage: "play.fill")
+                            .font(.caption2.weight(.semibold))
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.ultraThinMaterial, in: .capsule)
+                            .environment(\.colorScheme, .dark)
+                            .foregroundStyle(.white)
+                            .padding(8)
+                    }
+                }
                 .clipShape(.rect(cornerRadius: 12))
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Preview of your last \(entries.count) clips")
         .accessibilityHint("Opens Export")
+        // Kept outside the card's button so tapping it rotates instead of opening Export.
+        .overlay(alignment: .topTrailing) {
+            if !frames.isEmpty {
+                Button("Rotate Preview", systemImage: "rotate.right") {
+                    let next = (turns ?? storedTurns) + 1
+                    withAnimation(.snappy) { turns = next }
+                    storedTurns = next % 4
+                }
+                .labelStyle(.iconOnly)
+                .font(.footnote.weight(.semibold))
+                .padding(8)
+                .background(.ultraThinMaterial, in: .circle)
+                .environment(\.colorScheme, .dark)
+                .foregroundStyle(.white)
+                .padding(8)
+            }
+        }
         .task(id: entries.map(\.mediaPath)) {
             frames = await Self.loadFrames(for: entries.compactMap(FrameSource.init))
         }
@@ -36,42 +70,52 @@ struct RecapPreview: View {
             ProgressView()
         } else if reduceMotion {
             // Reduce Motion: no flipping, just the latest clip.
-            frameView(frames[frames.count - 1])
+            frameView(frames[frames.count - 1], index: frames.count - 1)
         } else {
             TimelineView(.periodic(from: .now, by: Self.secondsPerClip)) { context in
                 // From the clock rather than a counter, so it keeps going after a redraw.
                 let index = Int(context.date.timeIntervalSinceReferenceDate / Self.secondsPerClip) % frames.count
-                frameView(frames[index])
+                ZStack {
+                    // A new identity per clip, so each one slides in and pushes the last out.
+                    frameView(frames[index], index: index)
+                        .id(index)
+                        .transition(.push(from: .trailing))
+                }
+                .animation(.easeInOut(duration: 0.3), value: index)
             }
         }
     }
 
-    private func frameView(_ frame: Frame) -> some View {
-        Color.clear
-            .overlay {
-                Image(uiImage: frame.image)
-                    .resizable()
-                    .scaledToFill()
-            }
+    private func frameView(_ frame: Frame, index: Int) -> some View {
+        GeometryReader { geometry in
+            picture(frame.image, in: geometry.size)
+        }
+        .clipped()
+        .overlay(alignment: .bottomLeading) {
+            Text(frame.day.startDate(in: .current), format: .dateTime.day().month(.abbreviated))
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.ultraThinMaterial, in: .capsule)
+                .padding(8)
+        }
+        .environment(\.colorScheme, .dark)
+        .foregroundStyle(.white)
+    }
+
+    /// The still, turned by the chosen quarter turns and still filling the card. A
+    /// sideways turn lays the picture out with width and height swapped before rotating.
+    /// Only the display turns; the clip's files are never changed.
+    private func picture(_ image: UIImage, in size: CGSize) -> some View {
+        let quarterTurns = turns ?? storedTurns
+        let isSideways = quarterTurns % 2 == 1
+        return Image(uiImage: image)
+            .resizable()
+            .scaledToFill()
+            .frame(width: isSideways ? size.height : size.width, height: isSideways ? size.width : size.height)
             .clipped()
-            .overlay(alignment: .topLeading) {
-                Label("Last \(entries.count) Clips", systemImage: "play.fill")
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: .capsule)
-                    .padding(8)
-            }
-            .overlay(alignment: .bottomLeading) {
-                Text(frame.day.startDate(in: .current), format: .dateTime.day().month(.abbreviated))
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(.ultraThinMaterial, in: .capsule)
-                    .padding(8)
-            }
-            .environment(\.colorScheme, .dark)
-            .foregroundStyle(.white)
+            .rotationEffect(.degrees(Double(quarterTurns) * 90))
+            .frame(width: size.width, height: size.height)
     }
 
     // MARK: - Loading
