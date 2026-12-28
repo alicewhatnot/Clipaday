@@ -189,7 +189,7 @@ struct SettingsView: View {
 
     private func updateReminder(enabling isOn: Bool) async {
         guard isOn else {
-            NotificationService.cancelDailyReminder()
+            await NotificationService.cancelReminders()
             return
         }
         guard await NotificationService.requestAuthorization() else {
@@ -198,7 +198,12 @@ struct SettingsView: View {
             return
         }
         notificationsDenied = false
-        try? await NotificationService.scheduleDailyReminder(at: ReminderTime(minutesSinceMidnight: reminderMinutes))
+        // Scheduled here too, as permission may only just have been given.
+        await NotificationService.scheduleReminders(
+            at: ReminderTime(minutesSinceMidnight: reminderMinutes),
+            dayStartsAt: AppSettings.dayStart,
+            filledDays: Set(entries.compactMap(\.dayKey))
+        )
     }
 }
 

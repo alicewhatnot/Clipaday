@@ -3,6 +3,8 @@ import SwiftData
 import SwiftUI
 
 @main struct MyApp: App {
+    @UIApplicationDelegateAdaptor private var appDelegate: AppDelegate
+
     /// Entries sync through the user's private CloudKit database; their media files sync
     /// separately through iCloud Drive (see `MediaStore`). Without an iCloud account the
     /// same store simply stays on the device.

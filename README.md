@@ -10,7 +10,7 @@ The name isn't final.
 - **Import** from your library: one day at a time, a batch placed on the days they were taken, or Auto Import, which fills empty days for you.
 - **Calendar** with one clip per day. Swipe between months and between days. Clips loop as you look at them.
 - **Export** any range as one video. You choose how long each clip lasts, the shape (16:9, 4:3, 9:16 and others) and whether to fit or fill.
-- **Daily reminder** at a time you pick.
+- **Daily reminder** at a time you pick. It's skipped on days that already have a clip, and tapping it opens the camera.
 - **Day start:** late nights count as the day before if you want, so a 2am clip isn't the next day.
 
 ## How it's meant to feel

@@ -23,6 +23,7 @@ struct CalendarView: View {
     @State private var openDay: DayKey?
     /// Which way the grid slides when the month changes.
     @State private var isMovingForward = true
+    private let router = AppRouter.shared
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
 
@@ -140,6 +141,10 @@ struct CalendarView: View {
                 if phase == .active { today = DayKey.today }
             }
             .onChange(of: dayStartMinutes) { today = DayKey.today }
+            // A tapped reminder, possibly one that launched the app.
+            .onChange(of: router.isCameraRequested, initial: true) { _, isRequested in
+                if isRequested { openCameraFromReminder() }
+            }
         }
     }
 
@@ -182,6 +187,30 @@ struct CalendarView: View {
         .frame(maxWidth: .infinity)
         .background(.bar)
         .onChange(of: day) { _, newDay in today = newDay }
+    }
+
+    /// Closes anything open, then shows the camera for today. If today already has a
+    /// clip (added on another device since the reminder was scheduled), opens the day
+    /// instead, so nothing is replaced without asking.
+    private func openCameraFromReminder() {
+        router.isCameraRequested = false
+        today = DayKey.today
+        guard !isShowingCamera else { return }
+        let wasShowingSheet = openDay != nil || isShowingSettings || isShowingExport || isShowingImport
+        openDay = nil
+        isShowingSettings = false
+        isShowingExport = false
+        isShowingImport = false
+        Task {
+            // A full-screen cover can't appear while a sheet is still closing.
+            if wasShowingSheet { try? await Task.sleep(for: .milliseconds(600)) }
+            if entriesByDay[today] == nil {
+                isShowingCamera = true
+            } else {
+                month = CalendarMonth(containing: today)
+                openDay = today
+            }
+        }
     }
 
     private var calendar: some View {

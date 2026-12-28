@@ -83,8 +83,9 @@ Do not add third-party dependencies without asking.
 
 ### Notifications
 - iOS keeps at most 64 pending local notifications per app.
-- Phase 0 uses one repeating reminder.
-- Skipping days already completed (Phase 2) needs a rolling batch of one-off reminders, refreshed when the app opens or an entry is saved.
+- Reminders are a rolling batch of up to 60 one-off notifications (`ReminderPlan`), one per day without a clip, identified as `reminder-yyyy-MM-dd`. `ContentView` refreshes the batch when the app comes to the front or the entries, reminder time or day start change. A reminder before the day start belongs to the day before.
+- If the app isn't opened for 60 days the reminders run out. That's accepted.
+- Tapping a reminder opens the camera via `AppRouter`, or today's page if today already has a clip.
 
 ### Video export
 - Expect mixed orientations, HDR and SDR, stills, and clips shorter than the chosen length.
@@ -147,7 +148,7 @@ Do not add third-party dependencies without asking.
 ### Phase 2: safe to rely on
 - [ ] iCloud backup and sync (built; needs a test across two devices)
 - [ ] iPad layout (built; the calendar fits any screen, and the camera preview follows the iPad's orientation). Macs can run the iPad app but aren't a target.
-- [ ] Skip the reminder if today is done
+- [ ] Skip the reminder if today is done (built; tapping a reminder opens the camera; needs a device test)
 
 ### Phase 3: polish and App Store
 - [ ] Widget, streaks, date overlays, transitions, themes
