@@ -219,11 +219,12 @@ private struct EntryView: View {
         VStack(spacing: 20) {
             // The clip, its controls and its details stay together in the middle of the
             // page, so the details sit under the picture rather than at the bottom.
-            VStack(spacing: 12) {
+            VStack(spacing: 8) {
+                rotateButton
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 media
                     // Sized to the clip's own shape so the badge sits on the picture, not above it.
                     .aspectRatio(aspectRatio, contentMode: .fit)
-                    .overlay(alignment: .topTrailing) { rotateButton }
                     .clipShape(.rect(cornerRadius: 16))
                 details
             }
@@ -258,7 +259,8 @@ private struct EntryView: View {
         )
     }
 
-    /// On the picture, in the same dark capsule style as the LIVE badge.
+    /// Just above the picture's top right. A white icon in a dark circle, so it shows on
+    /// light and dark backgrounds alike.
     private var rotateButton: some View {
         Button("Rotate Left", systemImage: "rotate.left") { rotateLeft() }
             .labelStyle(.iconOnly)
@@ -267,7 +269,6 @@ private struct EntryView: View {
             .padding(8)
             .background(.ultraThinMaterial, in: .circle)
             .environment(\.colorScheme, .dark)
-            .padding(8)
     }
 
     /// Turns the clip a quarter turn anticlockwise for showing and exporting. Saved

@@ -28,8 +28,9 @@ struct CalendarView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(spacing: 12) {
+            // A fixed page, not a scroll view: the grid takes its width, and the recap
+            // shrinks to whatever height is left, so everything fits on any iPhone.
+            VStack(spacing: 12) {
                     monthHeader
                     weekdayHeader
                     LazyVGrid(columns: columns, spacing: 6) {
@@ -49,21 +50,25 @@ struct CalendarView: View {
                     if !recap.isEmpty {
                         RecapPreview(entries: recap)
                             .padding(.top, 8)
+                            .frame(maxHeight: .infinity, alignment: .top)
+                            .layoutPriority(-1)
                     }
-                }
-                .padding()
-                .contentShape(.rect)
-                // Simultaneous so taps on days and vertical scrolling still work.
-                .simultaneousGesture(
-                    DragGesture(minimumDistance: 30).onEnded { value in
-                        let dx = value.translation.width
-                        guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
-                        showMonth(byAdding: dx < 0 ? 1 : -1)
-                    }
-                )
+                    Spacer(minLength: 0)
             }
+            .padding()
+            .frame(maxHeight: .infinity, alignment: .top)
+            .contentShape(.rect)
+            // Simultaneous so taps on days still work.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 30).onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                    showMonth(byAdding: dx < 0 ? 1 : -1)
+                }
+            )
             .clipped()
-            .navigationTitle("Clip a Day")
+            // No title: the calendar speaks for itself.
+            .toolbarTitleDisplayMode(.inline)
             // A sheet, like Settings: slide down to close, so sideways swipes are only
             // ever for moving between days.
             .sheet(item: $openDay) { day in
