@@ -125,7 +125,7 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     public var ratio: ExportRatio
     public var framing: Framing
 
-    public init(clipLength: Double = 1, ratio: ExportRatio, framing: Framing = .fit) {
+    public init(clipLength: Double = 1, ratio: ExportRatio, framing: Framing = .fill) {
         self.clipLength = Self.normalisedClipLength(clipLength)
         self.ratio = ratio
         self.framing = framing

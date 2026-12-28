@@ -14,7 +14,7 @@ struct ExportView: View {
     @State private var clipLength = 1.0
     /// Nil until the user picks one, so the default follows the filming preference.
     @State private var chosenRatio: ExportRatio?
-    @State private var framing: Framing = .fit
+    @State private var framing: Framing = .fill
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
     @State private var previewFrames: [PreviewFrame] = []
@@ -30,7 +30,10 @@ struct ExportView: View {
     var body: some View {
         NavigationStack {
             Form {
+                // In a header rather than a row: a form row clips its content to its
+                // rounded corners, which cut into the picture and the note.
                 Section {
+                } header: {
                     ExportPreview(
                         frames: previewFrames,
                         isEmpty: items.isEmpty,
@@ -39,7 +42,7 @@ struct ExportView: View {
                         secondsPerFrame: clipLength
                     )
                     .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                    .textCase(nil)
                     .listRowInsets(EdgeInsets())
                 }
 
@@ -366,7 +369,8 @@ private struct ExportPreview: View {
                 .aspectRatio(CGFloat(ratio.widthUnits) / CGFloat(ratio.heightUnits), contentMode: .fit)
                 .frame(maxHeight: 280)
                 .overlay { content }
-                .clipShape(.rect(cornerRadius: 12))
+                // Square corners: rounding cut into the picture and the date label.
+                .clipped()
                 .animation(.snappy, value: ratio)
                 .animation(.snappy, value: framing)
                 .accessibilityElement(children: .ignore)

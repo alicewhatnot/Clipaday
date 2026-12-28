@@ -134,7 +134,7 @@ Do not add third-party dependencies without asking.
   - Horizontal: 16:9, 4:3, 3:2, 1:1. Vertical: 9:16, 3:4, 2:3, 1:1.
   - Ratios matching the preference show as "Recommended"; the rest go under "Other shapes" with a neutral note such as "Crops a lot". No red or warning styling.
   - Default to 4:3 for horizontal and 3:4 for vertical.
-  - Live preview, with Fit (blurred background, default) and Fill (crop).
+  - Live preview, with Fill (crop, default) and Fit (blurred background).
   - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
 - [ ] Replace, delete and backfill days (built early so Phase 0 can be tested; needs a device test before ticking)
 - [ ] Import screen (built; Auto Import checked in the simulator, needs a device test):

@@ -164,9 +164,9 @@ struct ExportSettingsTests {
         #expect(ExportTiming.frameCount(duration: ExportSettings.clipLengthRange.lowerBound) == 3)
     }
 
-    @Test func defaultsToOneSecondFit() {
+    @Test func defaultsToOneSecondFill() {
         let settings = ExportSettings(ratio: .standard3x4)
         #expect(settings.clipLength == 1)
-        #expect(settings.framing == .fit)
+        #expect(settings.framing == .fill)
     }
 }
