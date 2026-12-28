@@ -1,13 +1,15 @@
 import PhotosUI
 import SwiftUI
 
-/// Plays a Live Photo with the system view, so it behaves like it does in Photos:
-/// touch and hold to replay.
+/// Plays a Live Photo with the system view, looping until the day is closed.
 struct LivePhotoPlayer: UIViewRepresentable {
     let livePhoto: PHLivePhoto
 
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
     func makeUIView(context: Context) -> PHLivePhotoView {
         let view = PHLivePhotoView()
+        view.delegate = context.coordinator
         view.contentMode = .scaleAspectFit
         view.clipsToBounds = true
         return view
@@ -16,10 +18,18 @@ struct LivePhotoPlayer: UIViewRepresentable {
     func updateUIView(_ view: PHLivePhotoView, context: Context) {
         guard view.livePhoto !== livePhoto else { return }
         view.livePhoto = livePhoto
-        // Play once on opening the day. Deferred a turn of the run loop: playback asked
-        // for before the view is on screen is silently ignored.
+        // Deferred a turn of the run loop: playback asked for before the view is on
+        // screen is silently ignored.
         DispatchQueue.main.async {
             view.startPlayback(with: .full)
+        }
+    }
+
+    final class Coordinator: NSObject, PHLivePhotoViewDelegate {
+        /// Starts again whenever playback ends, including after a touch and hold.
+        func livePhotoView(_ livePhotoView: PHLivePhotoView, didEndPlaybackWith playbackStyle: PHLivePhotoViewPlaybackStyle) {
+            guard livePhotoView.window != nil else { return }
+            livePhotoView.startPlayback(with: .full)
         }
     }
 }

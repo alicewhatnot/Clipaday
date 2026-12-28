@@ -50,7 +50,8 @@ struct CalendarView: View {
             .clipped()
             .navigationTitle("Clip a Day")
             .navigationDestination(for: DayKey.self) { day in
-                DayView(day: day)
+                // The calendar follows along, so going back shows the month of the last day seen.
+                DayPager(day: day) { month = CalendarMonth(containing: $0) }
             }
             .toolbar {
                 // Words rather than icons: the two are easy to mix up as symbols.

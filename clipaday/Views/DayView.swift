@@ -199,7 +199,9 @@ private struct EntryView: View {
 
     @State private var livePhoto: PHLivePhoto?
     @State private var image: UIImage?
-    @State private var player: AVPlayer?
+    @State private var player: AVQueuePlayer?
+    /// Keeps the video looping; playback stops if it's released.
+    @State private var looper: AVPlayerLooper?
     @State private var isSaving = false
     @State private var errorMessage: String?
 
@@ -295,6 +297,7 @@ private struct EntryView: View {
         livePhoto = nil
         image = nil
         player = nil
+        looper = nil
         do {
             let mediaURL = try MediaStore.url(for: entry.mediaPath)
             switch entry.kind {
@@ -304,9 +307,11 @@ private struct EntryView: View {
             case .photo:
                 image = ThumbnailService.thumbnail(forImageAt: mediaURL, maxPixelSize: 2048)
             case .video:
-                let player = AVPlayer(url: mediaURL)
+                // Opening a day plays its clip straight away and keeps it looping, like the
+                // Live Photo does.
+                let player = AVQueuePlayer()
+                looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: mediaURL))
                 self.player = player
-                // Opening a day plays its clip straight away, like a Live Photo does.
                 player.play()
             }
         } catch {
