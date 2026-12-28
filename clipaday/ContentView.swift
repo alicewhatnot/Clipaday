@@ -10,6 +10,7 @@ struct ContentView: View {
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @Environment(\.scenePhase) private var scenePhase
     @Query private var entries: [Entry]
+    @AppStorage(AppSettings.theme) private var themeID = AppTheme.standard.id
 
     var body: some View {
         Group {
@@ -17,6 +18,15 @@ struct ContentView: View {
                 OnboardingView()
             } else {
                 CalendarView()
+            }
+        }
+        .environment(\.appTheme, AppTheme.named(themeID))
+        .tint(AppTheme.named(themeID).accentColor)
+        // UIKit parts (alerts, the photo picker) take their tint from the window.
+        .onChange(of: themeID, initial: true) { _, id in
+            let tint = AppTheme.named(id).uiAccent
+            for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+                scene.windows.forEach { $0.tintColor = tint }
             }
         }
         .task {

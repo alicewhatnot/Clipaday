@@ -5,6 +5,7 @@ import SwiftUI
 /// A month at a time, one cell per day, with a thumbnail wherever there's a clip.
 struct CalendarView: View {
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.appTheme) private var theme
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @AppStorage(AppSettings.showButtonLabels) private var showButtonLabels = true
     /// Today's clip, once the user has confirmed replacing it from the bottom button.
@@ -40,7 +41,7 @@ struct CalendarView: View {
             }
             .padding()
             .clipped()
-            .background(Theme.canvas.ignoresSafeArea())
+            .background(theme.canvas.ignoresSafeArea())
             // No title: the calendar speaks for itself.
             .toolbarTitleDisplayMode(.inline)
             // A sheet, like Settings: slide down to close, so sideways swipes are only
@@ -49,7 +50,7 @@ struct CalendarView: View {
                 NavigationStack {
                     // The calendar follows along, so closing shows the month of the last day seen.
                     DayPager(day: day) { month = CalendarMonth(containing: $0) }
-                        .background(Theme.canvas.ignoresSafeArea())
+                        .background(theme.canvas.ignoresSafeArea())
                 }
             }
             .toolbar {
@@ -375,6 +376,7 @@ struct CalendarView: View {
 private struct ProgressPanel: View {
     static let height: CGFloat = 52
 
+    @Environment(\.appTheme) private var theme
     let today: DayKey
     let filledDays: Dictionary<DayKey, Entry>.Keys
 
@@ -387,12 +389,12 @@ private struct ProgressPanel: View {
                     bar(
                         title: today.startDate(in: .current).formatted(.dateTime.month(.abbreviated)),
                         value: today.monthProgress,
-                        tint: .accentColor
+                        tint: theme.accentColor
                     )
                     bar(
                         title: today.startDate(in: .current).formatted(.dateTime.year()),
                         value: today.yearProgress,
-                        tint: Theme.secondaryHighlight
+                        tint: theme.accentColor
                     )
                 }
                 .frame(width: geometry.size.width * 2 / 3)
@@ -555,6 +557,7 @@ private struct MonthStrip: View {
 }
 
 private struct DayCell: View {
+    @Environment(\.appTheme) private var theme
     let day: DayKey
     let entry: Entry?
     let isToday: Bool
@@ -568,7 +571,7 @@ private struct DayCell: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 8)
-            .fill(Theme.dayFill)
+            .fill(theme.dayFill)
             .aspectRatio(1, contentMode: .fit)
             .overlay {
                 if let thumbnail, !isFadedOut {
@@ -589,10 +592,10 @@ private struct DayCell: View {
             .clipShape(.rect(cornerRadius: 8))
             .overlay {
                 if isToday {
-                    RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: 2)
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(theme.accentColor, lineWidth: 2)
                 } else if isMissing {
                     RoundedRectangle(cornerRadius: 8)
-                        .strokeBorder(Color.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        .strokeBorder(theme.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
             }
             .opacity(isFuture ? 0.4 : isFadedOut ? 0.25 : 1)

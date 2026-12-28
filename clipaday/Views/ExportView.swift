@@ -5,6 +5,7 @@ import SwiftUI
 /// Pick a range, clip length, shape and framing, then render one video.
 struct ExportView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Entry.day) private var entries: [Entry]
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
@@ -68,7 +69,7 @@ struct ExportView: View {
                 .padding(.bottom, 18)
                 .padding(.horizontal)
                 .padding(.vertical, 8)
-                .background(Theme.canvas)
+                .background(theme.canvas)
             }
             .canvasFormBackground()
             .navigationTitle("Export")

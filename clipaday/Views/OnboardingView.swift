@@ -56,7 +56,7 @@ struct OnboardingView: View {
             .background(.fill.tertiary, in: .rect(cornerRadius: 16))
             .overlay {
                 RoundedRectangle(cornerRadius: 16)
-                    .strokeBorder(isSelected ? Color.accentColor : .clear, lineWidth: 3)
+                    .strokeBorder(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 3)
             }
         }
         .buttonStyle(.plain)

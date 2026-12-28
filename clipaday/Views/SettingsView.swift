@@ -15,6 +15,7 @@ struct SettingsView: View {
     @State private var isConfirmingSaveAll = false
     @State private var saveAllProgress: (done: Int, total: Int)?
     @State private var saveAllMessage: String?
+    @AppStorage(AppSettings.theme) private var themeID = AppTheme.standard.id
     /// Read when Settings opens; iCloud doesn't change while it's on screen.
     private let isUsingCloud = MediaStore.isUsingCloud
 
@@ -110,6 +111,12 @@ struct SettingsView: View {
                             : "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. Deleting the app would delete them.")
                     }
                 }
+
+                Section {
+                    ThemePicker(selection: $themeID)
+                } header: {
+                    Text("Theme")
+                }
             }
             .alert(
                 "Save \(unsavedEntries.count) clips to Photos?",
@@ -204,6 +211,51 @@ struct SettingsView: View {
             dayStartsAt: AppSettings.dayStart,
             filledDays: Set(entries.compactMap(\.dayKey))
         )
+    }
+}
+
+/// The themes as a row of swatches, each the theme's main colour, with the chosen
+/// theme's name above.
+private struct ThemePicker: View {
+    @Binding var selection: String
+
+    private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 8)
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(AppTheme.named(selection).name)
+                .font(.headline)
+                .contentTransition(.opacity)
+            LazyVGrid(columns: columns, spacing: 8) {
+                ForEach(AppTheme.all) { theme in
+                    let isSelected = theme.id == selection
+                    Button {
+                        withAnimation(.snappy) { selection = theme.id }
+                    } label: {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(theme.swatch)
+                            .aspectRatio(1, contentMode: .fit)
+                            .overlay {
+                                if isSelected {
+                                    Image(systemName: "checkmark")
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(.white)
+                                }
+                            }
+                            .padding(3)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 10)
+                                    .strokeBorder(isSelected ? AnyShapeStyle(.primary) : AnyShapeStyle(.clear), lineWidth: 2)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(theme.name)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .sensoryFeedback(.selection, trigger: selection)
     }
 }
 

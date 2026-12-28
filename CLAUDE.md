@@ -23,7 +23,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 - Private by default: no account or server in the iOS version.
 - Exporting original media is always free.
 - No watermark, including in the free tier.
-- Colours come from colour sets in `Assets.xcassets`, each with light and dark values: `AccentColor` (plum, the global tint), `Canvas` (page and form background: sand / black), `DayFill` (empty day squares) and `SecondaryHighlight` (sage, e.g. the year's progress bar). Use them through `.tint`, `Color.accentColor` or `Theme` (`Views/Theme.swift`); never hard-code a colour.
+- Colours come from the user's theme (Settings > Theme), defined in `Views/AppTheme.swift` with light and dark values: accent, canvas (page and form background, very light in light mode) and day fill. Read it with `@Environment(\.appTheme)` or use `.tint`; `Color.accentColor` only gives the asset catalog's plum, used before launch. Never hard-code a colour.
 
 ## Stack
 
