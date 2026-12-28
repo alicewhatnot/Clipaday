@@ -12,12 +12,16 @@ The name isn't final.
 - **Export** any range as one video, with a live preview. You choose how long each clip lasts (0.1 to 3 seconds), the shape (16:9, 4:3, 9:16 and others), fit or fill, and an optional date stamp.
 - **Themes:** eight colour themes in Settings, each working in light and dark mode.
 - **Daily reminder** at a time you pick. It's skipped on days that already have a clip, and tapping it opens the camera.
+- **Save to Photos:** in-app clips can be saved to your camera roll one at a time or all at once, still as Live Photos.
+- **Filming preference:** the first launch asks "How do you usually film?" (horizontal or vertical). The camera shows a small hint when the phone is held the other way, and exports default to a matching shape.
+- **Incomplete Days** lists the days without a clip so you can fill them.
+- **Two devices, one day:** if two devices add a clip for the same day before syncing, the day page lets you keep one.
 - **Day start:** late nights count as the day before if you want, so a 2am clip isn't the next day.
 
 ## How it's meant to feel
 
 - Native, using Apple's own components wherever possible.
-- Private: there's no account and no server. Everything stays on your phone.
+- Private: there's no account and no server of ours. Your clips stay on your phone, backed up to your own iCloud if it's on.
 - Exporting your original media is always free, and nothing ever gets a watermark.
 
 ## Where it's up to

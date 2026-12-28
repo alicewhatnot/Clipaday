@@ -20,6 +20,8 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 ### Product principles
 
 - Native Apple polish matters. Prefer system components and behaviour.
+- Confirmations are centred alerts, never confirmation dialogs anchored to a button.
+- Give a selection haptic to every control that offers a choice (ranges, sliders, framing, month wheel, view toggle, theme).
 - Private by default: no account or server in the iOS version.
 - Exporting original media is always free.
 - No watermark, including in the free tier.
@@ -122,6 +124,12 @@ Do not add third-party dependencies without asking.
 - [ ] In-app Live Photo capture
 - [ ] Import a photo, video or Live Photo
 - [ ] One entry per day in a simple calendar (or a 4-wide gallery of clips, toggled beside the month strip and remembered), with a snapping month strip above it: the centred month is shown, others greyed out, a haptic tick per month, at least five years back
+- [ ] Home page (built; needs a device test):
+  - Top row: the month wheel, fading out before the calendar/gallery toggle on its right.
+  - Calendar: a fixed six-week size, with Incomplete Days and Today under it, then the stats just below: month and year progress bars (how far through the month and year we are, both in the accent) taking two thirds of the width, and a clip count on the right that switches between this year and this month when tapped.
+  - Gallery: each month with at least one clip shows all its days so far, gaps as empty squares that open the day. Months with no clips are left out; picking one on the wheel goes to the nearest earlier month with clips.
+  - The Add / Replace Today's Clip button is a pill, 16pt from the bottom and three times that from the sides, with no bar behind it.
+  - Settings has Show Button Labels (on by default) for the top buttons.
 - [ ] Daily reminder at a chosen time
 - [ ] Filming orientation preference:
   - One onboarding screen, "How do you usually film?", with Horizontal and Vertical. Save the choice and make it editable in Settings.
@@ -155,7 +163,7 @@ Do not add third-party dependencies without asking.
 - [ ] Skip the reminder if today is done (built; tapping a reminder opens the camera; needs a device test)
 
 ### Phase 3: polish and App Store
-- [ ] Widget, streaks, date overlays, transitions, themes
+- [ ] Widget, streaks, transitions (date overlays and themes are already built: see the timestamp above and Settings > Theme; they may move behind the unlock)
 - [ ] One-off unlock with StoreKit 2
 - [ ] TestFlight, then release
 
