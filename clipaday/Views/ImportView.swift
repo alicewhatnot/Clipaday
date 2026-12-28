@@ -23,7 +23,10 @@ struct ImportView: View {
     // From `DayKey.today`, not `.now`: after midnight but before the day start, it's still yesterday.
     @State private var singleDay = DayKey.today.startDate(in: .current)
     @State private var singleItem: PhotosPickerItem?
+    /// The system picker, when "Browse All Photos" is chosen in the day's own picker.
     @State private var isPickingSingle = false
+    /// Photos from around the chosen day, which opens first.
+    @State private var isPickingFromDay = false
     @State private var singleDayToReplace: Entry?
     @State private var isReplacingSingle = false
 
@@ -92,10 +95,24 @@ struct ImportView: View {
                 titleVisibility: .visible,
                 presenting: singleDayToReplace
             ) { _ in
-                Button("Choose a Replacement") { isPickingSingle = true }
+                Button("Choose a Replacement") { isPickingFromDay = true }
                 Button("Cancel", role: .cancel) { singleDayToReplace = nil }
             } message: { entry in
                 Text("The current clip will be removed once the new one is saved. \(DayView.copyNote(for: entry))")
+            }
+            .sheet(isPresented: $isPickingFromDay) {
+                DayPhotoPicker(day: DayKey(date: singleDay, timeZone: .current)) { choice in
+                    switch choice {
+                    case .asset(let identifier):
+                        importSingle { try await service.importAsset(withIdentifier: identifier, into: $0, replacing: $1) }
+                    case .browseAll:
+                        // After the sheet has gone, as one sheet can't open over a closing one.
+                        Task {
+                            try? await Task.sleep(for: .milliseconds(500))
+                            isPickingSingle = true
+                        }
+                    }
+                }
             }
             .photosPicker(
                 isPresented: $isPickingSingle,
@@ -220,7 +237,7 @@ struct ImportView: View {
         } header: {
             Text("Add to One Day")
         } footer: {
-            Text("Use any photo or video for the day you pick, whenever it was taken.")
+            Text("Opens on the photos taken that day, with nearby days around them. Browse All Photos to use one from any time.")
         }
     }
 
@@ -313,11 +330,16 @@ struct ImportView: View {
             isReplacingSingle = true
         } else {
             singleDayToReplace = nil
-            isPickingSingle = true
+            isPickingFromDay = true
         }
     }
 
     private func importSingle(_ item: PhotosPickerItem) {
+        importSingle { try await service.importItem(item, into: $0, replacing: $1) }
+    }
+
+    /// Imports into the chosen day with `load(day, replacing)`, then shows the summary.
+    private func importSingle(_ load: @escaping (DayKey, Bool) async throws -> Void) {
         let day = DayKey(date: singleDay, timeZone: .current)
         let replacing = singleDayToReplace != nil
         run(String(localized: "Importing…")) { _ in
@@ -326,7 +348,7 @@ struct ImportView: View {
                 singleDayToReplace = nil
             }
             do {
-                try await service.importItem(item, into: day, replacing: replacing)
+                try await load(day, replacing)
                 var result = ImportSummary(source: .chosen)
                 if replacing { result.replaced = 1 } else { result.added = 1 }
                 summary = result

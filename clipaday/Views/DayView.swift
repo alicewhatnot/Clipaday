@@ -21,7 +21,10 @@ struct DayView: View {
     /// selection can arrive after it closes, and clearing it then would refuse the import.
     @State private var isReplacing = false
     @State private var isShowingReplaceOptions = false
+    /// The system picker, when "Browse All Photos" is chosen in the day's own picker.
     @State private var isShowingReplacePicker = false
+    /// Photos from around this day, which opens first when importing or replacing.
+    @State private var isShowingDayPicker = false
     @State private var isShowingDeleteConfirmation = false
     /// Which clip is shown when sync has left more than one for this day.
     @State private var shownIndex = 0
@@ -89,7 +92,7 @@ struct DayView: View {
             if replacementActions.contains(.importMedia) {
                 Button("Choose from Library") {
                     isReplacing = true
-                    isShowingReplacePicker = true
+                    isShowingDayPicker = true
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -109,6 +112,23 @@ struct DayView: View {
         }
         .fullScreenCover(isPresented: $isShowingCamera, onDismiss: { isReplacing = false }) {
             CameraScreen(replacing: isReplacing ? shownEntry : nil)
+        }
+        .sheet(isPresented: $isShowingDayPicker, onDismiss: {
+            // Cancelled: forget that this was a replacement, unless the system picker is next.
+            if !isShowingReplacePicker && !isImporting { isReplacing = false }
+        }) {
+            DayPhotoPicker(day: day) { choice in
+                switch choice {
+                case .asset(let identifier):
+                    Task { await importAsset(identifier) }
+                case .browseAll:
+                    // After the sheet has gone, as one sheet can't open over a closing one.
+                    Task {
+                        try? await Task.sleep(for: .milliseconds(500))
+                        isShowingReplacePicker = true
+                    }
+                }
+            }
         }
         .photosPicker(
             isPresented: $isShowingReplacePicker,
@@ -212,17 +232,23 @@ struct DayView: View {
                         .buttonStyle(.borderedProminent)
                 }
                 if allowedActions.contains(.importMedia) {
-                    PhotosPicker(
-                        selection: $pickerItem,
-                        matching: .any(of: [.images, .videos, .livePhotos]),
-                        // Keep originals as they are; `.automatic` may convert HEIC to JPEG.
-                        preferredItemEncoding: .current
-                    ) {
-                        Label("Import", systemImage: "photo.on.rectangle")
-                    }
-                    .buttonStyle(.bordered)
+                    Button("Import", systemImage: "photo.on.rectangle") { isShowingDayPicker = true }
+                        .buttonStyle(.bordered)
                 }
             }
+        }
+    }
+
+    private func importAsset(_ identifier: String) async {
+        isImporting = true
+        defer {
+            isImporting = false
+            isReplacing = false
+        }
+        do {
+            try await ImportService(context: modelContext).importAsset(withIdentifier: identifier, into: day, replacing: isReplacing)
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 

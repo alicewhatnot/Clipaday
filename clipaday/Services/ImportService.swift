@@ -245,6 +245,15 @@ struct ImportService {
     /// Puts any photo or video on `day`, whatever its date taken. Replacing needs the
     /// user's confirmation first.
     func importItem(_ item: PhotosPickerItem, into day: DayKey, replacing: Bool) async throws {
+        try await importMedia(into: day, replacing: replacing) { try await MediaImporter.importItem(item) }
+    }
+
+    /// Like `importItem`, for a library photo or video chosen in `DayPhotoPicker`.
+    func importAsset(withIdentifier identifier: String, into day: DayKey, replacing: Bool) async throws {
+        try await importMedia(into: day, replacing: replacing) { try await MediaImporter.importAsset(withIdentifier: identifier) }
+    }
+
+    private func importMedia(into day: DayKey, replacing: Bool, load: () async throws -> MediaImporter.ImportedMedia) async throws {
         let today = DayKey.today
         let existing = try store.entry(for: day)
         // Check first so a filled or future day never leaves an unused file behind.
@@ -254,7 +263,7 @@ struct ImportService {
             try EntryRules.validate(.importMedia, for: day, today: today, isFilled: existing != nil)
         }
 
-        let imported = try await MediaImporter.importItem(item)
+        let imported = try await load()
         let time = await imported.captureTime()
         do {
             if let existing, replacing {

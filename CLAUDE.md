@@ -71,7 +71,7 @@ Do not add third-party dependencies without asking.
 
 ### Permissions
 - `PhotosPicker` does not need full library access, so do not request it for picker imports.
-- Auto Import is the one feature that reads the library (`NSPhotoLibraryUsageDescription`), asked for only when it's used. With limited access it searches only the shared photos and says so.
+- Auto Import and the day picker (`DayPhotoPicker`) read the library (`NSPhotoLibraryUsageDescription`), asked for only when used. With limited access they see only the shared photos and say so. Choose Photos still uses `PhotosPicker`, which needs no access.
 - Saving to the camera roll only needs add-only access.
 - Required Info.plist keys: `NSCameraUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
 
@@ -141,7 +141,7 @@ Do not add third-party dependencies without asking.
 - [ ] Import screen (built; Auto Import checked in the simulator, needs a device test):
   - Auto Import for this week, month or year so far, or a custom range. Never replaces a clip. A second step chooses All Photos or one album (remembered) and confirms before anything is added.
   - Choose Photos: a batch, each placed on the day it was taken, replacing filled days after confirmation.
-  - Add to One Day: any photo or video for a chosen day.
+  - Add to One Day: opens `DayPhotoPicker` on the photos taken that day (by the day start, with nearby days around it and times shown), with "Browse All Photos" falling back to the system picker. The day page's Import and Choose from Library use it too.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
   - The summary stays a fixed size, with missing days grouped into runs.
 - [ ] Export preview: plays the range's clips in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation and date), showing the first clip's first frame while loading. The Export button sits under it (built; checked in the simulator)
