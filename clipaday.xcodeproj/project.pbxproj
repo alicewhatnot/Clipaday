@@ -6,8 +6,13 @@
 	objectVersion = 90;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		0000000000000001A0000000 /* ClipCore in Frameworks */ = {isa = PBXBuildFile; productRef = 0000000000000001B0000000 /* ClipCore */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		000000000000000000000120 /* clipaday.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = clipaday.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		0000000000000001D0000000 /* ClipCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = ClipCore; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -22,6 +27,7 @@
 		000000000000000130000000 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			files = (
+				0000000000000001A0000000 /* ClipCore in Frameworks */,
 			);
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -30,6 +36,7 @@
 		000000000000000000000001 = {
 			isa = PBXGroup;
 			children = (
+				0000000000000001D0000000 /* ClipCore */,
 				000000000000000000000010 /* clipaday */,
 				000000000000000000000020 /* Products */,
 			);
@@ -60,6 +67,9 @@
 				000000000000000000000010 /* clipaday */,
 			);
 			name = clipaday;
+			packageProductDependencies = (
+				0000000000000001B0000000 /* ClipCore */,
+			);
 			productName = MyApp;
 			productReference = 000000000000000000000120 /* clipaday.app */;
 			productType = "com.apple.product-type.application";
@@ -88,6 +98,9 @@
 			);
 			mainGroup = 000000000000000000000001;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				0000000000000001C0000000 /* XCLocalSwiftPackageReference "ClipCore" */,
+			);
 			preferredProjectObjectVersion = 90;
 			productRefGroup = 000000000000000000000020 /* Products */;
 			projectDirPath = "";
@@ -349,6 +362,20 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		0000000000000001C0000000 /* XCLocalSwiftPackageReference "ClipCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ClipCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		0000000000000001B0000000 /* ClipCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ClipCore;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 000000000000000000000000 /* Project object */;
 }
