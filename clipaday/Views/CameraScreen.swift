@@ -11,7 +11,7 @@ struct CameraScreen: View {
     @Environment(\.modelContext) private var modelContext
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = ""
 
-    @State private var camera = LivePhotoCaptureService()
+    private let camera = LivePhotoCaptureService.shared
     /// Horizon-level capture angle from the rotation coordinator; nil until the camera starts.
     @State private var captureAngle: Double?
     @State private var isCapturing = false
@@ -56,6 +56,8 @@ struct CameraScreen: View {
         .task {
             do {
                 try await camera.start { angle in captureAngle = angle }
+            } catch is CancellationError {
+                // The screen closed while starting.
             } catch {
                 errorMessage = error.localizedDescription
             }

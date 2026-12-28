@@ -1,4 +1,5 @@
 import ClipCore
+import os
 import Photos
 import PhotosUI
 import SwiftUI
@@ -10,6 +11,8 @@ import UniformTypeIdentifiers
 /// Files are kept exactly as they come; the picker must use `.current` encoding so
 /// HEIC and HEVC aren't converted on the way in.
 nonisolated enum MediaImporter {
+    private static let log = Logger(subsystem: "clipaday", category: "import")
+
     struct ImportedMedia: Sendable {
         let kind: MediaKind
         let media: StoredMedia
@@ -18,21 +21,21 @@ nonisolated enum MediaImporter {
 
     enum ImportError: LocalizedError {
         case unsupported
-        case livePhotoIncomplete
 
         var errorDescription: String? {
-            switch self {
-            case .unsupported: "This item couldn't be imported."
-            case .livePhotoIncomplete: "This Live Photo couldn't be imported with its video."
-            }
+            "This item couldn't be imported."
         }
     }
 
     static func importItem(_ item: PhotosPickerItem) async throws -> ImportedMedia {
         let types = item.supportedContentTypes
+        let isMovie = types.contains { $0.conforms(to: .movie) } && !types.contains { $0.conforms(to: .image) }
 
-        if types.contains(where: { $0.conforms(to: .livePhoto) }) {
-            return try await importLivePhoto(item)
+        // The picker doesn't reliably list a Live Photo type, so any image is first tried
+        // as a Live Photo. A plain photo fails this and is imported as a still below.
+        if !isMovie, let livePhoto = try? await item.loadTransferable(type: PHLivePhoto.self),
+           let imported = try await importLivePhoto(livePhoto) {
+            return imported
         }
 
         guard let picked = try await item.loadTransferable(type: PickedFile.self) else {
@@ -54,15 +57,13 @@ nonisolated enum MediaImporter {
 
     /// The picker gives a `PHLivePhoto`; its still and paired video are written out
     /// as the original resources, so they keep the identifier that pairs them.
-    private static func importLivePhoto(_ item: PhotosPickerItem) async throws -> ImportedMedia {
-        guard let livePhoto = try await item.loadTransferable(type: PHLivePhoto.self) else {
-            throw ImportError.livePhotoIncomplete
-        }
-
+    /// Returns nil when there's no paired video, so the item is imported as a still.
+    private static func importLivePhoto(_ livePhoto: PHLivePhoto) async throws -> ImportedMedia? {
         let resources = PHAssetResource.assetResources(for: livePhoto)
+        log.info("Live Photo resources: \(resources.map { "\($0.type.rawValue):\($0.uniformTypeIdentifier)" })")
         guard let still = resources.first(where: { $0.type == .photo }),
               let movie = resources.first(where: { $0.type == .pairedVideo })
-        else { throw ImportError.livePhotoIncomplete }
+        else { return nil }
 
         let stillURL = try await writeToTemporaryFile(still)
         let movieURL = try await writeToTemporaryFile(movie)

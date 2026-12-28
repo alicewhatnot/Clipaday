@@ -1,4 +1,5 @@
 import AVFoundation
+import os
 
 /// The raw result of one Live Photo capture, before it is moved into app storage.
 nonisolated struct CapturedLivePhoto: Sendable {
@@ -13,7 +14,13 @@ nonisolated struct CapturedLivePhoto: Sendable {
 ///
 /// Live Photo capture is driven entirely by `AVCapturePhotoOutput`, so it works whatever
 /// the user has set in the Camera app.
+///
+/// There is one shared instance. A view that made its own could end up with two sessions
+/// on the same camera if SwiftUI rebuilt it, and iOS interrupts one of them, leaving a
+/// black preview and black captures.
 nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
+    static let shared = LivePhotoCaptureService()
+
     enum CaptureError: LocalizedError {
         case cameraAccessDenied
         case cameraUnavailable
@@ -41,12 +48,30 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     private var isConfigured = false
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
+    private var onRotationChange: (@MainActor @Sendable (Double) -> Void)?
+    /// Whether a screen currently wants the camera. Stops that arrive before a slow
+    /// start (waiting on a permission prompt) finishes must still win.
+    private var isWanted = false
+    private let log = Logger(subsystem: "clipaday", category: "camera")
+
+    private override init() {
+        super.init()
+        let center = NotificationCenter.default
+        center.addObserver(self, selector: #selector(sessionWasInterrupted), name: AVCaptureSession.wasInterruptedNotification, object: session)
+        center.addObserver(self, selector: #selector(sessionInterruptionEnded), name: AVCaptureSession.interruptionEndedNotification, object: session)
+        center.addObserver(self, selector: #selector(sessionRuntimeError), name: AVCaptureSession.runtimeErrorNotification, object: session)
+    }
     // AVCapturePhotoOutput holds its delegate weakly, so in-flight captures are kept alive here.
     private var processors: [Int64: LivePhotoCaptureProcessor] = [:]
 
     /// Starts the camera. `onRotationChange` receives the horizon-level capture angle
     /// whenever the phone is turned; it follows the physical device, not the interface.
     func start(onRotationChange: @escaping @MainActor @Sendable (Double) -> Void) async throws {
+        queue.async {
+            self.isWanted = true
+            self.onRotationChange = onRotationChange
+        }
+
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw CaptureError.cameraAccessDenied
         }
@@ -54,17 +79,28 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         let includeAudio = await AVCaptureDevice.requestAccess(for: .audio)
 
         try await onQueue {
-            try self.configureIfNeeded(includeAudio: includeAudio, onRotationChange: onRotationChange)
+            guard self.isWanted else {
+                self.log.info("Start skipped: the camera screen closed first")
+                return
+            }
+            try self.configureIfNeeded(includeAudio: includeAudio)
+            if let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture {
+                self.report(angle)
+            }
             if !self.session.isRunning {
                 self.session.startRunning()
             }
+            self.log.info("Session running: \(self.session.isRunning), interrupted: \(self.session.isInterrupted)")
         }
     }
 
     func stop() {
         queue.async {
+            self.isWanted = false
+            self.onRotationChange = nil
             if self.session.isRunning {
                 self.session.stopRunning()
+                self.log.info("Session stopped")
             }
         }
     }
@@ -87,9 +123,16 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
                     connection.videoRotationAngle = angle
                 }
 
+                self.log.info("Capturing. Running: \(self.session.isRunning), interrupted: \(self.session.isInterrupted)")
                 let id = settings.uniqueID
                 let processor = LivePhotoCaptureProcessor { result in
                     self.queue.async { self.processors[id] = nil }
+                    switch result {
+                    case .success(let capture):
+                        self.log.info("Captured \(capture.stillData.count) bytes and \(capture.movieURL.lastPathComponent)")
+                    case .failure(let error):
+                        self.log.error("Capture failed: \(error.localizedDescription)")
+                    }
                     continuation.resume(with: result)
                 }
                 self.processors[id] = processor
@@ -100,10 +143,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
     // MARK: - Private
 
-    private func configureIfNeeded(
-        includeAudio: Bool,
-        onRotationChange: @escaping @MainActor @Sendable (Double) -> Void
-    ) throws {
+    private func configureIfNeeded(includeAudio: Bool) throws {
         guard !isConfigured else { return }
 
         guard let camera = AVCaptureDevice.default(for: .video) else {
@@ -138,12 +178,39 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         rotationObservation = coordinator.observe(
             \.videoRotationAngleForHorizonLevelCapture,
             options: [.initial, .new]
-        ) { coordinator, _ in
+        ) { [weak self] coordinator, _ in
             let angle = coordinator.videoRotationAngleForHorizonLevelCapture
-            Task { @MainActor in onRotationChange(angle) }
+            self?.queue.async { self?.report(angle) }
         }
         rotationCoordinator = coordinator
         isConfigured = true
+        log.info("Configured \(camera.localizedName), audio: \(includeAudio), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
+    }
+
+    /// Passes the angle to whichever camera screen is open. Runs on `queue`.
+    private func report(_ angle: Double) {
+        guard let handler = onRotationChange else { return }
+        Task { @MainActor in handler(angle) }
+    }
+
+    @objc private func sessionWasInterrupted(_ notification: Notification) {
+        let reason = (notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int)
+            .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
+        log.error("Session interrupted, reason \(String(describing: reason?.rawValue))")
+    }
+
+    @objc private func sessionInterruptionEnded(_ notification: Notification) {
+        log.info("Session interruption ended")
+    }
+
+    @objc private func sessionRuntimeError(_ notification: Notification) {
+        let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
+        log.error("Session runtime error: \(String(describing: error?.localizedDescription))")
+        // Media services can be reset by the system; restart if a screen still wants the camera.
+        guard error?.code == .mediaServicesWereReset else { return }
+        queue.async {
+            if self.isWanted, !self.session.isRunning { self.session.startRunning() }
+        }
     }
 
     private func makeSettings() -> AVCapturePhotoSettings {
