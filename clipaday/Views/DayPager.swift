@@ -4,6 +4,7 @@ import SwiftUI
 /// One day at a time. Swiping left shows the next day and right the previous one, the
 /// same gesture that changes month on the calendar. No swiping past today.
 struct DayPager: View {
+    @Environment(\.dismiss) private var dismiss
     @State private var day: DayKey
     /// Which way the page slides when the day changes.
     @State private var isMovingForward = true
@@ -30,6 +31,11 @@ struct DayPager: View {
                 }
             )
             .clipped()
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
     }
 
     private func show(byAdding offset: Int) {

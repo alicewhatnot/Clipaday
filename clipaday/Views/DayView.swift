@@ -198,7 +198,6 @@ private struct EntryView: View {
     let entry: Entry
 
     @Environment(\.modelContext) private var modelContext
-    @AppStorage(AppSettings.videoMuted) private var isMuted = false
     /// Counts down without wrapping, so the turn past 0° carries on anticlockwise instead
     /// of spinning the long way round. The entry stores it as clockwise turns modulo 4.
     @State private var turns: Int
@@ -221,10 +220,10 @@ private struct EntryView: View {
             // The clip, its controls and its details stay together in the middle of the
             // page, so the details sit under the picture rather than at the bottom.
             VStack(spacing: 12) {
-                controls
                 media
                     // Sized to the clip's own shape so the badge sits on the picture, not above it.
                     .aspectRatio(aspectRatio, contentMode: .fit)
+                    .overlay(alignment: .topTrailing) { rotateButton }
                     .clipShape(.rect(cornerRadius: 16))
                 details
             }
@@ -250,7 +249,7 @@ private struct EntryView: View {
         .onChange(of: entry.quarterTurns) { _, new in
             if Self.clockwise(turns) != new { turns = new }
         }
-        .onChange(of: isMuted) { player?.isMuted = isMuted }
+
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
@@ -259,20 +258,16 @@ private struct EntryView: View {
         )
     }
 
-    private var controls: some View {
-        HStack(spacing: 20) {
-            Spacer()
-            if entry.kind == .video {
-                Button(isMuted ? "Turn Sound On" : "Turn Sound Off",
-                       systemImage: isMuted ? "speaker.slash" : "speaker.wave.2") {
-                    isMuted.toggle()
-                }
-            }
-            Button("Rotate Left", systemImage: "rotate.left") { rotateLeft() }
-        }
-        .labelStyle(.iconOnly)
-        .font(.title3)
-        .buttonStyle(.borderless)
+    /// On the picture, in the same dark capsule style as the LIVE badge.
+    private var rotateButton: some View {
+        Button("Rotate Left", systemImage: "rotate.left") { rotateLeft() }
+            .labelStyle(.iconOnly)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .padding(8)
+            .background(.ultraThinMaterial, in: .circle)
+            .environment(\.colorScheme, .dark)
+            .padding(8)
     }
 
     /// Turns the clip a quarter turn anticlockwise for showing and exporting. Saved
@@ -366,7 +361,8 @@ private struct EntryView: View {
                 // Live Photo does.
                 let player = AVQueuePlayer()
                 looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: mediaURL))
-                player.isMuted = isMuted
+                // Clips are silent everywhere in the app.
+                player.isMuted = true
                 self.player = player
                 player.play()
             }

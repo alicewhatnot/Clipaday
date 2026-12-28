@@ -19,14 +19,15 @@ struct CalendarView: View {
     @State private var isShowingCamera = false
     @State private var isShowingExport = false
     @State private var isShowingImport = false
-    @State private var path: [DayKey] = []
+    /// The day open in the sheet.
+    @State private var openDay: DayKey?
     /// Which way the grid slides when the month changes.
     @State private var isMovingForward = true
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 7)
 
     var body: some View {
-        NavigationStack(path: $path) {
+        NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
                     monthHeader
@@ -63,9 +64,13 @@ struct CalendarView: View {
             }
             .clipped()
             .navigationTitle("Clip a Day")
-            .navigationDestination(for: DayKey.self) { day in
-                // The calendar follows along, so going back shows the month of the last day seen.
-                DayPager(day: day) { month = CalendarMonth(containing: $0) }
+            // A sheet, like Settings: slide down to close, so sideways swipes are only
+            // ever for moving between days.
+            .sheet(item: $openDay) { day in
+                NavigationStack {
+                    // The calendar follows along, so closing shows the month of the last day seen.
+                    DayPager(day: day) { month = CalendarMonth(containing: $0) }
+                }
             }
             .toolbar {
                 // Words next to the icons by default: the two are easy to mix up as symbols.
@@ -112,9 +117,9 @@ struct CalendarView: View {
             #if DEBUG
             // Testing aid: `simctl launch <device> <bundle id> -openDay 2027-01-01` opens that day.
             .onAppear {
-                if let key = UserDefaults.standard.string(forKey: "openDay"), let day = DayKey(key), path.isEmpty {
+                if let key = UserDefaults.standard.string(forKey: "openDay"), let day = DayKey(key), openDay == nil {
                     month = CalendarMonth(containing: day)
-                    path = [day]
+                    openDay = day
                 }
                 // `-openExport YES` opens the export screen.
                 if UserDefaults.standard.bool(forKey: "openExport") { isShowingExport = true }
@@ -264,7 +269,7 @@ struct CalendarView: View {
     private func dayCell(_ day: DayKey) -> some View {
         let entry = entriesByDay[day]
         let isFuture = day > today
-        NavigationLink(value: day) {
+        Button { openDay = day } label: {
             DayCell(
                 day: day,
                 entry: entry,
@@ -369,4 +374,8 @@ private struct ToolbarLabel: View {
             Label(title, systemImage: systemImage)
         }
     }
+}
+
+extension DayKey: @retroactive Identifiable {
+    public var id: String { string }
 }
