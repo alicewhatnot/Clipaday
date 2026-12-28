@@ -23,17 +23,26 @@ struct DayView: View {
     @State private var isShowingReplaceOptions = false
     @State private var isShowingReplacePicker = false
     @State private var isShowingDeleteConfirmation = false
+    /// Which clip is shown when sync has left more than one for this day.
+    @State private var shownIndex = 0
+    @State private var isConfirmingKeep = false
 
     init(day: DayKey) {
         self.day = day
         let key = day.string
-        _entries = Query(filter: #Predicate<Entry> { $0.day == key })
+        _entries = Query(filter: #Predicate<Entry> { $0.day == key }, sort: Entry.preferredOrder)
     }
 
     var body: some View {
         Group {
-            if let entry = entries.first {
-                EntryView(entry: entry)
+            if let entry = shownEntry {
+                VStack(spacing: 0) {
+                    if entries.count > 1 {
+                        duplicateBanner
+                    }
+                    EntryView(entry: entry)
+                        .id(entry.persistentModelID)
+                }
             } else {
                 emptyState
             }
@@ -49,7 +58,7 @@ struct DayView: View {
         .navigationTitle(day.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if entries.first != nil {
+            if shownEntry != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Edit", systemImage: "pencil") {
                         if !replacementActions.isEmpty {
@@ -69,7 +78,7 @@ struct DayView: View {
             "Replace this clip?",
             isPresented: $isShowingReplaceOptions,
             titleVisibility: .visible,
-            presenting: entries.first
+            presenting: shownEntry
         ) { _ in
             if replacementActions.contains(.capture) {
                 Button("Take New Photo or Video") {
@@ -91,7 +100,7 @@ struct DayView: View {
             "Delete this clip?",
             isPresented: $isShowingDeleteConfirmation,
             titleVisibility: .visible,
-            presenting: entries.first
+            presenting: shownEntry
         ) { entry in
             Button("Delete Clip", role: .destructive) { delete(entry) }
             Button("Cancel", role: .cancel) {}
@@ -99,7 +108,7 @@ struct DayView: View {
             Text(Self.copyNote(for: entry))
         }
         .fullScreenCover(isPresented: $isShowingCamera, onDismiss: { isReplacing = false }) {
-            CameraScreen(replacing: isReplacing ? entries.first : nil)
+            CameraScreen(replacing: isReplacing ? shownEntry : nil)
         }
         .photosPicker(
             isPresented: $isShowingReplacePicker,
@@ -121,6 +130,55 @@ struct DayView: View {
 
     private var allowedActions: Set<EntryRules.Action> {
         EntryRules.allowedActions(for: day, today: DayKey.today, isFilled: !entries.isEmpty)
+    }
+
+    /// The clip on screen: the preferred one, unless the user is comparing duplicates.
+    private var shownEntry: Entry? {
+        entries.isEmpty ? nil : entries[min(shownIndex, entries.count - 1)]
+    }
+
+    /// Two devices each added a clip for this day before syncing. The user picks which to
+    /// keep; the others are deleted only after they confirm.
+    private var duplicateBanner: some View {
+        VStack(spacing: 10) {
+            Text("This day has \(entries.count) clips, added on different devices before they synced. Choose one to keep.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Picker("Clip", selection: $shownIndex) {
+                ForEach(entries.indices, id: \.self) { index in
+                    Text("Clip \(index + 1)").tag(index)
+                }
+            }
+            .pickerStyle(.segmented)
+            Button("Keep This Clip") { isConfirmingKeep = true }
+                .buttonStyle(.bordered)
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+        .confirmationDialog(
+            "Keep this clip?",
+            isPresented: $isConfirmingKeep,
+            titleVisibility: .visible,
+            presenting: shownEntry
+        ) { keep in
+            Button("Delete the Others", role: .destructive) { keepOnly(keep) }
+            Button("Cancel", role: .cancel) {}
+        } message: { keep in
+            Text(entries.filter { $0 != keep }.map { Self.copyNote(for: $0) }.joined(separator: " "))
+        }
+    }
+
+    private func keepOnly(_ keep: Entry) {
+        let store = EntryStore(context: modelContext)
+        do {
+            for entry in entries where entry != keep {
+                try store.delete(entry)
+            }
+            shownIndex = 0
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     private var replacementActions: Set<EntryRules.Action> {
@@ -351,6 +409,8 @@ private struct EntryView: View {
         looper = nil
         do {
             let mediaURL = try MediaStore.url(for: entry.mediaPath)
+            let pairedURL = try entry.pairedVideoPath.map(MediaStore.url(for:))
+            await MediaStore.download([mediaURL, pairedURL].compactMap { $0 })
             switch entry.kind {
             case .livePhoto:
                 guard let path = entry.pairedVideoPath else { throw PhotoLibraryService.SaveError.missingPairedVideo }
@@ -376,11 +436,10 @@ private struct EntryView: View {
         isSaving = true
         defer { isSaving = false }
         do {
-            try await PhotoLibraryService.save(
-                kind: entry.kind,
-                mediaURL: MediaStore.url(for: entry.mediaPath),
-                pairedVideoURL: entry.pairedVideoPath.map(MediaStore.url(for:))
-            )
+            let mediaURL = try MediaStore.url(for: entry.mediaPath)
+            let pairedURL = try entry.pairedVideoPath.map(MediaStore.url(for:))
+            await MediaStore.download([mediaURL, pairedURL].compactMap { $0 })
+            try await PhotoLibraryService.save(kind: entry.kind, mediaURL: mediaURL, pairedVideoURL: pairedURL)
             entry.exportedAt = .now
         } catch {
             errorMessage = error.localizedDescription

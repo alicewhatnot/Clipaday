@@ -213,7 +213,8 @@ struct ExportView: View {
 
     private var items: [ExportItem] {
         let range = range
-        return entries.compactMap { entry in
+        // One clip per day, even if sync has briefly left two for a day.
+        return entries.onePerDay().values.sorted { $0.day < $1.day }.compactMap { entry in
             guard let day = entry.dayKey, range.contains(day),
                   let mediaURL = try? MediaStore.url(for: entry.mediaPath) else { return nil }
             return ExportItem(
@@ -279,6 +280,7 @@ struct ExportView: View {
             previewImage = nil
             return
         }
+        await MediaStore.download([item.mediaURL])
         let image = switch item.kind {
         case .video: await ThumbnailService.thumbnail(forVideoAt: item.mediaURL, maxPixelSize: 800)
         case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: item.mediaURL, maxPixelSize: 800)

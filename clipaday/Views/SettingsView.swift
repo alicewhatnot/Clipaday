@@ -15,6 +15,8 @@ struct SettingsView: View {
     @State private var isConfirmingSaveAll = false
     @State private var saveAllProgress: (done: Int, total: Int)?
     @State private var saveAllMessage: String?
+    /// Read when Settings opens; iCloud doesn't change while it's on screen.
+    private let isUsingCloud = MediaStore.isUsingCloud
 
     var body: some View {
         NavigationStack {
@@ -75,6 +77,18 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    LabeledContent("iCloud") {
+                        Text(isUsingCloud ? "On" : "Off")
+                    }
+                } header: {
+                    Text("Backup")
+                } footer: {
+                    Text(isUsingCloud
+                        ? "Your clips are backed up to iCloud and kept in step on your iPhone, iPad and Mac signed in to the same Apple Account."
+                        : "Your clips are only on this device. To back them up, sign in to iCloud and turn on iCloud Drive in the Settings app.")
+                }
+
+                Section {
                     if let progress = saveAllProgress {
                         ProgressView(value: Double(progress.done), total: Double(progress.total)) {
                             Text("Saving \(progress.done) of \(progress.total)…")
@@ -91,7 +105,9 @@ struct SettingsView: View {
                     } else if unsavedEntries.isEmpty {
                         Text("Every clip taken in the app is in your Photos library.")
                     } else {
-                        Text("\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. Deleting the app would delete them.")
+                        Text(isUsingCloud
+                            ? "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. They're backed up to iCloud."
+                            : "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. Deleting the app would delete them.")
                     }
                 }
             }
@@ -151,11 +167,10 @@ struct SettingsView: View {
         var failures = 0
         for (index, entry) in toSave.enumerated() {
             do {
-                try await PhotoLibraryService.save(
-                    kind: entry.kind,
-                    mediaURL: MediaStore.url(for: entry.mediaPath),
-                    pairedVideoURL: entry.pairedVideoPath.map(MediaStore.url(for:))
-                )
+                let mediaURL = try MediaStore.url(for: entry.mediaPath)
+                let pairedURL = try entry.pairedVideoPath.map(MediaStore.url(for:))
+                await MediaStore.download([mediaURL, pairedURL].compactMap { $0 })
+                try await PhotoLibraryService.save(kind: entry.kind, mediaURL: mediaURL, pairedVideoURL: pairedURL)
                 entry.exportedAt = .now
             } catch PhotoLibraryService.SaveError.accessDenied {
                 saveAllMessage = PhotoLibraryService.SaveError.accessDenied.localizedDescription

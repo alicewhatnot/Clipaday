@@ -71,6 +71,8 @@ nonisolated enum ExportService {
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
         if FileManager.default.fileExists(atPath: url.path) { return url }
 
+        await MediaStore.download([item.mediaURL, item.pairedVideoURL].compactMap { $0 })
+
         // Render to a temporary name so a cancelled or failed render is never mistaken for a cached one.
         let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
         try? FileManager.default.removeItem(at: partial)

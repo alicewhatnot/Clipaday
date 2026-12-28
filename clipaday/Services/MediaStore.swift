@@ -1,4 +1,6 @@
 import Foundation
+import os
+import Synchronization
 
 /// Where an entry's files are, relative to Application Support, because the app
 /// container's absolute path can change between launches and updates.
@@ -12,8 +14,60 @@ nonisolated struct StoredMedia: Equatable, Sendable {
 /// Reads and writes media files. In-app captures live here, not in the camera roll,
 /// until the user chooses to export them. Files are stored exactly as received:
 /// never re-encoded, rotated or cropped.
+///
+/// With iCloud available, files live in the app's iCloud Drive container, so iOS backs
+/// them up and syncs them to the user's other devices, and they survive deleting the app.
+/// Otherwise they're kept in Application Support. Paths are relative and the same in
+/// both, so entries never need to know which.
 nonisolated enum MediaStore {
+    static let iCloudContainer = "iCloud.me.gillbanks.clipaday"
     private static let mediaFolder = "Media"
+    private static let log = Logger(subsystem: "clipaday", category: "sync")
+    /// The iCloud container's root, once `prepareCloud` has found it and moved local files in.
+    private static let cloudRoot = Mutex<URL?>(nil)
+
+    /// Whether files are being kept in iCloud.
+    static var isUsingCloud: Bool { cloudRoot.withLock { $0 } != nil }
+
+    /// Finds the iCloud container and moves any files kept locally into it. Call once at
+    /// launch. Off the main thread: finding the container can block, and Apple asks that
+    /// files aren't moved into iCloud from the main thread.
+    @concurrent
+    static func prepareCloud() async {
+        guard !isUsingCloud,
+              let root = FileManager.default.url(forUbiquityContainerIdentifier: iCloudContainer) else { return }
+        let fileManager = FileManager.default
+        let cloudFolder = root.appendingPathComponent(mediaFolder, isDirectory: true)
+        do {
+            try fileManager.createDirectory(at: cloudFolder, withIntermediateDirectories: true)
+            let localFolder = try localBaseURL().appendingPathComponent(mediaFolder, isDirectory: true)
+            let names = (try? fileManager.contentsOfDirectory(atPath: localFolder.path)) ?? []
+            for name in names {
+                let destination = cloudFolder.appendingPathComponent(name)
+                guard !fileManager.fileExists(atPath: destination.path) else { continue }
+                try fileManager.setUbiquitous(true, itemAt: localFolder.appendingPathComponent(name), destinationURL: destination)
+            }
+            if !names.isEmpty { log.info("Moved \(names.count) files into iCloud") }
+            // Only now, so nothing looks in iCloud for a file that's still local.
+            cloudRoot.withLock { $0 = root }
+        } catch {
+            // Keep using local storage; nothing has been lost.
+            log.error("Couldn't move media into iCloud: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Makes sure files are on this device before they're read. A file synced from another
+    /// device, or evicted to save space, may only be in iCloud. Waits up to two minutes.
+    static func download(_ urls: [URL]) async {
+        for url in urls where isUsingCloud {
+            if isDownloaded(url) { continue }
+            try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+            for _ in 0..<240 {
+                try? await Task.sleep(for: .milliseconds(500))
+                if Task.isCancelled || isDownloaded(url) { break }
+            }
+        }
+    }
 
     static func saveLivePhoto(_ capture: CapturedLivePhoto) throws -> StoredMedia {
         let name = UUID().uuidString
@@ -67,7 +121,20 @@ nonisolated enum MediaStore {
         return fileExtension.isEmpty ? "\(mediaFolder)/\(name)" : "\(mediaFolder)/\(name).\(fileExtension)"
     }
 
+    private static func isDownloaded(_ url: URL) -> Bool {
+        var url = url
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.isUbiquitousItemKey, .ubiquitousItemDownloadingStatusKey]),
+              values.isUbiquitousItem == true
+        else { return true }
+        return values.ubiquitousItemDownloadingStatus == .current
+    }
+
     private static func baseURL() throws -> URL {
+        try cloudRoot.withLock { $0 } ?? localBaseURL()
+    }
+
+    private static func localBaseURL() throws -> URL {
         try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,

@@ -17,6 +17,9 @@ struct ContentView: View {
             }
         }
         .task {
+            // Finds iCloud and moves any local media into it, before anything is shown
+            // from another device.
+            await MediaStore.prepareCloud()
             // Re-registers the reminder in case it was lost, for example after
             // notifications were turned off and on again in Settings.
             if reminderEnabled, await NotificationService.requestAuthorization() {

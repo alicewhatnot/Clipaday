@@ -279,8 +279,7 @@ struct ImportService {
     // MARK: - Private
 
     private func entriesByDay() throws -> [DayKey: Entry] {
-        let entries = try context.fetch(FetchDescriptor<Entry>())
-        return Dictionary(entries.compactMap { entry in entry.dayKey.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
+        try context.fetch(FetchDescriptor<Entry>()).onePerDay()
     }
 
     private func filledDays(in range: ExportRange) throws -> Set<DayKey> {

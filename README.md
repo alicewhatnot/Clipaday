@@ -23,7 +23,9 @@ The name isn't final.
 
 Phase 0 (capture, import, calendar, reminder) and Phase 1 (exporting, saving to Photos, video, replace and delete, import) are built. Music for exports comes next. Nothing counts as done until it has been tested on a real iPhone.
 
-Coming later: iCloud backup (needed before a public release, because deleting the app deletes its clips), widgets and streaks, then the App Store with a one-off unlock.
+iCloud backup and sync is built: entries sync through CloudKit, and photos and videos are kept in the app's iCloud Drive folder, so they survive deleting the app. It works on iPhone and iPad.
+
+Coming later: widgets and streaks, then the App Store with a one-off unlock.
 
 ## Running it
 

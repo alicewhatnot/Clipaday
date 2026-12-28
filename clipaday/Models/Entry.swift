@@ -62,3 +62,28 @@ final class Entry {
     /// The app's copy is the only one: taken in-app and never saved to Photos.
     var isOnlyCopy: Bool { origin == .inApp && exportedAt == nil }
 }
+
+extension Entry {
+    /// Two devices can each add a clip for the same day before they've synced, leaving two
+    /// entries for one day (CloudKit can't enforce uniqueness). Until the user keeps one,
+    /// the earliest captured is the one shown and exported, so every screen agrees.
+    static func isPreferred(_ a: Entry, over b: Entry) -> Bool {
+        (a.capturedAt, a.mediaPath) < (b.capturedAt, b.mediaPath)
+    }
+
+    /// The order to fetch a day's entries in, so the preferred one comes first.
+    static let preferredOrder = [SortDescriptor(\Entry.capturedAt), SortDescriptor(\Entry.mediaPath)]
+}
+
+extension Sequence where Element == Entry {
+    /// The preferred entry for each day; see `Entry.isPreferred(_:over:)`.
+    func onePerDay() -> [DayKey: Entry] {
+        var result: [DayKey: Entry] = [:]
+        for entry in self {
+            guard let day = entry.dayKey else { continue }
+            if let current = result[day], !Entry.isPreferred(entry, over: current) { continue }
+            result[day] = entry
+        }
+        return result
+    }
+}

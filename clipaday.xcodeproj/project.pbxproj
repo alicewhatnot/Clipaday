@@ -269,7 +269,9 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
+				CODE_SIGN_ENTITLEMENTS = clipaday/clipaday.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "clipaday-Info.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Auto Import looks through your photo library for a photo or video from each day. Nothing leaves your phone.";
@@ -286,7 +288,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_BUNDLE_IDENTIFIER = me.gillbanks.clipaday;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -310,7 +312,9 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
+				CODE_SIGN_ENTITLEMENTS = clipaday/clipaday.entitlements;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "clipaday-Info.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Auto Import looks through your photo library for a photo or video from each day. Nothing leaves your phone.";
@@ -327,7 +331,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = "devplaceholder.$(PROJECT_UNIQUE_VALUE:identifier).$(PRODUCT_NAME:rfc1034identifier)";
+				PRODUCT_BUNDLE_IDENTIFIER = me.gillbanks.clipaday;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;

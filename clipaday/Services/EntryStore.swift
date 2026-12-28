@@ -9,7 +9,8 @@ struct EntryStore {
 
     func entry(for day: DayKey) throws -> Entry? {
         let key = day.string
-        var descriptor = FetchDescriptor<Entry>(predicate: #Predicate { $0.day == key })
+        // Sorted so a day duplicated by sync gives the same entry every screen shows.
+        var descriptor = FetchDescriptor<Entry>(predicate: #Predicate { $0.day == key }, sortBy: Entry.preferredOrder)
         descriptor.fetchLimit = 1
         return try context.fetch(descriptor).first
     }

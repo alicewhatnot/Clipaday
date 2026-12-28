@@ -28,35 +28,38 @@ struct CalendarView: View {
 
     var body: some View {
         NavigationStack {
-            // A fixed page, not a scroll view: the grid takes its width, and the recap
-            // shrinks to whatever height is left, so everything fits on any iPhone.
-            VStack(spacing: 12) {
-                    monthHeader
-                    weekdayHeader
-                    LazyVGrid(columns: columns, spacing: 6) {
-                        ForEach(0..<month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday), id: \.self) { _ in
-                            Color.clear.aspectRatio(1, contentMode: .fit)
+            // A fixed page, not a scroll view. The grid is sized to fit both the width and
+            // the height, so a six-week month always fits; on an iPhone that's the full
+            // width. With room to spare, as on an iPad, the recap sits beside the calendar.
+            GeometryReader { geometry in
+                let gridWidth = calendarWidth(fitting: geometry.size)
+                let recap = Recap.days(from: entriesByDay.keys, today: today).compactMap { entriesByDay[$0] }
+                let isSideBySide = !recap.isEmpty && geometry.size.width - gridWidth >= 340
+
+                HStack(alignment: .top, spacing: 24) {
+                    VStack(spacing: 12) {
+                        calendar
+                            .frame(width: gridWidth)
+                        if !recap.isEmpty, !isSideBySide {
+                            RecapPreview(entries: recap)
+                                .padding(.top, 8)
+                                .frame(maxHeight: .infinity, alignment: .top)
+                                .layoutPriority(-1)
                         }
-                        ForEach(month.days, id: \.self) { day in
-                            dayCell(day)
-                        }
+                        Spacer(minLength: 0)
                     }
-                    .id(month)
-                    .transition(.push(from: isMovingForward ? .trailing : .leading))
+                    .frame(width: isSideBySide ? gridWidth : nil)
+                    .frame(maxWidth: isSideBySide ? nil : .infinity)
 
-                    calendarOptions
-
-                    let recap = Recap.days(from: entriesByDay.keys, today: today).compactMap { entriesByDay[$0] }
-                    if !recap.isEmpty {
+                    if isSideBySide {
                         RecapPreview(entries: recap)
-                            .padding(.top, 8)
-                            .frame(maxHeight: .infinity, alignment: .top)
-                            .layoutPriority(-1)
+                            .padding(.top, 52)
+                            .frame(maxWidth: 640)
                     }
-                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .padding()
-            .frame(maxHeight: .infinity, alignment: .top)
             .contentShape(.rect)
             // Simultaneous so taps on days still work.
             .simultaneousGesture(
@@ -174,13 +177,45 @@ struct CalendarView: View {
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
         }
+        .frame(maxWidth: 520)
         .padding()
+        .frame(maxWidth: .infinity)
         .background(.bar)
         .onChange(of: day) { _, newDay in today = newDay }
     }
 
+    private var calendar: some View {
+        VStack(spacing: 12) {
+            monthHeader
+            weekdayHeader
+            LazyVGrid(columns: columns, spacing: 6) {
+                ForEach(0..<month.leadingBlanks(firstWeekday: Calendar.current.firstWeekday), id: \.self) { _ in
+                    Color.clear.aspectRatio(1, contentMode: .fit)
+                }
+                ForEach(month.days, id: \.self) { day in
+                    dayCell(day)
+                }
+            }
+            .id(month)
+            .transition(.push(from: isMovingForward ? .trailing : .leading))
+
+            calendarOptions
+        }
+    }
+
+    /// The widest the calendar can be while a six-week month, its headers and the options
+    /// row still fit in `size`. Cells are square, so the grid's height follows its width.
+    private func calendarWidth(fitting size: CGSize) -> CGFloat {
+        let spacing: CGFloat = 6
+        // Month and weekday headers, the options row and the gaps between them.
+        let chrome: CGFloat = 150
+        let cellForHeight = (size.height - chrome - spacing * 5) / 6
+        let widthForHeight = cellForHeight * 7 + spacing * 6
+        return max(280, min(size.width, widthForHeight))
+    }
+
     private var entriesByDay: [DayKey: Entry] {
-        Dictionary(entries.compactMap { entry in entry.dayKey.map { ($0, entry) } }, uniquingKeysWith: { first, _ in first })
+        entries.onePerDay()
     }
 
     private var monthHeader: some View {
@@ -346,6 +381,7 @@ private struct DayCell: View {
             thumbnail = nil
             return
         }
+        await MediaStore.download([url])
         thumbnail = switch entry.kind {
         case .video: await ThumbnailService.thumbnail(forVideoAt: url, maxPixelSize: 200)
         case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 200)

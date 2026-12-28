@@ -30,13 +30,13 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 |---|---|
 | UI | SwiftUI, minimum iOS 18 |
 | Metadata | SwiftData |
-| Media | Files in Application Support, referenced by relative path |
+| Media | Files in the iCloud Drive container (`iCloud.me.gillbanks.clipaday`), or Application Support without iCloud, referenced by relative path |
 | Import | `PhotosPicker` |
 | Camera | AVFoundation, `AVCapturePhotoOutput` |
 | Live Photo playback and saving | PhotoKit (`PHLivePhotoView`, `PHAssetCreationRequest`) |
 | Video export | AVFoundation composition |
 | Reminders | UserNotifications, local only |
-| Backup and sync (Phase 2) | CloudKit private database |
+| Backup and sync | SwiftData mirrored to the CloudKit private database for entries; iCloud Drive for media files |
 | Purchases (Phase 3) | StoreKit 2 |
 
 Do not add third-party dependencies without asking.
@@ -99,7 +99,13 @@ Do not add third-party dependencies without asking.
 - Never crop or rotate original files. Rotation is metadata; cropping only happens when rendering an export.
 
 ### Data loss
-- Deleting the app deletes its in-app media. Do not release publicly before backup works.
+- Without iCloud, deleting the app deletes its in-app media. Do not release publicly before backup is tested on devices.
+
+### iCloud
+- The bundle ID is `me.gillbanks.clipaday`; the iCloud container is `iCloud.me.gillbanks.clipaday`. `clipaday-Info.plist` (outside the synced folder) adds `UIBackgroundModes` for CloudKit pushes.
+- `MediaStore.prepareCloud()` runs at launch: it finds the container off the main thread and moves local files in. Call `MediaStore.download(_:)` before reading any media file, because a synced or evicted file may only be in iCloud.
+- Two devices can add a clip for the same day before syncing. Use `onePerDay()` / `Entry.preferredOrder` so every screen picks the same entry (earliest capture), and let the user keep one from the day page. Never delete the other without confirmation.
+- The CloudKit schema becomes additive only once deployed to production: new properties need defaults, and never rename or remove one.
 - Never delete original media without explicit user confirmation.
 
 ## Roadmap
@@ -139,8 +145,8 @@ Do not add third-party dependencies without asking.
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on
-- [ ] iCloud backup and sync
-- [ ] Choose which part of a clip is used
+- [ ] iCloud backup and sync (built; needs a test across two devices)
+- [ ] iPad layout (built; the calendar fits any screen, and the camera preview follows the iPad's orientation). Macs can run the iPad app but aren't a target.
 - [ ] Skip the reminder if today is done
 
 ### Phase 3: polish and App Store

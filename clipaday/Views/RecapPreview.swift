@@ -98,6 +98,7 @@ struct RecapPreview: View {
     private static func loadFrames(for sources: [FrameSource]) async -> [Frame] {
         var frames: [Frame] = []
         for source in sources {
+            await MediaStore.download([source.url])
             let image = source.isVideo
                 ? await ThumbnailService.thumbnail(forVideoAt: source.url, maxPixelSize: 640)
                 : ThumbnailService.thumbnail(forImageAt: source.url, maxPixelSize: 640)
