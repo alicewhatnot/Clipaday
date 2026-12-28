@@ -51,8 +51,7 @@ struct DayView: View {
         .toolbar {
             if entries.first != nil {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Options", systemImage: "ellipsis.circle") {
-                        Button("Rotate", systemImage: "rotate.right") { rotate() }
+                    Menu("Edit", systemImage: "pencil") {
                         if !replacementActions.isEmpty {
                             Button("Replace Clip", systemImage: "arrow.triangle.2.circlepath") {
                                 isShowingReplaceOptions = true
@@ -185,18 +184,6 @@ struct DayView: View {
 }
 
 extension DayView {
-    /// Turns the clip a quarter turn clockwise for showing and exporting. Saved straight
-    /// away, so it's kept across launches. The files aren't touched.
-    private func rotate() {
-        guard let entry = entries.first else { return }
-        entry.quarterTurns = (entry.quarterTurns + 1) % 4
-        do {
-            try modelContext.save()
-        } catch {
-            errorMessage = error.localizedDescription
-        }
-    }
-
     private func delete(_ entry: Entry) {
         do {
             try EntryStore(context: modelContext).delete(entry)
@@ -210,8 +197,10 @@ extension DayView {
 private struct EntryView: View {
     let entry: Entry
 
-    /// Counts up without wrapping, so the turn from 270° back to 0° carries on clockwise
-    /// instead of spinning back. The entry stores the turn modulo 4.
+    @Environment(\.modelContext) private var modelContext
+    @AppStorage(AppSettings.videoMuted) private var isMuted = false
+    /// Counts down without wrapping, so the turn past 0° carries on anticlockwise instead
+    /// of spinning the long way round. The entry stores it as clockwise turns modulo 4.
     @State private var turns: Int
 
     init(entry: Entry) {
@@ -229,12 +218,18 @@ private struct EntryView: View {
 
     var body: some View {
         VStack(spacing: 20) {
-            media
-                // Sized to the clip's own shape so the badge sits on the picture, not above it.
-                .aspectRatio(aspectRatio, contentMode: .fit)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-
-            details
+            // The clip, its controls and its details stay together in the middle of the
+            // page, so the details sit under the picture rather than at the bottom.
+            VStack(spacing: 12) {
+                controls
+                media
+                    // Sized to the clip's own shape so the badge sits on the picture, not above it.
+                    .aspectRatio(aspectRatio, contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: 16))
+                details
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 12)
 
             // Imported media is already in the camera roll, so only in-app media is offered.
             if entry.origin == .inApp {
@@ -251,9 +246,11 @@ private struct EntryView: View {
         }
         .padding()
         .task(id: entry.mediaPath) { await load() }
-        .onChange(of: entry.quarterTurns) { old, new in
-            withAnimation(.snappy) { turns += ((new - old) % 4 + 4) % 4 }
+        // Follows changes made elsewhere, such as a replace resetting the turn.
+        .onChange(of: entry.quarterTurns) { _, new in
+            if Self.clockwise(turns) != new { turns = new }
         }
+        .onChange(of: isMuted) { player?.isMuted = isMuted }
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
@@ -261,6 +258,36 @@ private struct EntryView: View {
             message: { Text(errorMessage ?? "") }
         )
     }
+
+    private var controls: some View {
+        HStack(spacing: 20) {
+            Spacer()
+            if entry.kind == .video {
+                Button(isMuted ? "Turn Sound On" : "Turn Sound Off",
+                       systemImage: isMuted ? "speaker.slash" : "speaker.wave.2") {
+                    isMuted.toggle()
+                }
+            }
+            Button("Rotate Left", systemImage: "rotate.left") { rotateLeft() }
+        }
+        .labelStyle(.iconOnly)
+        .font(.title3)
+        .buttonStyle(.borderless)
+    }
+
+    /// Turns the clip a quarter turn anticlockwise for showing and exporting. Saved
+    /// straight away, so it's kept across launches. The files aren't touched.
+    private func rotateLeft() {
+        withAnimation(.snappy) { turns -= 1 }
+        entry.quarterTurns = Self.clockwise(turns)
+        do {
+            try modelContext.save()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private static func clockwise(_ turns: Int) -> Int { ((turns % 4) + 4) % 4 }
 
     private var aspectRatio: CGFloat? {
         let size = entry.shownSize
@@ -339,6 +366,7 @@ private struct EntryView: View {
                 // Live Photo does.
                 let player = AVQueuePlayer()
                 looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: mediaURL))
+                player.isMuted = isMuted
                 self.player = player
                 player.play()
             }
