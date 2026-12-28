@@ -464,7 +464,7 @@ private struct ProgressPanel: View {
 }
 
 /// Every clip as a square, four across, under a heading for each month, oldest at the
-/// top. Opens at the month on the wheel; picking a month on the wheel jumps to it, and
+/// top. A month with clips shows its empty days too, which open the day to add one. Opens at the month on the wheel; picking a month on the wheel jumps to it, and
 /// scrolling moves the wheel along. Months without clips have no heading.
 private struct GalleryGrid: View {
     let entriesByDay: [DayKey: Entry]
@@ -482,10 +482,12 @@ private struct GalleryGrid: View {
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
 
+    /// Each month with at least one clip, with every day of it so far, so its gaps show
+    /// as empty squares.
     private var sections: [(month: CalendarMonth, days: [DayKey])] {
-        Dictionary(grouping: entriesByDay.keys.filter { $0 <= today }, by: CalendarMonth.init(containing:))
-            .map { ($0.key, $0.value.sorted()) }
-            .sorted { $0.month.firstDay < $1.month.firstDay }
+        Set(entriesByDay.keys.filter { $0 <= today }.map(CalendarMonth.init(containing:)))
+            .sorted { $0.firstDay < $1.firstDay }
+            .map { month in (month, month.days.filter { $0 <= today }) }
     }
 
     var body: some View {
