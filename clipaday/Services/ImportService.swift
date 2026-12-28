@@ -329,7 +329,7 @@ nonisolated enum LibraryScanner {
             collections.enumerateObjects { collection, _, _ in
                 let count = PHAsset.fetchAssets(in: collection, options: nil).count
                 guard count > 0 else { return }
-                albums.append(LibraryAlbum(id: collection.localIdentifier, title: collection.localizedTitle ?? "", count: count))
+                albums.append(LibraryAlbum(id: collection.localIdentifier, title: collection.localizedTitle ?? String(localized: "Untitled Album"), count: count))
             }
         }
         add(PHAssetCollection.fetchAssetCollections(with: .smartAlbum, subtype: .smartAlbumFavorites, options: nil))

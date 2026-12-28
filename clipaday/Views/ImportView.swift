@@ -419,10 +419,13 @@ private struct LibrarySourceSheet: View {
                     Picker("Import From", selection: $selection) {
                         Label("All Photos", systemImage: "photo.on.rectangle").tag("")
                         ForEach(choice.albums) { album in
-                            LabeledContent {
-                                Text(album.count, format: .number)
-                            } label: {
+                            // Not LabeledContent: `labelsHidden()` on the picker would hide
+                            // its label too, leaving only the count.
+                            HStack {
                                 Label(album.title, systemImage: "rectangle.stack")
+                                Spacer()
+                                Text(album.count, format: .number)
+                                    .foregroundStyle(.secondary)
                             }
                             .tag(album.id)
                         }
