@@ -64,7 +64,7 @@ struct CalendarView: View {
                         ToolbarLabel("Import", systemImage: "square.and.arrow.down", showsTitle: showButtonLabels)
                     }
                     Button { isShowingExport = true } label: {
-                        ToolbarLabel("Export", systemImage: "square.and.arrow.up", showsTitle: showButtonLabels)
+                        ToolbarLabel("Export", systemImage: "film.stack", showsTitle: showButtonLabels)
                     }
                     .disabled(entries.isEmpty)
                 }
