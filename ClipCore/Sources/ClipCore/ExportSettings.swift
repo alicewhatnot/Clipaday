@@ -113,17 +113,32 @@ public struct ExportRange: Hashable, Sendable {
 
 /// Everything about an export except which days it covers.
 public struct ExportSettings: Hashable, Codable, Sendable {
-    public static let clipLengths: [Double] = [0.5, 1, 2, 3]
+    /// The lengths a clip can be, in steps of `clipLengthStep`.
+    public static let clipLengthRange: ClosedRange<Double> = 0.1...3
+    public static let clipLengthStep = 0.1
     public static let framesPerSecond = 30
 
-    public var clipLength: Double
+    /// Always a whole number of steps within `clipLengthRange`.
+    public var clipLength: Double {
+        didSet { clipLength = Self.normalisedClipLength(clipLength) }
+    }
     public var ratio: ExportRatio
     public var framing: Framing
 
     public init(clipLength: Double = 1, ratio: ExportRatio, framing: Framing = .fit) {
-        self.clipLength = clipLength
+        self.clipLength = Self.normalisedClipLength(clipLength)
         self.ratio = ratio
         self.framing = framing
+    }
+
+    /// Snaps to the nearest step and keeps within range. A slider gives values such as
+    /// 0.30000000000000004, which would otherwise change the cache key and the label.
+    public static func normalisedClipLength(_ length: Double) -> Double {
+        let steps = (length / clipLengthStep).rounded()
+        let snapped = steps * clipLengthStep
+        // Rounding again to one decimal place removes the error the multiply adds back.
+        let tidy = (snapped * 10).rounded() / 10
+        return min(max(tidy, clipLengthRange.lowerBound), clipLengthRange.upperBound)
     }
 
     /// Identifies a rendered segment. It changes whenever the clip (its file path changes on

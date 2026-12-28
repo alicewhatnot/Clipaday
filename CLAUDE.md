@@ -55,7 +55,7 @@ Do not add third-party dependencies without asking.
 - **Origin:** each item is `inApp` or `imported`, with an optional `exportedAt` date. "Export everything not from the camera roll" uses these fields.
 - **Media type:** `photo`, `video` or `livePhoto`. A Live Photo has two files, a still and a paired video.
 - **Display size:** store each item's display width and height after applying rotation metadata (EXIF orientation for stills, the track's transform for video), for captures and imports alike. Derive orientation from these values; never store it separately.
-- **User rotation:** each entry has `quarterTurns` (0–3, clockwise), set from a day's Options menu. It's applied when showing (day, calendar, recap, export preview) and exporting, and reset when the clip is replaced. Use `shownSize` for the shape the user sees. Saving to Photos keeps the original unrotated.
+- **User rotation:** each entry has `quarterTurns` (0–3, clockwise), set from a day's Options menu. It's applied when showing (day, calendar, export preview) and exporting, and reset when the clip is replaced. Use `shownSize` for the shape the user sees. Saving to Photos keeps the original unrotated.
 - **CloudKit-ready from the start:** give every property a default or make it optional, make relationships optional, and do not use `@Attribute(.unique)`.
 
 ## Known pitfalls
@@ -92,6 +92,7 @@ Do not add third-party dependencies without asking.
 - Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
 - Frames are read with `AVAssetReader` and rotated by hand from the track's preferred transform, so rotation is applied exactly once. End each segment's writer session at its frame count, or the last frame loses its duration when segments are joined.
 - The cache key must include the entry, its rotation, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
+- Clip length is a slider from 0.1 to 3 seconds in 0.1 s steps. `ExportSettings` snaps it to a tenth, so float noise from the slider never changes the cache key.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
 
 ### Orientation
@@ -126,7 +127,7 @@ Do not add third-party dependencies without asking.
   - Store display width and height for every capture and import (see Data model rules).
 
 ### Phase 1: complete MVP
-- [ ] Export a week, month, year or custom range with a chosen clip length (built; checked in the simulator, needs a device test)
+- [ ] Export a week, month, year or custom range with a chosen clip length, 0.1–3 s (built; checked in the simulator, needs a device test)
 - [ ] Save in-app media to the camera roll, individually or all at once (built; needs a device test)
 - [ ] In-app video recording (built; needs a device test)
 - [ ] Export ratios:
@@ -142,7 +143,7 @@ Do not add third-party dependencies without asking.
   - Add to One Day: any photo or video for a chosen day.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
   - The summary stays a fixed size, with missing days grouped into runs.
-- [ ] Recap preview under the calendar: the latest 30 clips as a looping 16:9 flipbook, oldest first, shown once there are 7; tapping opens Export (built; checked in the simulator)
+- [ ] Export preview: a looping flipbook of stills from the chosen range (sampled to 60 at most) in the chosen shape and Fit/Fill, each held for the clip length, marked "Static preview" (built; checked in the simulator)
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on

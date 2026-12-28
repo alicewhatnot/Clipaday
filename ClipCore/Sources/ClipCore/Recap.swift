@@ -1,14 +1,17 @@
-/// The looping preview on the calendar: the most recent clips, played oldest first.
+/// The flipbook at the top of Export: stills from the chosen range, in order.
 public enum Recap {
-    /// How many clips the preview plays at most.
-    public static let length = 30
-    /// Below this there's too little for a preview to be worth the space.
-    public static let minimumClips = 7
+    /// The most stills the preview holds, which keeps a year's preview to a few tens of
+    /// megabytes.
+    public static let maximumFrames = 60
 
-    /// The latest `length` filled days up to `today`, oldest first, so the loop plays
-    /// forwards to the most recent. Empty when there are fewer than `minimumClips`.
-    public static func days(from filled: some Sequence<DayKey>, today: DayKey) -> [DayKey] {
-        let recent = Set(filled).filter { $0 <= today }.sorted().suffix(length)
-        return recent.count >= minimumClips ? Array(recent) : []
+    /// Up to `limit` items spread evenly from first to last, in their original order.
+    /// Short lists are returned whole.
+    public static func sample<T>(_ items: [T], limit: Int = maximumFrames) -> [T] {
+        guard items.count > limit, limit > 0 else { return limit > 0 ? items : [] }
+        guard limit > 1 else { return [items[0]] }
+        // Includes the first and last, with even gaps between.
+        return (0..<limit).map { index in
+            items[Int((Double(index) * Double(items.count - 1) / Double(limit - 1)).rounded())]
+        }
     }
 }

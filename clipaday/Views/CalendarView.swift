@@ -30,35 +30,12 @@ struct CalendarView: View {
     var body: some View {
         NavigationStack {
             // A fixed page, not a scroll view. The grid is sized to fit both the width and
-            // the height, so a six-week month always fits; on an iPhone that's the full
-            // width. With room to spare, as on an iPad, the recap sits beside the calendar.
+            // the height, so a six-week month always fits: the full width on an iPhone,
+            // centred on an iPad.
             GeometryReader { geometry in
-                let gridWidth = calendarWidth(fitting: geometry.size)
-                let recap = Recap.days(from: entriesByDay.keys, today: today).compactMap { entriesByDay[$0] }
-                let isSideBySide = !recap.isEmpty && geometry.size.width - gridWidth >= 340
-
-                HStack(alignment: .top, spacing: 24) {
-                    VStack(spacing: 12) {
-                        calendar
-                            .frame(width: gridWidth)
-                        if !recap.isEmpty, !isSideBySide {
-                            RecapPreview(entries: recap)
-                                .padding(.top, 8)
-                                .frame(maxHeight: .infinity, alignment: .top)
-                                .layoutPriority(-1)
-                        }
-                        Spacer(minLength: 0)
-                    }
-                    .frame(width: isSideBySide ? gridWidth : nil)
-                    .frame(maxWidth: isSideBySide ? nil : .infinity)
-
-                    if isSideBySide {
-                        RecapPreview(entries: recap)
-                            .padding(.top, 52)
-                            .frame(maxWidth: 640)
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                calendar
+                    .frame(width: calendarWidth(fitting: geometry.size))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             }
             .padding()
             .contentShape(.rect)

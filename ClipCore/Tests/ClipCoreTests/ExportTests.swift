@@ -147,6 +147,23 @@ struct ExportSettingsTests {
             == base.segmentCacheKey(mediaPath: path, kind: .livePhoto, quarterTurns: 3))
     }
 
+    @Test func clipLengthSnapsToTenthsWithinRange() {
+        #expect(ExportSettings.normalisedClipLength(0.30000000000000004) == 0.3)
+        #expect(ExportSettings.normalisedClipLength(0.26) == 0.3)
+        #expect(ExportSettings.normalisedClipLength(0) == 0.1)
+        #expect(ExportSettings.normalisedClipLength(5) == 3)
+        var settings = ExportSettings(clipLength: 0.1 + 0.2, ratio: .standard4x3)
+        #expect(settings.clipLength == 0.3)
+        settings.clipLength = 2.449
+        #expect(settings.clipLength == 2.4)
+        // Every step gives a clean key, so a slider can't make the cache miss.
+        #expect(settings.segmentCacheKey(mediaPath: "a", kind: .photo).contains("|2.4|"))
+    }
+
+    @Test func shortestClipStillHasFrames() {
+        #expect(ExportTiming.frameCount(duration: ExportSettings.clipLengthRange.lowerBound) == 3)
+    }
+
     @Test func defaultsToOneSecondFit() {
         let settings = ExportSettings(ratio: .standard3x4)
         #expect(settings.clipLength == 1)

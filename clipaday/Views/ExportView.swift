@@ -17,7 +17,7 @@ struct ExportView: View {
     @State private var framing: Framing = .fit
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
-    @State private var previewImage: UIImage?
+    @State private var previewFrames: [PreviewFrame] = []
     @State private var savedToPhotos = false
 
     private enum Phase: Equatable {
@@ -31,10 +31,16 @@ struct ExportView: View {
         NavigationStack {
             Form {
                 Section {
-                    RatioPreview(image: previewImage, ratio: ratio, framing: framing)
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
-                        .listRowInsets(EdgeInsets())
+                    ExportPreview(
+                        frames: previewFrames,
+                        isEmpty: items.isEmpty,
+                        ratio: ratio,
+                        framing: framing,
+                        secondsPerFrame: clipLength
+                    )
+                    .frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
                 }
 
                 rangeSection
@@ -53,7 +59,9 @@ struct ExportView: View {
                     }
                 }
             }
-            .task(id: items.first?.mediaPath) { await loadPreview() }
+            // Reloads when the range's clips or their rotation change, not for shape,
+            // framing or length, which the preview applies as it draws.
+            .task(id: items.map { "\($0.mediaPath)#\($0.quarterTurns)" }) { await loadPreview() }
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) { resetResult() }
             #if DEBUG
@@ -92,13 +100,30 @@ struct ExportView: View {
 
     private var clipLengthSection: some View {
         Section("Length of Each Clip") {
-            Picker("Clip Length", selection: $clipLength) {
-                ForEach(ExportSettings.clipLengths, id: \.self) { length in
-                    Text(length.formatted(.number.precision(.fractionLength(0...1))) + "s").tag(length)
-                }
+            LabeledContent("Clip Length") {
+                Text(Self.lengthText(clipLength))
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: clipLength))
             }
-            .pickerStyle(.segmented)
+            Slider(
+                value: $clipLength,
+                in: ExportSettings.clipLengthRange,
+                step: ExportSettings.clipLengthStep
+            ) {
+                Text("Clip Length")
+            } minimumValueLabel: {
+                Text(Self.lengthText(ExportSettings.clipLengthRange.lowerBound))
+            } maximumValueLabel: {
+                Text(Self.lengthText(ExportSettings.clipLengthRange.upperBound))
+            }
+            .accessibilityValue(Self.lengthText(clipLength))
+            .font(.footnote)
+            .foregroundStyle(.secondary)
         }
+    }
+
+    private static func lengthText(_ seconds: Double) -> String {
+        seconds.formatted(.number.precision(.fractionLength(1))) + "s"
     }
 
     @ViewBuilder
@@ -200,6 +225,7 @@ struct ExportView: View {
 
     private var preference: FilmingPreference { FilmingPreference(rawValue: preferenceRaw) ?? .horizontal }
     private var ratio: ExportRatio { chosenRatio ?? ExportRatio.defaultRatio(for: preference) }
+    /// Built from the slider's value, which `ExportSettings` snaps to a tenth of a second.
     private var settings: ExportSettings { ExportSettings(clipLength: clipLength, ratio: ratio, framing: framing) }
 
     private var range: ExportRange {
@@ -233,7 +259,7 @@ struct ExportView: View {
         let dates = "\(range.start.startDate(in: .current).formatted(date: .abbreviated, time: .omitted)) – \(range.end.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))"
         let count = items.count
         // An upper bound: clips shorter than the chosen length are used whole.
-        let seconds = Duration.seconds(Double(count) * clipLength)
+        let seconds = Duration.seconds(Double(count) * settings.clipLength)
         return String(localized: "\(dates). \(count) clips, up to \(seconds.formatted(.time(pattern: .minuteSecond))).")
     }
 
@@ -275,63 +301,127 @@ struct ExportView: View {
         }
     }
 
+    /// Loads stills for the preview one at a time, so it starts as soon as the first is
+    /// ready. A long range is sampled down to `Recap.maximumFrames`.
     private func loadPreview() async {
-        guard let item = items.first else {
-            previewImage = nil
-            return
+        let sources = Recap.sample(items).map {
+            PreviewFrame.Source(day: $0.day, url: $0.mediaURL, isVideo: $0.kind == .video, quarterTurns: $0.quarterTurns)
         }
-        await MediaStore.download([item.mediaURL])
-        let image = switch item.kind {
-        case .video: await ThumbnailService.thumbnail(forVideoAt: item.mediaURL, maxPixelSize: 800)
-        case .photo, .livePhoto: ThumbnailService.thumbnail(forImageAt: item.mediaURL, maxPixelSize: 800)
+        previewFrames = []
+        for source in sources {
+            guard !Task.isCancelled else { return }
+            if let frame = await PreviewFrame.load(source) {
+                previewFrames.append(frame)
+            }
         }
-        // Turned the same way the export will be, so the preview matches it.
-        previewImage = image.map { ThumbnailService.rotated($0, quarterTurns: item.quarterTurns) }
     }
 }
 
-/// How the first clip will look in the chosen shape and framing. It mirrors the
-/// renderer: Fit shows the whole picture over a blurred, darkened fill; Fill crops.
-private struct RatioPreview: View {
-    let image: UIImage?
+/// One still in the export preview, already turned by the clip's rotation.
+private struct PreviewFrame: Sendable {
+    let day: DayKey
+    let image: UIImage
+
+    struct Source: Sendable {
+        let day: DayKey
+        let url: URL
+        let isVideo: Bool
+        let quarterTurns: Int
+    }
+
+    /// Off the main thread, so scrolling the form stays smooth while stills decode.
+    /// 480 pixels is sharp enough for the card and keeps 60 stills to about 40 MB.
+    @concurrent
+    static func load(_ source: Source) async -> PreviewFrame? {
+        await MediaStore.download([source.url])
+        let image = source.isVideo
+            ? await ThumbnailService.thumbnail(forVideoAt: source.url, maxPixelSize: 480)
+            : ThumbnailService.thumbnail(forImageAt: source.url, maxPixelSize: 480)
+        return image.map { PreviewFrame(day: source.day, image: ThumbnailService.rotated($0, quarterTurns: source.quarterTurns)) }
+    }
+}
+
+/// A flipbook of the range's clips in the chosen shape and framing, each held for the
+/// chosen clip length. Stills only, to keep it light; the note underneath says so.
+/// It mirrors the renderer: Fit shows the whole picture over a blurred, darkened fill;
+/// Fill crops.
+private struct ExportPreview: View {
+    let frames: [PreviewFrame]
+    let isEmpty: Bool
     let ratio: ExportRatio
     let framing: Framing
+    let secondsPerFrame: Double
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Color.black
-            .aspectRatio(CGFloat(ratio.widthUnits) / CGFloat(ratio.heightUnits), contentMode: .fit)
-            .frame(maxHeight: 280)
-            .overlay {
-                if let image {
-                    // Explicit sizes, using the same scale rules as the renderer, so what's
-                    // shown here is what the export will look like.
-                    GeometryReader { geometry in
-                        let box = geometry.size
-                        let source = image.size
-                        let fill = max(box.width / source.width, box.height / source.height)
-                        let fit = min(box.width / source.width, box.height / source.height)
-                        ZStack {
-                            Image(uiImage: image)
-                                .resizable()
-                                .frame(width: source.width * fill, height: source.height * fill)
-                                .blur(radius: framing == .fit ? 16 : 0)
-                                .brightness(framing == .fit ? -0.3 : 0)
-                            if framing == .fit {
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .frame(width: source.width * fit, height: source.height * fit)
-                            }
-                        }
-                        .frame(width: box.width, height: box.height)
-                    }
-                } else {
-                    Text("No clips in this range").font(.footnote).foregroundStyle(.white.opacity(0.7))
+        VStack(spacing: 6) {
+            Color.black
+                .aspectRatio(CGFloat(ratio.widthUnits) / CGFloat(ratio.heightUnits), contentMode: .fit)
+                .frame(maxHeight: 280)
+                .overlay { content }
+                .clipShape(.rect(cornerRadius: 12))
+                .animation(.snappy, value: ratio)
+                .animation(.snappy, value: framing)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Preview of \(frames.count) clips in \(ratio.rawValue), \(framing == .fit ? "fit" : "fill")")
+
+            Text("Static preview")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 8)
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if isEmpty {
+            Text("No clips in this range").font(.footnote).foregroundStyle(.white.opacity(0.7))
+        } else if frames.isEmpty {
+            ProgressView().tint(.white)
+        } else if reduceMotion || frames.count == 1 {
+            frameView(frames[0])
+        } else {
+            TimelineView(.periodic(from: .now, by: secondsPerFrame)) { context in
+                // From the clock rather than a counter, so it keeps going after a redraw.
+                let index = Int(context.date.timeIntervalSinceReferenceDate / secondsPerFrame) % frames.count
+                frameView(frames[index])
+            }
+        }
+    }
+
+    private func frameView(_ frame: PreviewFrame) -> some View {
+        // Explicit sizes, using the same scale rules as the renderer, so what's shown
+        // here is what the export will look like.
+        GeometryReader { geometry in
+            let box = geometry.size
+            let source = frame.image.size
+            let fill = max(box.width / source.width, box.height / source.height)
+            let fit = min(box.width / source.width, box.height / source.height)
+            ZStack {
+                Image(uiImage: frame.image)
+                    .resizable()
+                    .frame(width: source.width * fill, height: source.height * fill)
+                    .blur(radius: framing == .fit ? 16 : 0)
+                    .brightness(framing == .fit ? -0.3 : 0)
+                if framing == .fit {
+                    Image(uiImage: frame.image)
+                        .resizable()
+                        .frame(width: source.width * fit, height: source.height * fit)
                 }
             }
-            .clipShape(.rect(cornerRadius: 12))
-            .animation(.snappy, value: ratio)
-            .animation(.snappy, value: framing)
-            .padding(.vertical, 8)
-            .accessibilityLabel("Preview in \(ratio.rawValue), \(framing == .fit ? "fit" : "fill")")
+            .frame(width: box.width, height: box.height)
+        }
+        .clipped()
+        .overlay(alignment: .bottomLeading) {
+            Text(frame.day.startDate(in: .current), format: .dateTime.day().month(.abbreviated))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.ultraThinMaterial, in: .capsule)
+                .environment(\.colorScheme, .dark)
+                .padding(8)
+        }
     }
 }
