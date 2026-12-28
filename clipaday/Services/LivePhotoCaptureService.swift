@@ -69,6 +69,23 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     private var isWanted = false
     private let log = Logger(subsystem: "clipaday", category: "camera")
 
+    /// Logs, and in debug builds also shows the line on the camera screen.
+    private func note(_ message: String) {
+        log.info("\(message, privacy: .public)")
+        #if DEBUG
+        Task { @MainActor in CameraDiagnostics.shared.add(message) }
+        #endif
+    }
+
+    /// A snapshot of the session, for diagnosing a blank camera. Runs on `queue`.
+    private func describeSession(_ label: String) {
+        let video = AVCaptureDevice.authorizationStatus(for: .video).rawValue
+        let audio = AVCaptureDevice.authorizationStatus(for: .audio).rawValue
+        let inputs = session.inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device.localizedName }
+        let outputs = session.outputs.map { String(describing: type(of: $0)) }
+        note("\(label): running \(session.isRunning), interrupted \(session.isInterrupted), auth v\(video) a\(audio), in \(inputs), out \(outputs), preset \(session.sessionPreset.rawValue)")
+    }
+
     private override init() {
         super.init()
         let center = NotificationCenter.default
@@ -82,6 +99,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     /// Starts the camera. `onRotationChange` receives the horizon-level capture angle
     /// whenever the phone is turned; it follows the physical device, not the interface.
     func start(onRotationChange: @escaping @MainActor @Sendable (Double) -> Void) async throws {
+        note("Start requested")
         queue.async {
             self.isWanted = true
             self.onRotationChange = onRotationChange
@@ -95,7 +113,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
         try await onQueue {
             guard self.isWanted else {
-                self.log.info("Start skipped: the camera screen closed first")
+                self.note("Start skipped: the camera screen closed first")
                 return
             }
             try self.configureIfNeeded(includeAudio: includeAudio)
@@ -105,7 +123,9 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
             if !self.session.isRunning {
                 self.session.startRunning()
             }
-            self.log.info("Session running: \(self.session.isRunning), interrupted: \(self.session.isInterrupted)")
+            self.describeSession("Started")
+            // A second look once the camera has had time to deliver frames.
+            self.queue.asyncAfter(deadline: .now() + 2) { self.describeSession("After 2s") }
         }
     }
 
@@ -132,13 +152,13 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
             let recorder = MovieRecorder { result in
                 self.queue.async { self.recorder = nil }
                 if case .failure(let error) = result {
-                    self.log.error("Recording failed: \(error.localizedDescription)")
+                    self.note("Recording failed: \(error.localizedDescription)")
                 }
                 Task { @MainActor in onFinish(result) }
             }
             self.recorder = recorder
             self.movieOutput.startRecording(to: url, recordingDelegate: recorder)
-            self.log.info("Recording started")
+            self.note("Recording started")
         }
     }
 
@@ -149,6 +169,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     }
 
     func stop() {
+        note("Stop requested")
         queue.async {
             // Closing the camera mid-recording abandons that recording.
             if self.movieOutput.isRecording {
@@ -159,7 +180,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
             self.onRotationChange = nil
             if self.session.isRunning {
                 self.session.stopRunning()
-                self.log.info("Session stopped")
+                self.note("Session stopped")
             }
         }
     }
@@ -182,15 +203,15 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
                     connection.videoRotationAngle = angle
                 }
 
-                self.log.info("Capturing. Running: \(self.session.isRunning), interrupted: \(self.session.isInterrupted)")
+                self.note("Capturing. Running: \(self.session.isRunning), interrupted: \(self.session.isInterrupted)")
                 let id = settings.uniqueID
                 let processor = LivePhotoCaptureProcessor { result in
                     self.queue.async { self.processors[id] = nil }
                     switch result {
                     case .success(let capture):
-                        self.log.info("Captured \(capture.stillData.count) bytes and \(capture.movieURL.lastPathComponent)")
+                        self.note("Captured \(capture.stillData.count) bytes and \(capture.movieURL.lastPathComponent)")
                     case .failure(let error):
-                        self.log.error("Capture failed: \(error.localizedDescription)")
+                        self.note("Capture failed: \(error.localizedDescription)")
                     }
                     continuation.resume(with: result)
                 }
@@ -244,7 +265,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         rotationCoordinator = coordinator
         isConfigured = true
         applyMode()
-        log.info("Configured \(camera.localizedName), audio: \(includeAudio), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
+        note("Configured \(camera.localizedName), audio: \(includeAudio), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
     }
 
     /// Attaches the output for `desiredMode`. Runs on `queue`.
@@ -266,7 +287,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         }
         session.commitConfiguration()
         activeMode = desiredMode
-        log.info("Mode: \(String(describing: self.activeMode))")
+        note("Mode: \(String(describing: self.activeMode))")
     }
 
     /// Passes the angle to whichever camera screen is open. Runs on `queue`.
@@ -278,16 +299,16 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     @objc private func sessionWasInterrupted(_ notification: Notification) {
         let reason = (notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int)
             .flatMap(AVCaptureSession.InterruptionReason.init(rawValue:))
-        log.error("Session interrupted, reason \(String(describing: reason?.rawValue))")
+        note("Session interrupted, reason \(String(describing: reason?.rawValue))")
     }
 
     @objc private func sessionInterruptionEnded(_ notification: Notification) {
-        log.info("Session interruption ended")
+        note("Session interruption ended")
     }
 
     @objc private func sessionRuntimeError(_ notification: Notification) {
         let error = notification.userInfo?[AVCaptureSessionErrorKey] as? AVError
-        log.error("Session runtime error: \(String(describing: error?.localizedDescription))")
+        note("Session runtime error: \(String(describing: error?.localizedDescription))")
         // Media services can be reset by the system; restart if a screen still wants the camera.
         guard error?.code == .mediaServicesWereReset else { return }
         queue.async {

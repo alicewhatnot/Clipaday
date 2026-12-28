@@ -61,6 +61,12 @@ struct CameraScreen: View {
             }
             .animation(.easeInOut, value: showsRotateHint)
         }
+        #if DEBUG
+        .overlay(alignment: .top) {
+            CameraDiagnosticsOverlay().padding(.top, 60)
+        }
+        .onAppear { CameraDiagnostics.shared.add("Camera screen appeared") }
+        #endif
         .statusBarHidden()
         .onChange(of: mode) { _, mode in camera.setMode(mode) }
         .task {
@@ -73,7 +79,12 @@ struct CameraScreen: View {
                 errorMessage = error.localizedDescription
             }
         }
-        .onDisappear { camera.stop() }
+        .onDisappear {
+            #if DEBUG
+            CameraDiagnostics.shared.add("Camera screen disappeared")
+            #endif
+            camera.stop()
+        }
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
