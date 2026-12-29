@@ -479,9 +479,13 @@ private struct GalleryGrid: View {
     /// Only the user's own scrolling moves the wheel, so placing the gallery when it
     /// opens, or a jump from the wheel, never pulls the wheel to another month.
     @State private var isUserScrolling = false
-    /// One square's side: the height of the fade at the bottom, and of the space below
-    /// the last row, so the newest row starts just above the fade.
+    /// One square's side. The fade at the bottom, and the space below the last row, are
+    /// sized from it, so the newest row starts just above the fade.
     @State private var squareSize: CGFloat = 80
+
+    /// How far up the fade reaches, in squares.
+    private static let fadeSquares: CGFloat = 1.5
+    private var fadeHeight: CGFloat { squareSize * Self.fadeSquares }
 
     private static let bottomID = "bottom"
 
@@ -532,7 +536,7 @@ private struct GalleryGrid: View {
 
                         // Room below the newest row for the fade, so nothing is faded until
                         // the user scrolls.
-                        Color.clear.frame(height: squareSize).id(Self.bottomID)
+                        Color.clear.frame(height: fadeHeight).id(Self.bottomID)
                     }
                 }
                 .scrollIndicators(.hidden)
@@ -542,8 +546,13 @@ private struct GalleryGrid: View {
                 .mask {
                     VStack(spacing: 0) {
                         Color.black
-                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                            .frame(height: squareSize)
+                        // Eased so the squares fade sooner and are nearly gone well before the bottom.
+                        LinearGradient(
+                            stops: [.init(color: .black, location: 0), .init(color: .black.opacity(0.35), location: 0.5),
+                                    .init(color: .clear, location: 0.85)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: fadeHeight)
                     }
                 }
                 .onScrollPhaseChange { _, phase in
