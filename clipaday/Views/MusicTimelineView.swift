@@ -121,12 +121,14 @@ struct MusicTimelineView: View {
             context.fill(Path(roundedRect: CGRect(x: zeroX, y: top, width: endX - zeroX, height: height), cornerRadius: 6), with: .color(.secondary.opacity(0.08)))
         }
 
-        // Black before Days and after them where there's no Opening or Ending.
+        // The empty parts of the video, before Days and after them where there's no
+        // Opening or Ending: the page's plain background (white in light mode, black in
+        // dark), so they read as empty rather than as a block.
         let blackAfterStart = layout.endingRange?.upperBound ?? layout.clipsEnd
         for range in [0...(layout.openingRange == nil ? layout.clipsStart : 0), blackAfterStart...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
             let left = x(range.lowerBound, width: width)
             let rect = CGRect(x: left, y: clipsTop, width: x(range.upperBound, width: width) - left, height: Self.clipsHeight)
-            context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(.black.opacity(0.85)))
+            context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(Color(.systemBackground)))
         }
         if let opening = layout.openingRange {
             drawBookend(in: &context, range: opening, title: "Opening", top: clipsTop, width: width, hasHandle: false)
@@ -716,8 +718,8 @@ struct TimelineOverview: View {
         // Outside the video, shaded as on the timeline.
         context.fill(Path(CGRect(x: 0, y: 0, width: x(0), height: bar.height)), with: .color(.secondary.opacity(0.16)))
         context.fill(Path(CGRect(x: x(layout.videoDuration), y: 0, width: size.width - x(layout.videoDuration), height: bar.height)), with: .color(.secondary.opacity(0.16)))
-        // Clips on top, black around them.
-        context.fill(Path(CGRect(x: x(0), y: 4, width: x(layout.videoDuration) - x(0), height: half - 6)), with: .color(.black.opacity(0.85)))
+        // Clips on top, the plain background around them, as on the timeline.
+        context.fill(Path(CGRect(x: x(0), y: 4, width: x(layout.videoDuration) - x(0), height: half - 6)), with: .color(Color(.systemBackground)))
         context.fill(Path(CGRect(x: x(layout.clipsStart), y: 4, width: x(layout.clipsEnd) - x(layout.clipsStart), height: half - 6)), with: .color(theme.accentColor))
         // The Opening and Ending, lighter and outlined, as on the timeline.
         for range in [layout.openingRange, layout.endingRange].compactMap(\.self) {
