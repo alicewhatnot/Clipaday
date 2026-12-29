@@ -178,6 +178,7 @@ struct TimelineEditorView: View {
                 .buttonStyle(.borderedProminent)
                 .font(.subheadline)
                 .containerRelativeFrame(.horizontal) { width, _ in width / 2 }
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Start Days at Playhead")
                 .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
             }

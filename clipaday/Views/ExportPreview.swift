@@ -92,7 +92,11 @@ struct PreviewBookends: Sendable {
         if shown?.item.mediaPath != first.mediaPath {
             shown = Shown(item: first, poster: await Self.firstFrame(of: first), player: nil)
         }
-        if !isMuted { AudioSessionService.useForAutoplay() }
+        // With a song, it plays as the Timeline does, through the silent switch, so the
+        // music is heard; without one, clips' sound mixes in quietly and follows it.
+        if !isMuted {
+            if music != nil { AudioSessionService.useForPlayback() } else { AudioSessionService.useForAutoplay() }
+        }
         guard isAnimated else {
             card = nil
             show(await Self.prepare(first, clipLength: clipLength, clipSound: clipSound))
