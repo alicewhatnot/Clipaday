@@ -68,6 +68,27 @@ public struct TrackLayout: Hashable, Sendable {
         return false
     }
 
+    /// Where Days snap to while being dragged to `start`, if anywhere:
+    /// - 0:00, within `zeroTolerance`, when the Opening is on (it hides there);
+    /// - a strong hit in the song (`waveform`), within `tolerance`;
+    /// - with a tempo, a beat of the song as it's placed, within `tolerance`.
+    /// The tolerance shrinks as the user zooms in, so any hundredth can still be reached.
+    public static func daysSnap(
+        _ start: Double, songOffset: Double, bpm: Double?, waveform: Waveform?,
+        isOpeningOn: Bool, tolerance: Double, zeroTolerance: Double
+    ) -> Double? {
+        if isOpeningOn, start <= zeroTolerance { return 0 }
+        if let waveform, let peak = waveform.strongPeak(near: start - songOffset, tolerance: tolerance),
+           peak + songOffset >= 0 {
+            return peak + songOffset
+        }
+        if let bpm, let beat = beatSnapped(start - songOffset, bpm: bpm, tolerance: tolerance),
+           beat + songOffset >= 0 {
+            return beat + songOffset
+        }
+        return nil
+    }
+
     /// The nearest whole number of beats from 0:00 to `time`, if it's within `tolerance`.
     public static func beatSnapped(_ time: Double, bpm: Double?, tolerance: Double) -> Double? {
         guard let bpm, tolerance > 0 else { return nil }

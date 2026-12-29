@@ -18,8 +18,10 @@ struct MusicTimelineView: View {
     let player: TimelinePlayer
     @Binding var viewport: TimelineViewport
     @Binding var isFollowing: Bool
-    /// Tapping the empty song lane, when there's no song.
-    var onAddMusic: () -> Void = {}
+    /// Tapping the song lane: adds music when there's none, or opens the Music editor.
+    var onOpenMusic: () -> Void = {}
+    /// Tapping the "Opening" or "Ending" hint beside Days, shown while it's off.
+    var onAddBookend: (BookendSide) -> Void = { _ in }
     /// Tapping the Opening or Ending bar.
     var onOpenBookend: (BookendSide) -> Void = { _ in }
     /// A drag moved a track. `shift` is how far both moved back to leave no gap at 0:00.
@@ -28,7 +30,9 @@ struct MusicTimelineView: View {
     @Environment(\.appTheme) private var theme
     @State private var drag: Drag?
     @State private var pinchStart: TimelineViewport?
-    @State private var isSnapped = false
+    /// Where the current drag last snapped to, so each new snap gives one tick.
+    @State private var snapTarget: Double?
+    @State private var isBlocked = false
     @State private var snapCount = 0
     /// Lights up the End line's handle briefly when the Ending is dragged against it.
     @State private var isEndHighlighted = false
@@ -146,6 +150,8 @@ struct MusicTimelineView: View {
             context.fill(Path(CGRect(x: edge - 1, y: Self.tracksTop - 2, width: 2, height: tracksHeight + 4)), with: .color(.primary.opacity(0.75)))
         }
         drawEndFlag(in: &context, x: endX, width: width)
+        drawHint(in: &context, side: .opening, width: width)
+        drawHint(in: &context, side: .ending, width: width)
 
         // Where the clips start, drawn down through the waveform to line up with a beat.
         let startX = x(layout.clipsStart, width: width)
@@ -335,26 +341,17 @@ struct MusicTimelineView: View {
                     isFollowing = false
                     viewport.scroll(toStart: drag.viewStart - moved)
                 case .clips:
-                    var start = max(0, drag.clipsStart + moved)
-                    var snapped = false
-                    if music.opening.isOn, start <= 10 / pointsPerSecond {
-                        // Gently onto 0:00, which hides the Opening.
-                        start = 0
-                        snapped = true
-                    } else if music.opening.isOn, let beat = TrackLayout.beatSnapped(start, bpm: music.effectiveBPM, tolerance: 8 / pointsPerSecond) {
-                        // The Opening lasts whole beats; zoomed in, the tolerance shrinks,
-                        // so a hundredth of a second can still be set.
-                        start = beat
-                        snapped = true
-                    } else if let waveform, music.song != nil,
-                       let peak = waveform.strongPeak(near: start - music.songOffset, tolerance: min(0.08, max(0.02, 8 / pointsPerSecond))) {
-                        // Onto a strong beat in the song when one is very close.
-                        start = max(0, peak + music.songOffset)
-                        snapped = true
-                    }
-                    if snapped, !isSnapped { snapCount += 1 }
-                    isSnapped = snapped
-                    music.clipsStart = start
+                    let start = max(0, drag.clipsStart + moved)
+                    // Onto a strong hit or a beat of the song when very close, with a tick
+                    // for each, and gently onto 0:00 when the Opening is on.
+                    let hasSong = music.song != nil
+                    let snap = TrackLayout.daysSnap(
+                        start, songOffset: music.songOffset, bpm: hasSong ? music.effectiveBPM : nil,
+                        waveform: hasSong ? waveform : nil, isOpeningOn: music.opening.isOn,
+                        tolerance: beatTolerance(pointsPerSecond), zeroTolerance: 10 / pointsPerSecond
+                    )
+                    noteSnap(snap)
+                    music.clipsStart = snap ?? start
                 case .song:
                     var layout = layout
                     // Lands back on 0:00 when dragged near it, so the song can start
@@ -362,8 +359,7 @@ struct MusicTimelineView: View {
                     var offset = drag.songOffset + moved
                     let snapped = abs(offset) <= 10 / pointsPerSecond
                     if snapped { offset = 0 }
-                    if snapped, !isSnapped { snapCount += 1 }
-                    isSnapped = snapped
+                    noteSnap(snapped ? 0 : nil)
                     layout.setSongOffset(offset)
                     music.songOffset = layout.songOffset
                 case .endLine:
@@ -373,45 +369,44 @@ struct MusicTimelineView: View {
                     var target = time(atX: value.location.x, width: width)
                     // Lands on the end of Days, the song's end (to finish with the music),
                     // or a whole number of beats after Days.
-                    var snapped = target - layout.clipsEnd <= tolerance
+                    var snap: Double? = target - layout.clipsEnd <= tolerance ? layout.clipsEnd : nil
                     if let songEnd = layout.songDuration.map({ $0 + layout.songOffset }),
                        songEnd > layout.clipsEnd, abs(target - songEnd) <= tolerance {
-                        target = songEnd
-                        snapped = true
-                    } else if !snapped, let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: 8 / pointsPerSecond) {
-                        target = layout.clipsEnd + beat
-                        snapped = true
+                        snap = songEnd
+                    } else if snap == nil, let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: beatTolerance(pointsPerSecond)) {
+                        snap = layout.clipsEnd + beat
                     }
+                    target = snap ?? target
                     layout.setEnd(target, snap: tolerance)
-                    if snapped, !isSnapped { snapCount += 1 }
-                    isSnapped = snapped
+                    noteSnap(snap)
                     layout.apply(to: &music)
                 case .endingEdge:
                     guard abs(value.translation.width) > 2 else { return }
                     var layout = layout
                     var target = time(atX: value.location.x, width: width)
-                    var snapped = false
-                    if let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: 8 / pointsPerSecond), beat > 0 {
+                    var snap: Double?
+                    if let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: beatTolerance(pointsPerSecond)), beat > 0 {
+                        snap = layout.clipsEnd + beat
                         target = layout.clipsEnd + beat
-                        snapped = true
                     }
                     let blocked = layout.setEndingEdge(target, snap: 10 / pointsPerSecond)
                     if blocked {
                         // It can't pass the End line: a light tap, and the line's handle lights up.
-                        if !isSnapped { blockCount += 1 }
+                        if !isBlocked { blockCount += 1 }
                         flashEndHandle()
-                        snapped = true
-                    } else if snapped, !isSnapped {
-                        snapCount += 1
+                        snapTarget = nil
+                    } else {
+                        noteSnap(snap)
                     }
-                    isSnapped = snapped
+                    isBlocked = blocked
                     layout.apply(to: &music)
                 }
             }
             .onEnded { value in
                 defer {
                     drag = nil
-                    isSnapped = false
+                    snapTarget = nil
+                    isBlocked = false
                 }
                 guard let drag else { return }
                 switch drag.mode {
@@ -423,12 +418,14 @@ struct MusicTimelineView: View {
                     let isOnDays = value.startLocation.y >= Self.tracksTop && value.startLocation.y < Self.tracksTop + Self.clipsHeight
                     if isTap, value.startLocation.y <= Self.rulerHeight {
                         player.seek(to: tapTime)
+                    } else if isTap, let side = [BookendSide.opening, .ending].first(where: { hintRect($0, width: width)?.contains(value.startLocation) == true }) {
+                        onAddBookend(side)
                     } else if isTap, isOnDays, layout.openingRange?.contains(tapTime) == true {
                         onOpenBookend(.opening)
                     } else if isTap, isOnDays, layout.endingRange?.contains(tapTime) == true {
                         onOpenBookend(.ending)
                     } else if isTap, music.song == nil, value.startLocation.y >= Self.tracksTop + Self.clipsHeight + Self.gap, value.startLocation.y <= Self.tracksBottom {
-                        onAddMusic()
+                        onOpenMusic()
                     }
                 case .endLine, .endingEdge:
                     if abs(value.translation.width) > 2 {
@@ -437,6 +434,10 @@ struct MusicTimelineView: View {
                     } else if drag.mode == .endingEdge {
                         onOpenBookend(.ending)
                     }
+                case .song where abs(value.translation.width) <= 3:
+                    // A tap on the song opens the Music editor.
+                    music.songOffset = drag.songOffset
+                    onOpenMusic()
                 case .clips, .song:
                     var layout = layout
                     let shift = layout.closeGap()
@@ -449,6 +450,55 @@ struct MusicTimelineView: View {
                     break
                 }
             }
+    }
+
+    /// How close a strong hit or a beat must be to snap: about 8 points on screen, never
+    /// more than 0.08 s (so Days don't lock onto every beat when zoomed out) or less than
+    /// 0.02 s.
+    private func beatTolerance(_ pointsPerSecond: Double) -> Double {
+        min(0.08, max(0.02, 8 / pointsPerSecond))
+    }
+
+    /// A light tick each time a drag lands on something new to snap to.
+    private func noteSnap(_ target: Double?) {
+        if let target, snapTarget.map({ abs($0 - target) > 0.0001 }) ?? true {
+            snapCount += 1
+        }
+        snapTarget = target
+    }
+
+    /// The hint to add the Opening (just before 0:00) or the Ending (just after the End
+    /// line) on the Days track, while it's off. Nil when it's on or off screen.
+    private func hintRect(_ side: BookendSide, width: CGFloat) -> CGRect? {
+        let size = CGSize(width: Self.hintWidth, height: Self.clipsHeight)
+        let top = Self.tracksTop
+        switch side {
+        case .opening:
+            guard !music.opening.isOn else { return nil }
+            let rect = CGRect(origin: CGPoint(x: x(0, width: width) - 6 - size.width, y: top), size: size)
+            return rect.maxX > 0 && rect.minX < width ? rect : nil
+        case .ending:
+            guard !music.ending.isOn else { return nil }
+            let rect = CGRect(origin: CGPoint(x: x(layout.videoDuration, width: width) + 6, y: top), size: size)
+            return rect.maxX > 0 && rect.minX < width ? rect : nil
+        }
+    }
+
+    static let hintWidth: CGFloat = 58
+
+    private func drawHint(in context: inout GraphicsContext, side: BookendSide, width: CGFloat) {
+        guard let rect = hintRect(side, width: width) else { return }
+        let shape = Path(roundedRect: rect, cornerRadius: 6)
+        context.fill(shape, with: .color(theme.canvas.opacity(0.6)))
+        context.stroke(shape, with: .color(.secondary.opacity(0.7)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+        context.draw(
+            Text(Image(systemName: "plus.circle")).font(.caption).foregroundStyle(.secondary),
+            at: CGPoint(x: rect.midX, y: rect.midY - 8)
+        )
+        context.draw(
+            Text(side == .opening ? "Opening" : "Ending").font(.caption2).foregroundStyle(.secondary),
+            at: CGPoint(x: rect.midX, y: rect.midY + 9)
+        )
     }
 
     private func flashEndHandle() {
@@ -517,6 +567,13 @@ struct MusicTimelineView: View {
             .accessibilityAdjustableAction { direction in
                 player.seek(to: player.time + (direction == .increment ? 1 : -1))
             }
+        ForEach([BookendSide.opening, .ending].filter { !($0 == .opening ? music.opening.isOn : music.ending.isOn) }, id: \.self) { side in
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel(side == .opening ? "Add Opening" : "Add Ending")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onAddBookend(side) }
+        }
         if layout.openingRange != nil {
             Color.clear
                 .accessibilityElement()
@@ -571,12 +628,13 @@ struct MusicTimelineView: View {
                 .accessibilityElement()
                 .accessibilityLabel("Add Music")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { onAddMusic() }
+                .accessibilityAction { onOpenMusic() }
         }
         if music.song != nil {
             Color.clear
                 .accessibilityElement()
                 .accessibilityLabel("Song")
+                .accessibilityAction(named: "Open Music") { onOpenMusic() }
                 .accessibilityValue(layout.songOffset < 0
                     ? String(localized: "Starts \(Self.spoken(-layout.songOffset)) into the song")
                     : String(localized: "Starts at \(Self.spoken(layout.songOffset))"))

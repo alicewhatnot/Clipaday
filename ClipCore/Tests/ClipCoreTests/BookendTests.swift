@@ -257,3 +257,70 @@ private func layout(_ music: MusicSettings, clipLength: Double = 1, count: Int =
         #expect(FadeOption.choices(bpm: nil) == [.none, .seconds(0.5), .seconds(1), .seconds(2), .seconds(3), .fullLength])
     }
 }
+
+@Suite struct DaysSnapTests {
+    /// A song with a hit every half second (120 BPM), quiet in between.
+    private let waveform: Waveform = {
+        var peaks = [Float](repeating: 0.05, count: 1000)
+        for index in stride(from: 0, to: peaks.count, by: 50) { peaks[index] = 1 }
+        return Waveform(peaks: peaks, bucketsPerSecond: 100)
+    }()
+
+    @Test func snapsToAHitInTheSongAsPlaced() {
+        // Hits at 0.2, 0.7, 1.2… on the ruler. 2.04 is too far from 1.7 and 2.2.
+        #expect(TrackLayout.daysSnap(2.04, songOffset: 0.2, bpm: nil, waveform: waveform, isOpeningOn: false, tolerance: 0.08, zeroTolerance: 0.2) == nil)
+        let near = TrackLayout.daysSnap(2.25, songOffset: 0.2, bpm: nil, waveform: waveform, isOpeningOn: false, tolerance: 0.08, zeroTolerance: 0.2)
+        #expect(near.map { abs($0 - 2.2) < 0.0001 } == true)
+    }
+
+    @Test func staysPutBetweenBeats() {
+        // A wide tolerance at full zoom-out must not lock Days to every beat.
+        let snap = TrackLayout.daysSnap(1.25, songOffset: 0, bpm: 120, waveform: waveform, isOpeningOn: true, tolerance: 0.08, zeroTolerance: 0.2)
+        #expect(snap == nil)
+    }
+
+    @Test func beatsFollowTheSongWithoutAWaveform() {
+        let snap = TrackLayout.daysSnap(1.33, songOffset: 0.3, bpm: 120, waveform: nil, isOpeningOn: false, tolerance: 0.05, zeroTolerance: 0.2)
+        #expect(snap.map { abs($0 - 1.3) < 0.0001 } == true, "beats of the song, not of the ruler")
+    }
+
+    @Test func zeroOnlyWithTheOpening() {
+        #expect(TrackLayout.daysSnap(0.15, songOffset: 0, bpm: nil, waveform: nil, isOpeningOn: true, tolerance: 0.05, zeroTolerance: 0.2) == 0)
+        #expect(TrackLayout.daysSnap(0.15, songOffset: 0, bpm: nil, waveform: nil, isOpeningOn: false, tolerance: 0.05, zeroTolerance: 0.2) == nil)
+    }
+}
+
+@Suite struct KeptAfterExportTests {
+    @Test func dropsTheSongAndTimelineButKeepsTheRest() {
+        var music = MusicSettings()
+        music.setSong(song())
+        music.bpm = 120
+        music.tempoChanged(from: nil)
+        music.musicSound = SoundLevel(volume: 0.7)
+        music.setOpening(true, clipLength: 1)
+        music.opening.text = "Our month"
+        music.opening.isTextEdited = true
+        music.opening.fade = .beats(2)
+        music.clipsStart = 7.5
+        music.songOffset = -1
+        music.setEnding(true)
+        music.endPadding = 9
+
+        let kept = music.keptAfterExport(clipLength: 1)
+        #expect(kept.song == nil && kept.bpm == nil)
+        #expect(kept.songOffset == kept.clipsStart, "lined up with Days for when a song is added")
+        #expect(kept.clipSound == .full, "no song, so clips are back at full sound")
+        #expect(kept.musicSound.volume == 0.7)
+        #expect(kept.opening.isOn && kept.opening.text == "Our month")
+        #expect(kept.opening.fade == .seconds(1), "two beats at 120 BPM, in seconds")
+        #expect(kept.clipsStart == 4, "a fresh default Opening")
+        #expect(kept.ending.isOn && kept.isEndingJoined)
+        #expect(kept.endPadding == 3, "the default Ending without a tempo")
+    }
+
+    @Test func keepsTheClipSoundWithoutASong() {
+        var music = MusicSettings()
+        music.clipSound = SoundLevel(volume: 0.5)
+        #expect(music.keptAfterExport(clipLength: 1).clipSound.volume == 0.5)
+    }
+}

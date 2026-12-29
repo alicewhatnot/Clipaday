@@ -37,8 +37,15 @@ enum AppSettings {
     static let exportRatio = "exportRatio"
     /// `Framing` raw value.
     static let exportFraming = "exportFraming"
-    /// `SoundLevel` as JSON: the level for the clips' own sound in an export.
+    /// `SoundLevel` as JSON: the level for the clips' own sound in an export. Read only
+    /// when there's no saved draft, from before drafts were saved.
     static let exportClipSound = "exportClipSound"
+    /// `MusicSettings` as JSON: the export being set up (song, timeline, Opening, Ending,
+    /// sound levels), so it's all there when Export opens again. Once it's exported, the
+    /// song and timeline are dropped (`MusicSettings.keptAfterExport`).
+    static let exportDraft = "exportDraft"
+    /// `ExportRange.Kind` raw value: the period last used. Its start date isn't kept.
+    static let exportPeriod = "exportPeriod"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.

@@ -7,15 +7,15 @@ import SwiftUI
 enum ExportEditor: Hashable {
     case shape, music, date, opening, ending, timeline
 
-    /// The editor "Next" leads to. The Timeline is last.
+    /// The editor "Next" leads to, in the order of the export screen's rows.
     var next: ExportEditor? {
         switch self {
         case .shape: .date
-        case .date: .music
+        case .date: .timeline
+        case .timeline: .music
         case .music: .opening
         case .opening: .ending
-        case .ending: .timeline
-        case .timeline: nil
+        case .ending: nil
         }
     }
 
@@ -47,15 +47,24 @@ struct ExportView: View {
     /// week, month or year, following the range chosen.
     @State private var anchorDate = Self.defaultStart(for: .month) ?? .now
     @State private var customEndDate = Date.now
-    // Remembered for the next export: shape, framing, clip length and clip sound.
+    // Remembered for the next export: everything but the start date, and once it's been
+    // exported, the song and timeline.
+    @AppStorage(AppSettings.exportPeriod) private var periodRaw = ExportRange.Kind.month.rawValue
+    @AppStorage(AppSettings.exportDraft) private var draftData = Data()
     /// Exact, and shared with the Timeline editor's slider.
     @AppStorage(AppSettings.exportClipLength) private var clipLength = ExportSettings.defaultClipLength
     /// Empty until the user picks one, so the default follows the filming preference.
     @AppStorage(AppSettings.exportRatio) private var ratioRaw = ""
     @AppStorage(AppSettings.exportFraming) private var framingRaw = Framing.fill.rawValue
     @AppStorage(AppSettings.exportClipSound) private var clipSoundData = Data()
-    /// The song, tempo, track positions, Opening and Ending: fresh for each export.
+    /// The song, tempo, track positions, Opening, Ending and sound levels, saved as the
+    /// draft (`AppSettings.exportDraft`) as they change.
     @State private var music = MusicSettings()
+    @State private var hasLoadedDraft = false
+    /// Once a video is made, the saved draft drops its song and timeline.
+    @State private var hasExported = false
+    /// Small by default, to leave room for the rows; it can be made large.
+    @State private var isPreviewLarge = false
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
     @State private var playback = PreviewPlayback()
@@ -90,9 +99,11 @@ struct ExportView: View {
             ScrollViewReader { proxy in
             Form {
                 periodSection
+                // The Timeline is near the top: it's where the video's shape in time is set.
                 Section {
                     shapeRow
                     dateRow
+                    timelineRow
                 }
                 // Clip length follows Music, because a tempo turns its steps into beats.
                 Section {
@@ -104,9 +115,8 @@ struct ExportView: View {
                 Section {
                     bookendRow(.opening)
                     bookendRow(.ending)
-                    timelineRow
                 } footer: {
-                    Text("Line up Days with the music, and choose where the video starts and ends.")
+                    Text("Add something before and after your clips, like a title.")
                 }
                 resetSection.id("reset")
             }
@@ -142,12 +152,14 @@ struct ExportView: View {
                 Button("Reset", role: .destructive, action: resetToDefaults)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The period, shape, clip length and sound go back to their defaults, and music is removed.")
+                Text("The period, shape, clip length and sound go back to their defaults, and music, the Opening and the Ending are removed.")
             }
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
-            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music)) {
-                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound, bookends: previewBookends)
+            // Paused while an editor is open, so it never plays over the Timeline.
+            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music, isPaused: !path.isEmpty)) {
+                guard path.isEmpty else { return }
+                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound, bookends: previewBookends, music: soundPlan.music)
             }
             .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
             .onAppear(perform: startFresh)
@@ -158,10 +170,16 @@ struct ExportView: View {
                 music.opening.applyOpeningDefaults(for: rangeKind, range: range)
             }
             // A default-length Opening stays four clips long.
-            .onChange(of: settings.clipLength) { old, new in music.clipLengthChanged(from: old, to: new) }
+            .onChange(of: settings.clipLength) { old, new in
+                music.clipLengthChanged(from: old, to: new)
+                saveDraft()
+            }
             .onChange(of: timestamp) { resetResult() }
-            .onChange(of: music) { resetResult() }
-            .onChange(of: music.clipSound) { _, level in clipSoundData = (try? JSONEncoder().encode(level)) ?? Data() }
+            .onChange(of: music) {
+                resetResult()
+                saveDraft()
+            }
+            .onChange(of: rangeKind) { _, kind in periodRaw = kind.rawValue }
             // A light tick for each choice. The slider ticks once per step, as its value
             // only changes in whole steps.
             .sensoryFeedback(.selection, trigger: rangeKind)
@@ -176,32 +194,78 @@ struct ExportView: View {
 
     // MARK: - Preview and Export
 
+    /// Small beside the video's length, with a button to make it large; large, a tap
+    /// anywhere makes it small again. The mute button silences the clips and song.
     private var previewPanel: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            ExportPreview(
-                playback: playback,
-                isEmpty: items.isEmpty,
-                ratio: ratio,
-                framing: framing,
-                timestampPosition: timestamp.position
-            ) { day in
-                Caption(day: day, settings: timestamp)
+        VStack(alignment: .leading, spacing: 6) {
+            if isPreviewLarge {
+                preview(maxHeight: 280)
+                    .frame(maxWidth: .infinity)
+                    .shrinksOnTap($isPreviewLarge)
+                HStack(alignment: .center) {
+                    previewDetails
+                    Spacer()
+                    muteButton
+                }
+            } else {
+                HStack(spacing: 12) {
+                    preview(maxHeight: 96)
+                        .contentShape(.rect)
+                        .onTapGesture { withAnimation(.snappy) { isPreviewLarge = true } }
+                        .accessibilityAddTraits(.isButton)
+                        .accessibilityHint("Makes the preview larger.")
+                    PreviewSizeButton(isLarge: $isPreviewLarge)
+                    previewDetails
+                    Spacer(minLength: 0)
+                    muteButton
+                }
             }
-            .frame(maxWidth: .infinity)
-            HStack {
-                Text("\(Self.durationText(videoDuration)) · \(items.count) clips")
-                    .monospacedDigit()
-                    .accessibilityLabel("Video length \(Self.durationText(videoDuration)), \(items.count) clips")
-                Spacer()
-                // The player loads each clip as it goes, which the export doesn't.
-                Text("Buffering won't appear in the export.")
-                    .foregroundStyle(.secondary)
-            }
-            .font(.caption)
         }
         .padding(.horizontal)
         .padding(.vertical, 8)
         .background(theme.canvas)
+    }
+
+    private func preview(maxHeight: CGFloat) -> some View {
+        ExportPreview(
+            playback: playback,
+            isEmpty: items.isEmpty,
+            ratio: ratio,
+            framing: framing,
+            timestampPosition: timestamp.position,
+            maxHeight: maxHeight
+        ) { day in
+            Caption(day: day, settings: timestamp)
+        }
+        .clipShape(.rect(cornerRadius: isPreviewLarge ? 10 : 6))
+    }
+
+    private var previewDetails: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(Self.durationText(videoDuration)) · \(items.count) clips")
+                .font(.subheadline)
+                .monospacedDigit()
+                .accessibilityLabel("Video length \(Self.durationText(videoDuration)), \(items.count) clips")
+            // The player loads each clip as it goes, which the export doesn't.
+            Text("Buffering won't appear in the export.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private var muteButton: some View {
+        Button(playback.isMuted ? "Unmute Preview" : "Mute Preview",
+               systemImage: playback.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+            playback.isMuted.toggle()
+            // Sound the user asked for plays even with the silent switch on.
+            if !playback.isMuted { AudioSessionService.useForPlayback() }
+        }
+        .labelStyle(.iconOnly)
+        .font(.title3)
+        .frame(width: 44, height: 44)
+        .contentTransition(.symbolEffect(.replace))
+        .sensoryFeedback(.selection, trigger: playback.isMuted)
+        .disabled(items.isEmpty)
     }
 
     @ViewBuilder
@@ -374,8 +438,9 @@ struct ExportView: View {
         case .timeline:
             TimelineEditorView(
                 music: $music, clipLength: $clipLength, items: items, settings: settings,
-                onAddMusic: { path = [.music] },
-                onOpenBookend: { side in path.append(side == .opening ? .opening : .ending) }
+                onOpenMusic: { path.append(.music) },
+                onOpenBookend: { side in path.append(side == .opening ? .opening : .ending) },
+                onAddBookend: { side in setBookend(side, on: true) }
             )
         }
     }
@@ -475,7 +540,8 @@ struct ExportView: View {
                 volumes[side] = SoundLevel.mixed(clip: media.sound, clipSound: music.clipSound)
             }
         }
-        return PreviewBookends(composed, volumes: volumes)
+        let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: settings.clipLength, clipCount: items.count)
+        return PreviewBookends(composed, timeline: timeline, volumes: volumes)
     }
 
     // MARK: - Opening and Ending rows
@@ -561,21 +627,58 @@ struct ExportView: View {
         return plan
     }
 
-    /// Each export starts without music, an Opening or an Ending, with the remembered
-    /// clip sound. Copies of songs from earlier exports are cleared away.
+    /// Picks up where the last visit left off: the saved draft and period, with the start
+    /// date back at its default. Copies of songs and media nothing uses are cleared away.
     private func startFresh() {
-        guard music == MusicSettings() else { return }
-        MusicLibrary.removeAll()
-        BookendLibrary.removeAll()
-        music.clipSound = (try? JSONDecoder().decode(SoundLevel.self, from: clipSoundData)) ?? .full
+        guard !hasLoadedDraft else { return }
+        hasLoadedDraft = true
+        var draft = (try? JSONDecoder().decode(MusicSettings.self, from: draftData)) ?? {
+            var fresh = MusicSettings()
+            fresh.clipSound = (try? JSONDecoder().decode(SoundLevel.self, from: clipSoundData)) ?? .full
+            return fresh
+        }()
+        // A song or picture whose copy has gone can't be used.
+        if let song = draft.song, !Self.exists(try? MusicLibrary.url(for: song)) { draft.removeSong() }
+        for side in BookendSide.allCases {
+            var bookend = side == .opening ? draft.opening : draft.ending
+            if let media = bookend.media, !Self.exists(try? BookendLibrary.url(for: media)) {
+                bookend.media = nil
+                if bookend.background == .custom { bookend.background = .freezeFrame }
+                if side == .opening { draft.opening = bookend } else { draft.ending = bookend }
+            }
+        }
+        MusicLibrary.removeAll(keeping: Set([draft.song?.path].compactMap(\.self)))
+        BookendLibrary.removeAll(keeping: Set([draft.opening.media, draft.ending.media].compactMap { media in
+            media.flatMap { $0.source == .library ? $0.mediaPath : nil }
+        }))
+        music = draft
+        if let kind = ExportRange.Kind(rawValue: periodRaw), kind != rangeKind {
+            rangeKind = kind
+            anchorDate = Self.defaultStart(for: kind) ?? .now
+        }
+        music.opening.applyOpeningDefaults(for: rangeKind, range: range)
         // A length saved before a tempo was set, or from an older version, lands on the
         // slider's steps.
-        clipLength = Tempo.snapped(clipLength, bpm: nil)
+        clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+    }
+
+    private static func exists(_ url: URL?) -> Bool {
+        url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+    }
+
+    /// Saves the export being set up. After it's been exported, without its song and
+    /// timeline, which belong to that video.
+    private func saveDraft() {
+        guard hasLoadedDraft else { return }
+        let draft = hasExported ? music.keptAfterExport(clipLength: settings.clipLength) : music
+        draftData = (try? JSONEncoder().encode(draft)) ?? Data()
     }
 
     private func resetToDefaults() {
         if let song = music.song { MusicLibrary.remove(song) }
         music = MusicSettings()
+        draftData = Data()
+        hasExported = false
         rangeKind = .month
         anchorDate = Self.defaultStart(for: .month) ?? .now
         customEndDate = .now
@@ -614,6 +717,8 @@ struct ExportView: View {
                 }
                 exportNotes = output.notes
                 phase = .finished(output.url)
+                hasExported = true
+                saveDraft()
             } catch is CancellationError {
                 phase = .idle
             } catch {
@@ -695,6 +800,7 @@ struct ExportView: View {
         ]
         if let name = defaults.string(forKey: "openEditor"), let editor = editors[name] { path = [editor] }
         if defaults.bool(forKey: "openMusic") { path = [.timeline] }
+        if defaults.bool(forKey: "largePreview") { isPreviewLarge = true }
         if defaults.bool(forKey: "runExport") { startExport() }
     }
     #endif
@@ -705,4 +811,5 @@ private struct PreviewKey: Equatable {
     let clipLength: Double
     let isAnimated: Bool
     let music: MusicSettings
+    let isPaused: Bool
 }

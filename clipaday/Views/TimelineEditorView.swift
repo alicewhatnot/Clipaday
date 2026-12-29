@@ -10,9 +10,12 @@ struct TimelineEditorView: View {
     @Binding var clipLength: Double
     let items: [ExportItem]
     let settings: ExportSettings
-    let onAddMusic: () -> Void
+    /// Adds music, or opens the Music editor, from a tap on the song lane.
+    let onOpenMusic: () -> Void
     /// Opens the Opening or Ending settings, from a tap on its bar.
     let onOpenBookend: (BookendSide) -> Void
+    /// Turns the Opening or Ending on, from its hint beside Days.
+    let onAddBookend: (BookendSide) -> Void
 
     @State private var player = TimelinePlayer()
     @State private var waveform: Waveform?
@@ -23,8 +26,10 @@ struct TimelineEditorView: View {
     @State private var snapCount = 0
     @State private var clipSoundAtDragStart: Double?
     @State private var musicSoundAtDragStart: Double?
-    /// The clip preview opens large; it can be made small to give the timeline room.
-    @State private var isPreviewLarge = true
+    /// The clip preview opens small, leaving room to scroll the settings; it can be made large.
+    @State private var isPreviewLarge = false
+    /// The timeline's width, so there's room either side for the Opening and Ending hints.
+    @State private var timelineWidth: CGFloat = 0
     @State private var stills = BookendStills()
     @Environment(\.appTheme) private var theme
 
@@ -65,6 +70,8 @@ struct TimelineEditorView: View {
             await player.load(items: items, clipLength: clipLength, music: music)
         }
         .onChange(of: layout.projectRange) { updateViewportBounds() }
+        .onChange(of: music.opening.isOn) { updateViewportBounds() }
+        .onChange(of: music.ending.isOn) { updateViewportBounds() }
         .onChange(of: player.isPlaying) { _, playing in
             if !playing, zoomsWhenStopped {
                 zoomsWhenStopped = false
@@ -86,7 +93,7 @@ struct TimelineEditorView: View {
                 layout.apply(to: &music)
             }
             if defaults.object(forKey: "endPadding") != nil { music.endPadding = max(0, defaults.double(forKey: "endPadding")) }
-            if defaults.bool(forKey: "smallPreview") { isPreviewLarge = false }
+            if defaults.bool(forKey: "largePreview") { isPreviewLarge = true }
             if defaults.double(forKey: "musicZoom") > 0 { viewport.zoom(by: defaults.double(forKey: "musicZoom"), around: 0) }
             guard defaults.bool(forKey: "musicPlay") else { return }
             while player.duration == 0 { try? await Task.sleep(for: .milliseconds(100)) }
@@ -113,6 +120,8 @@ struct TimelineEditorView: View {
             HStack(spacing: 12) {
                 if !isPreviewLarge {
                     posterView(large: false)
+                    PreviewSizeButton(isLarge: $isPreviewLarge)
+                        .padding(.trailing, 4)
                 }
                 Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {
                     if player.isPlaying {
@@ -141,32 +150,46 @@ struct TimelineEditorView: View {
             MusicTimelineView(
                 music: $music, clipLength: clipLength, clipCount: items.count, waveform: waveform,
                 player: player, viewport: $viewport, isFollowing: $isFollowing,
-                onAddMusic: onAddMusic, onOpenBookend: onOpenBookend
+                onOpenMusic: onOpenMusic, onAddBookend: onAddBookend, onOpenBookend: onOpenBookend
             ) { shift in
                 reloadPlayer(shift: shift)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                timelineWidth = width
+                updateViewportBounds()
+                viewport.fit()
             }
 
             TimelineOverview(layout: layout, time: player.time, viewport: $viewport, isFollowing: $isFollowing) { factor in
                 zoom(by: factor)
             }
 
-            Button {
-                startClipsHere()
-            } label: {
-                Label("Start Days at Playhead", systemImage: "arrow.right.to.line")
-                    .frame(maxWidth: .infinity)
+            // The button with its tips beside it, so the settings below keep their room.
+            HStack(alignment: .center, spacing: 12) {
+                Button {
+                    startClipsHere()
+                } label: {
+                    Label("Start Days at Playhead", systemImage: "arrow.right.to.line")
+                        .multilineTextAlignment(.leading)
+                }
+                .buttonStyle(.borderedProminent)
+                .font(.subheadline)
+                .frame(maxWidth: 170, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
+
+                Text(music.song == nil
+                     ? "Drag the End line on the ruler to choose where the video finishes."
+                     : (music.effectiveBPM == nil
+                        ? "Start on a strong beat. Drag the End line on the ruler to choose where the video finishes."
+                        : "Start on a strong beat and the rest will follow it. Drag the End line to choose where the video finishes."))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            .buttonStyle(.borderedProminent)
-            .font(.subheadline)
-            .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
 
             VStack(alignment: .leading, spacing: 2) {
-                if music.song != nil {
-                    Text(music.effectiveBPM == nil
-                         ? "Tip: starting on a strong beat works best."
-                         : "Tip: starting on a strong beat works best. The rest of your clips will then follow the beat.")
-                }
-                Text("Drag the End line on the ruler to choose where the video finishes.")
                 // Only when it reads differently: a song a fraction of a second short of
                 // the video isn't worth a note.
                 if let end = layout.musicEndsEarly, RulerScale.label(end, step: 1) != RulerScale.label(layout.videoDuration, step: 1) {
@@ -191,39 +214,25 @@ struct TimelineEditorView: View {
             .overlay { TimelineFrame(player: player, music: music, clipLength: clipLength, items: items, settings: settings, stills: stills) }
             .clipped()
             .clipShape(.rect(cornerRadius: large ? 10 : 4))
-            .overlay(alignment: .topTrailing) {
-                if large {
-                    Button("Make Preview Smaller", systemImage: "arrow.down.right.and.arrow.up.left") {
-                        withAnimation(.snappy) { isPreviewLarge = false }
-                    }
-                    .labelStyle(.iconOnly)
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(.black.opacity(0.45), in: .circle)
-                    .padding(8)
-                }
-            }
             .frame(maxWidth: large ? .infinity : nil, maxHeight: large ? 220 : 56)
             .frame(height: large ? nil : 56)
-            .contentShape(.rect)
-            .onTapGesture {
-                guard !large else { return }
-                withAnimation(.snappy) { isPreviewLarge = true }
-            }
-            .accessibilityElement(children: large ? .contain : .ignore)
-            .accessibilityLabel(large ? "" : "Clip Preview")
-            .accessibilityAddTraits(large ? [] : .isButton)
-            .accessibilityHint(large ? "" : "Makes the preview larger.")
+            .modifier(PreviewTapModifier(isLarge: $isPreviewLarge, large: large))
     }
 
     /// The timeline can show the whole project, with a little shaded space past either
     /// end so the video's edges are easy to see and the End line can be dragged later.
     private func updateViewportBounds() {
         let project = layout.projectRange
-        // About 12% each side: room for the End line's flag when everything is shown.
-        let margin = max(0.4, (project.upperBound - project.lowerBound) * 0.12)
-        viewport.setTotal(project.upperBound + margin, lowerBound: project.lowerBound - margin)
+        let span = project.upperBound - project.lowerBound
+        // About 12% each side: room for the End line's flag when everything is shown,
+        // and more beside an Opening or Ending that's off, for its hint.
+        let hintPoints = MusicTimelineView.hintWidth + 10
+        let width = max(Double(timelineWidth), 4 * hintPoints)
+        let hintMargin = span * hintPoints / (width - 2 * hintPoints)
+        let base = max(0.4, span * 0.12)
+        let before = music.opening.isOn ? base : max(base, hintMargin)
+        let after = music.ending.isOn ? base : max(base, hintMargin)
+        viewport.setTotal(project.upperBound + after, lowerBound: project.lowerBound - before)
     }
 
     private func reloadPlayer(shift: Double) {
@@ -240,8 +249,11 @@ struct TimelineEditorView: View {
     /// playing, so it can be pressed on the moment.
     private func startClipsHere() {
         var target = player.time
-        if let waveform, music.song != nil, let peak = waveform.strongPeak(near: target - music.songOffset, tolerance: 0.08) {
-            target = peak + music.songOffset
+        if music.song != nil, let snap = TrackLayout.daysSnap(
+            target, songOffset: music.songOffset, bpm: music.effectiveBPM, waveform: waveform,
+            isOpeningOn: false, tolerance: 0.08, zeroTolerance: 0
+        ) {
+            target = snap
             snapCount += 1
         }
         var layout = layout
@@ -303,10 +315,14 @@ struct SoundLevelRow: View {
             }
             .accessibilityLabel(Text(title))
             .accessibilityValue(percent)
-            Text(percent)
+            // Sized for "100%", so the row never wraps or shifts as the value changes.
+            Text("100%")
+                .hidden()
+                .overlay(alignment: .trailing) { Text(percent) }
                 .monospacedDigit()
+                .lineLimit(1)
+                .fixedSize()
                 .foregroundStyle(.secondary)
-                .frame(width: 44, alignment: .trailing)
                 .accessibilityHidden(true)
         }
         .sensoryFeedback(.selection, trigger: level.isMuted)
@@ -356,4 +372,27 @@ private struct PlayerKey: Equatable {
     let music: MusicSettings.PlayerKey
     let clipLength: Double
     let clips: [String]
+}
+
+/// Small: a tap makes the preview large. Large: a tap anywhere makes it small, with the
+/// button in its corner too.
+private struct PreviewTapModifier: ViewModifier {
+    @Binding var isLarge: Bool
+    let large: Bool
+
+    func body(content: Content) -> some View {
+        if large {
+            content
+                .shrinksOnTap($isLarge)
+                .accessibilityElement(children: .contain)
+        } else {
+            content
+                .contentShape(.rect)
+                .onTapGesture { withAnimation(.snappy) { isLarge = true } }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Clip Preview")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Makes the preview larger.")
+        }
+    }
 }

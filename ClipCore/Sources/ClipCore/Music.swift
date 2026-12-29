@@ -162,6 +162,25 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         tempoChanged(from: oldBPM)
     }
 
+    /// What's kept for the next export once this one is done: the sound levels, the
+    /// Opening and the Ending. The song (and so its tempo) and where things were placed
+    /// on the timeline aren't, so the next export starts with Days at 0:00, or after a
+    /// default Opening. Without the song, clips go back to full sound, as when it's removed.
+    public func keptAfterExport(clipLength: Double) -> MusicSettings {
+        var kept = MusicSettings()
+        kept.clipSound = song == nil ? clipSound : .full
+        kept.musicSound = musicSound
+        for side in [BookendSide.opening, .ending] {
+            var bookend = side == .opening ? opening : ending
+            bookend.isOn = false
+            bookend.fade = bookend.fade.converted(from: effectiveBPM, to: nil)
+            if side == .opening { kept.opening = bookend } else { kept.ending = bookend }
+        }
+        kept.setOpening(opening.isOn, clipLength: clipLength)
+        kept.setEnding(ending.isOn)
+        return kept
+    }
+
     // MARK: - Opening and Ending
 
     /// The Ending's length when it's turned on: 6 beats with a tempo, 3 s without.
