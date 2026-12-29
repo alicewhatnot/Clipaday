@@ -39,13 +39,8 @@ Branch `feature/export-flow`, made from `feature/clip-sound-and-music`. Not push
 2. **Photo or Clip backgrounds haven't been exported.** Choosing from Photos or from your days is built and wired up, but hasn't been run end to end. That includes:
    - The Sound slider for clips that have audio.
    - The fallback to the freeze frame, with a message, when media can't be read.
-3. **Music no longer carries over between exports, as the brief asked.**
-   - Each export starts with no song, Opening or Ending.
-   - The old saved `musicSettings` is ignored, not deleted.
-   - Shape, clip length and the clip sound level are remembered.
-4. **The remembered clip sound level is the last one set.**
-   - After a music export it's usually 20%, so the next export without music starts at 20%.
-   - Reset to Defaults puts it back to 100%.
+3. **What carries over changed in the follow-up** (see the end of this file). The old saved `musicSettings` key is ignored, not deleted.
+4. ~~The remembered clip sound level is the last one set.~~ Fixed in the follow-up: once a video is exported, the song is dropped and clips go back to 100%.
 5. **Without a song, the audio track stops at the last clip's sound.** For example, a 22 s video with an Ending had 19 s of audio. Players treat the rest as silence. Padding it is a small change in `SoundMix`.
 6. **Opening and Ending text is drawn with `ImageRenderer`.** Each Opening and Ending is cached under its own key (`b1`), so changing one never re-renders a day's clip. I haven't timed the rendering on a device.
 7. **Very long text in 9:16 will look small.** Text shrinks to as little as 25% of its size before it's cut off.
@@ -139,3 +134,44 @@ Each row opens an editor with **Done** and **Next: …**. The order is Shape →
 | this commit | This review |
 
 **Still needs a device test:** items 1 and 2 in section 2, and export speed with a year of clips.
+
+## Follow-up fixes
+
+Two commits: `07a228c` (BPM search) and `f74b79c` (everything else). The ClipCore tests pass (171 tests in 34 suites), and the app builds and launches.
+
+**What changed**
+- **BPM search** opens Safari's own search (`x-web-search://?query`), so it uses the search engine chosen in Settings. Checked in the simulator: it searched Google, Safari's default there. If that link can't open, the same search opens on the web in the default browser.
+- **Sound level rows** keep "100%" on one line.
+- **Days snapping was broken by stage 2.** With the Opening on, Days snapped to beats counted from 0:00, with a tolerance of 8 points. Zoomed out, that's wider than a beat, so Days locked onto every beat with a single tick, and the snap to strong hits in the song never ran. Now:
+  - Days snap to a strong hit in the song first, then to a beat of the song as it's placed, within 0.08 s.
+  - They snap gently to 0:00 when the Opening is on.
+  - Each new snap gives a tick.
+  - The rules are in `TrackLayout.daysSnap`, with tests.
+- **Tapping the song** in the Timeline opens Music.
+- **Timeline editor layout:**
+  - The preview starts small, with a grow button beside it.
+  - Tapping the large preview anywhere shrinks it. The corner button stays.
+  - Start Days at Playhead sits beside its tip.
+- **Export preview:**
+  - It plays the song as well as the clips, keeping time by the song.
+  - It has a mute button, and pauses while an editor is open.
+  - It starts small beside the length, and grows and shrinks the same way as the Timeline's.
+- **The Timeline row** is now under Shape and Date on Clips. Next follows the rows: Shape → Date on Clips → Timeline → Music → Opening → Ending.
+- **Opening and Ending hints:** dashed boxes beside Days turn them on while they're off. The Timeline leaves room for them.
+- **Settings are remembered between exports.** Everything is saved as it changes, except the start date, which always goes back to its default. Once a video is exported, the song (with its BPM) and the Timeline positions are dropped. The period, shape, clip length, date overlay, Opening, Ending and sound levels are kept.
+
+**Decisions**
+
+| Decision | Where to change it |
+|---|---|
+| After an export, the Opening and Ending stay on, with their text, background and fade. They're laid out fresh: a 4-clip Opening and a default-length Ending | `MusicSettings.keptAfterExport` |
+| After an export, clips go back to 100% sound, as when a song is removed | `MusicSettings.keptAfterExport` |
+| Tapping an Opening or Ending hint turns it on and stays in the Timeline, so you see Days move. Tapping its bar opens its settings | `onAddBookend` in `ExportView` |
+| The mute button silences the whole preview, clips included. Unmuting plays even with the silent switch on | `ExportView.muteButton` |
+| The preview uses the song alone as its clock. The clips play their own sound, so a clip that's slow to load can briefly lag behind the music | `PreviewPlayback.run` |
+
+**Needs trying by hand:** these taps and drags can't be done from here:
+- Tapping the hints and the song.
+- The preview's grow and shrink.
+- The mute button.
+- How snapping feels.
