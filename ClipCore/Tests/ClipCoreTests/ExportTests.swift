@@ -69,6 +69,40 @@ struct ExportRangeTests {
         #expect(ExportRange.year(containing: DayKey("2028-06-01")!).days.count == 366)
     }
 
+    @Test func rangesStartOnTheChosenDay() {
+        let week = ExportRange.week(starting: wednesday)
+        #expect(week.start.string == "2027-01-06")
+        #expect(week.end.string == "2027-01-12")
+        #expect(ExportRange.month(starting: DayKey("2027-03-15")!).end.string == "2027-04-14")
+        #expect(ExportRange.month(starting: DayKey("2027-01-01")!).end.string == "2027-01-31")
+        #expect(ExportRange.month(starting: DayKey("2026-12-10")!).end.string == "2027-01-09")
+        #expect(ExportRange.year(starting: DayKey("2026-03-15")!).end.string == "2027-03-14")
+        #expect(ExportRange.year(starting: DayKey("2026-01-01")!).end.string == "2026-12-31")
+    }
+
+    @Test func shortMonthsRunToTheirLastDay() {
+        #expect(ExportRange.month(starting: DayKey("2027-01-31")!).end.string == "2027-02-28")
+        #expect(ExportRange.month(starting: DayKey("2028-01-30")!).end.string == "2028-02-29")
+        #expect(ExportRange.year(starting: DayKey("2028-02-29")!).end.string == "2029-02-28")
+    }
+
+    @Test func rangesStopAtToday() {
+        let today = DayKey("2026-12-29")!
+        let range = ExportRange.make(.month, starting: DayKey("2026-12-15")!, customEnd: today, today: today)
+        #expect(range.end == today)
+        let past = ExportRange.make(.year, starting: DayKey("2025-01-01")!, customEnd: today, today: today)
+        #expect(past.end.string == "2025-12-31")
+    }
+
+    @Test func defaultsToThePreviousPeriod() {
+        let today = DayKey("2026-12-29")! // A Tuesday.
+        #expect(ExportRange.defaultStart(for: .year, today: today, firstWeekday: 2)?.string == "2025-01-01")
+        #expect(ExportRange.defaultStart(for: .month, today: today, firstWeekday: 2)?.string == "2026-11-01")
+        #expect(ExportRange.defaultStart(for: .week, today: today, firstWeekday: 2)?.string == "2026-12-21")
+        #expect(ExportRange.defaultStart(for: .month, today: DayKey("2027-01-05")!, firstWeekday: 2)?.string == "2026-12-01")
+        #expect(ExportRange.defaultStart(for: .custom, today: today, firstWeekday: 2) == nil)
+    }
+
     @Test func customRangeIsInclusiveAndOrdered() {
         let range = ExportRange(from: DayKey("2027-01-10")!, to: DayKey("2027-01-08")!)
         #expect(range.start.string == "2027-01-08")

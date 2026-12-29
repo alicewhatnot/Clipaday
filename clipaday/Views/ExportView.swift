@@ -11,7 +11,9 @@ struct ExportView: View {
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
     @State private var rangeKind: ExportRange.Kind = .month
-    @State private var anchorDate = Date.now
+    /// Where the range starts. Until the user picks a day, the start of the last full
+    /// week, month or year, following the range chosen.
+    @State private var anchorDate = Self.defaultStart(for: .month) ?? .now
     @State private var customEndDate = Date.now
     @State private var clipLength = 1.0
     /// Nil until the user picks one, so the default follows the filming preference.
@@ -61,7 +63,7 @@ struct ExportView: View {
                 .frame(maxWidth: .infinity)
                 .overlay(alignment: .bottomLeading) {
                     // The player loads each clip as it goes, which the export doesn't.
-                    Text("Preview only: pauses won't appear in the export.")
+                    Text("Preview only: buffering won't appear in the export.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .alignmentGuide(.bottom) { $0[.top] - 4 }
@@ -121,12 +123,15 @@ struct ExportView: View {
                 Text("Custom").tag(ExportRange.Kind.custom)
             }
             .pickerStyle(.segmented)
+            .onChange(of: rangeKind) { _, kind in
+                if let start = Self.defaultStart(for: kind) { anchorDate = start }
+            }
 
             if rangeKind == .custom {
                 DatePicker("From", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
                 DatePicker("To", selection: $customEndDate, in: ...Date.now, displayedComponents: .date)
             } else {
-                DatePicker("Includes", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
+                DatePicker("Starting", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
             }
         } header: {
             Text("Range")
@@ -336,10 +341,15 @@ struct ExportView: View {
     private var range: ExportRange {
         ExportRange.make(
             rangeKind,
-            containing: DayKey(date: anchorDate, timeZone: .current),
+            starting: DayKey(date: anchorDate, timeZone: .current),
             customEnd: DayKey(date: customEndDate, timeZone: .current),
-            firstWeekday: Calendar.current.firstWeekday
+            today: DayKey.today
         )
+    }
+
+    private static func defaultStart(for kind: ExportRange.Kind) -> Date? {
+        ExportRange.defaultStart(for: kind, today: DayKey.today, firstWeekday: Calendar.current.firstWeekday)?
+            .startDate(in: .current)
     }
 
     private var items: [ExportItem] {

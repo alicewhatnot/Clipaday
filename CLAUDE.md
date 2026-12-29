@@ -186,7 +186,7 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [ ] Store screenshots and description.
 
 **Wording**
-- [ ] Export: rename the range's "Includes" label to "Starting", and make the range start on the chosen date rather than covering the calendar week, month or year that contains it. A week from a Wednesday runs to the next Tuesday; a month from 15 March runs to 14 April; a year from 15 March 2026 to 14 March 2027. The range can't run past today, so it may end early. Update the range logic and its tests in ClipCore.
+- [x] Export: the range's date is "Starting", and the range starts on it rather than covering the calendar week, month or year that contains it. A week from a Wednesday runs to the next Tuesday; a month from 15 March runs to 14 April (from 31 January, to the end of February); a year from 15 March 2026 to 14 March 2027. It never runs past today. Until the user picks a day, it starts at the last full period: the previous week's first day, the 1st of last month, or 1 January last year (`ExportRange.defaultStart`).
 
 **Accessibility**
 - [ ] Larger text sizes: the home page sizes the calendar from fixed measurements to fit one screen, so the month header, buttons and stats likely overflow or clip at the largest sizes. Check every screen at accessibility sizes and let the home page scroll or reflow when needed. The biggest gap.

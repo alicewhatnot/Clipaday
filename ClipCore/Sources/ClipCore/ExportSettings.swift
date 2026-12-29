@@ -89,12 +89,48 @@ public struct ExportRange: Hashable, Sendable {
         ExportRange(from: DayKey(year: day.year, month: 1, day: 1)!, to: DayKey(year: day.year, month: 12, day: 31)!)
     }
 
-    public static func make(_ kind: Kind, containing day: DayKey, customEnd: DayKey, firstWeekday: Int) -> ExportRange {
-        switch kind {
-        case .week: .week(containing: day, firstWeekday: firstWeekday)
-        case .month: .month(containing: day)
-        case .year: .year(containing: day)
+    /// `day` and the six days after it, so a week from a Wednesday runs to the Tuesday.
+    public static func week(starting day: DayKey) -> ExportRange {
+        ExportRange(from: day, to: day.adding(days: 6))
+    }
+
+    /// From `day` to the day before the same date next month: 15 March to 14 April.
+    public static func month(starting day: DayKey) -> ExportRange {
+        ExportRange(from: day, to: dayBefore(day.day, in: CalendarMonth(containing: day).adding(months: 1)))
+    }
+
+    /// From `day` to the day before the same date next year: 15 March 2026 to 14 March 2027.
+    public static func year(starting day: DayKey) -> ExportRange {
+        ExportRange(from: day, to: dayBefore(day.day, in: CalendarMonth(year: day.year + 1, month: day.month)!))
+    }
+
+    /// The day before date `day` of `month`. When the month is too short to have that
+    /// date (31 January to February), the range runs to the month's last day instead,
+    /// so it never stops short of a month.
+    private static func dayBefore(_ day: Int, in month: CalendarMonth) -> DayKey {
+        DayKey(year: month.year, month: month.month, day: day)?.adding(days: -1) ?? month.days.last!
+    }
+
+    /// The range the export screen shows: starting on the chosen day, or from it to
+    /// `customEnd`, never running past `today`.
+    public static func make(_ kind: Kind, starting day: DayKey, customEnd: DayKey, today: DayKey) -> ExportRange {
+        let range: ExportRange = switch kind {
+        case .week: .week(starting: day)
+        case .month: .month(starting: day)
+        case .year: .year(starting: day)
         case .custom: ExportRange(from: day, to: customEnd)
+        }
+        return ExportRange(from: range.start, to: min(range.end, max(today, range.start)))
+    }
+
+    /// Where a range starts until the user picks a day: the last full week, month or
+    /// year before the current one. Nil for a custom range, which keeps its own dates.
+    public static func defaultStart(for kind: Kind, today: DayKey, firstWeekday: Int) -> DayKey? {
+        switch kind {
+        case .week: week(containing: today, firstWeekday: firstWeekday).start.adding(days: -7)
+        case .month: CalendarMonth(containing: today).adding(months: -1).firstDay
+        case .year: DayKey(year: today.year - 1, month: 1, day: 1)
+        case .custom: nil
         }
     }
 
