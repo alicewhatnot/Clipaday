@@ -80,6 +80,13 @@ nonisolated enum MediaStore {
         return StoredMedia(mediaPath: stillPath, pairedVideoPath: moviePath)
     }
 
+    /// Writes an in-app photo exactly as the camera produced it.
+    static func savePhoto(_ capture: CapturedPhoto) throws -> StoredMedia {
+        let path = try newPath(name: UUID().uuidString, fileExtension: capture.fileExtension)
+        try capture.data.write(to: url(for: path), options: .atomic)
+        return StoredMedia(mediaPath: path)
+    }
+
     /// Takes ownership of a temporary file, such as one handed over by the photo picker.
     static func adoptFile(at temporaryURL: URL) throws -> StoredMedia {
         StoredMedia(mediaPath: try adopt(temporaryURL, name: UUID().uuidString))

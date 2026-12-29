@@ -97,10 +97,12 @@ struct CameraScreen: View {
         HStack(spacing: 28) {
             modeButton("LIVE PHOTO", for: .livePhoto)
             modeButton("VIDEO", for: .video)
+            modeButton("PHOTO", for: .photo)
         }
         .font(.footnote.weight(.semibold))
         .disabled(isRecording || isCapturing)
         .opacity(isRecording ? 0 : 1)
+        .sensoryFeedback(.selection, trigger: mode)
     }
 
     private func modeButton(_ title: LocalizedStringKey, for option: LivePhotoCaptureService.Mode) -> some View {
@@ -112,14 +114,14 @@ struct CameraScreen: View {
     private var shutterButton: some View {
         Button {
             switch mode {
-            case .livePhoto: Task { await capture() }
+            case .livePhoto, .photo: Task { await capture() }
             case .video: toggleRecording()
             }
         } label: {
             ZStack {
                 Circle().stroke(.white, lineWidth: 4).frame(width: 76, height: 76)
                 switch mode {
-                case .livePhoto:
+                case .livePhoto, .photo:
                     Circle().fill(.white).frame(width: 62, height: 62)
                 case .video:
                     RoundedRectangle(cornerRadius: isRecording ? 6 : 31)
@@ -139,6 +141,7 @@ struct CameraScreen: View {
     private var shutterLabel: LocalizedStringKey {
         switch mode {
         case .livePhoto: "Take Live Photo"
+        case .photo: "Take Photo"
         case .video: isRecording ? "Stop Recording" : "Record Video"
         }
     }
@@ -171,10 +174,17 @@ struct CameraScreen: View {
         let store = EntryStore(context: modelContext)
         do {
             let moment = try CaptureMoment(store: store, replacing: replacing)
-            let capture = try await camera.captureLivePhoto()
-            let media = try MediaStore.saveLivePhoto(capture)
+            let kind: MediaKind
+            let media: StoredMedia
+            if mode == .photo {
+                kind = .photo
+                media = try MediaStore.savePhoto(try await camera.capturePhoto())
+            } else {
+                kind = .livePhoto
+                media = try MediaStore.saveLivePhoto(try await camera.captureLivePhoto())
+            }
             let size = try MediaInspector.displaySize(ofImageAt: MediaStore.url(for: media.mediaPath))
-            try save(.livePhoto, media: media, size: size, at: moment, in: store)
+            try save(kind, media: media, size: size, at: moment, in: store)
             dismiss()
         } catch {
             errorMessage = error.localizedDescription

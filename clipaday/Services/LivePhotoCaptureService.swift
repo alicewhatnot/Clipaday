@@ -10,7 +10,14 @@ nonisolated struct CapturedLivePhoto: Sendable {
     let movieURL: URL
 }
 
-/// Owns the capture session and takes Live Photos.
+/// A plain still, before it is moved into app storage.
+nonisolated struct CapturedPhoto: Sendable {
+    let data: Data
+    /// "heic" when the camera could encode HEVC, otherwise "jpg".
+    let fileExtension: String
+}
+
+/// Owns the capture session and takes Live Photos, photos and videos.
 ///
 /// Live Photo capture is driven entirely by `AVCapturePhotoOutput`, so it works whatever
 /// the user has set in the Camera app.
@@ -44,6 +51,10 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     enum Mode: Sendable {
         case livePhoto
         case video
+        case photo
+
+        /// Live Photos and photos both come from the photo output.
+        var usesPhotoOutput: Bool { self != .video }
     }
 
     /// Longest in-app video. A day's clip only needs a few seconds, and this keeps
@@ -163,14 +174,27 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     }
 
     func captureLivePhoto() async throws -> CapturedLivePhoto {
+        let result = try await capture(isLive: true)
+        guard let movieURL = result.movieURL else { throw CaptureError.missingMovie }
+        return CapturedLivePhoto(stillData: result.data, movieURL: movieURL)
+    }
+
+    /// A still without the Live Photo's movie.
+    func capturePhoto() async throws -> CapturedPhoto {
+        let result = try await capture(isLive: false)
+        return CapturedPhoto(data: result.data, fileExtension: result.isHEIC ? "heic" : "jpg")
+    }
+
+    private func capture(isLive: Bool) async throws -> PhotoCaptureResult {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
-                guard self.activeMode == .livePhoto, self.photoOutput.isLivePhotoCaptureEnabled else {
-                    continuation.resume(throwing: CaptureError.livePhotoUnsupported)
+                guard self.activeMode == (isLive ? .livePhoto : .photo),
+                      !isLive || self.photoOutput.isLivePhotoCaptureEnabled else {
+                    continuation.resume(throwing: isLive ? CaptureError.livePhotoUnsupported : CaptureError.cameraUnavailable)
                     return
                 }
 
-                let settings = self.makeSettings()
+                let settings = self.makeSettings(isLive: isLive)
 
                 // The UI is portrait-only, but the coordinator follows the physical device,
                 // so photos taken while holding the phone sideways still come out upright.
@@ -182,11 +206,11 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
                 self.log.info("Capturing. Running: \(self.session.isRunning), interrupted: \(self.session.isInterrupted)")
                 let id = settings.uniqueID
-                let processor = LivePhotoCaptureProcessor { result in
+                let processor = LivePhotoCaptureProcessor(expectsMovie: isLive) { result in
                     self.queue.async { self.processors[id] = nil }
                     switch result {
                     case .success(let capture):
-                        self.log.info("Captured \(capture.stillData.count) bytes and \(capture.movieURL.lastPathComponent)")
+                        self.log.info("Captured \(capture.data.count) bytes, movie: \(capture.movieURL?.lastPathComponent ?? "none")")
                     case .failure(let error):
                         self.log.error("Capture failed: \(error.localizedDescription)")
                     }
@@ -242,6 +266,13 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     /// Attaches the output for `desiredMode`. Runs on `queue`.
     private func applyMode() {
         guard desiredMode != activeMode else { return }
+        // Live Photo and photo share the photo output, which stays Live Photo-enabled so
+        // switching between them is instant; a photo just asks for no movie.
+        if desiredMode.usesPhotoOutput, activeMode.usesPhotoOutput {
+            activeMode = desiredMode
+            log.info("Mode: \(String(describing: self.activeMode))")
+            return
+        }
         session.beginConfiguration()
         switch desiredMode {
         case .video:
@@ -249,7 +280,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
             session.sessionPreset = .high
             if session.canAddOutput(movieOutput) { session.addOutput(movieOutput) }
             movieOutput.maxRecordedDuration = CMTime(seconds: Self.maxVideoDuration, preferredTimescale: 600)
-        case .livePhoto:
+        case .livePhoto, .photo:
             session.removeOutput(movieOutput)
             session.sessionPreset = .photo
             if session.canAddOutput(photoOutput) { session.addOutput(photoOutput) }
@@ -287,19 +318,20 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         }
     }
 
-    private func makeSettings() -> AVCapturePhotoSettings {
+    private func makeSettings(isLive: Bool) -> AVCapturePhotoSettings {
         // HEIC + HEVC is preferred: JPEG/MOV pairs have been reported failing to save as
         // Live Photos on recent iOS (see CLAUDE.md).
         let settings = photoOutput.availablePhotoCodecTypes.contains(.hevc)
             ? AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.hevc])
             : AVCapturePhotoSettings()
 
-        settings.livePhotoMovieFileURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent(UUID().uuidString)
-            .appendingPathExtension("mov")
-
-        if photoOutput.availableLivePhotoVideoCodecTypes.contains(.hevc) {
-            settings.livePhotoVideoCodecType = .hevc
+        if isLive {
+            settings.livePhotoMovieFileURL = FileManager.default.temporaryDirectory
+                .appendingPathComponent(UUID().uuidString)
+                .appendingPathExtension("mov")
+            if photoOutput.availableLivePhotoVideoCodecTypes.contains(.hevc) {
+                settings.livePhotoVideoCodecType = .hevc
+            }
         }
         settings.photoQualityPrioritization = .balanced
         return settings
@@ -314,15 +346,23 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     }
 }
 
-/// Collects the still and the movie for one capture. AVFoundation delivers them through
-/// separate callbacks, and only `didFinishCaptureFor` says both are done.
+private nonisolated struct PhotoCaptureResult: Sendable {
+    let data: Data
+    let movieURL: URL?
+    let isHEIC: Bool
+}
+
+/// Collects the still, and for a Live Photo the movie, for one capture. AVFoundation
+/// delivers them through separate callbacks, and only `didFinishCaptureFor` says all are done.
 private nonisolated final class LivePhotoCaptureProcessor: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Sendable {
-    private let completion: (Result<CapturedLivePhoto, Error>) -> Void
+    private let completion: (Result<PhotoCaptureResult, Error>) -> Void
+    private let expectsMovie: Bool
     private var photoData: Data?
     private var movieURL: URL?
     private var captureError: Error?
 
-    init(completion: @escaping (Result<CapturedLivePhoto, Error>) -> Void) {
+    init(expectsMovie: Bool, completion: @escaping (Result<PhotoCaptureResult, Error>) -> Void) {
+        self.expectsMovie = expectsMovie
         self.completion = completion
     }
 
@@ -352,8 +392,10 @@ private nonisolated final class LivePhotoCaptureProcessor: NSObject, AVCapturePh
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings, error: Error?) {
         if let error = error ?? captureError {
             completion(.failure(error))
-        } else if let photoData, let movieURL {
-            completion(.success(CapturedLivePhoto(stillData: photoData, movieURL: movieURL)))
+        } else if let photoData, movieURL != nil || !expectsMovie {
+            // HEIC files are ISO media files, with "ftyp" four bytes in; JPEGs aren't.
+            let isHEIC = photoData.count > 8 && photoData[4..<8] == Data("ftyp".utf8)
+            completion(.success(PhotoCaptureResult(data: photoData, movieURL: movieURL, isHEIC: isHEIC)))
         } else if photoData == nil {
             completion(.failure(LivePhotoCaptureService.CaptureError.missingPhotoData))
         } else {
