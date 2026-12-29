@@ -476,9 +476,14 @@ private struct GalleryGrid: View {
     /// The month at the top of the gallery, so a wheel change that came from scrolling
     /// doesn't scroll again.
     @State private var topMonth: CalendarMonth?
-    /// False until the gallery has jumped to the wheel's month, so the oldest month
-    /// showing first doesn't pull the wheel back to it.
-    @State private var isPlaced = false
+    /// Only the user's own scrolling moves the wheel, so placing the gallery when it
+    /// opens, or a jump from the wheel, never pulls the wheel to another month.
+    @State private var isUserScrolling = false
+    /// One square's side: the height of the fade at the bottom, and of the space below
+    /// the last row, so the newest row starts just above the fade.
+    @State private var squareSize: CGFloat = 80
+
+    private static let bottomID = "bottom"
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 4)
 
@@ -497,42 +502,67 @@ private struct GalleryGrid: View {
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12, pinnedViews: .sectionHeaders) {
-                        ForEach(sections, id: \.month) { section in
-                            Section {
-                                LazyVGrid(columns: columns, spacing: 4) {
-                                    ForEach(section.days, id: \.self) { day in
-                                        Button { onOpen(day) } label: {
-                                            DayCell(
-                                                day: day, entry: entriesByDay[day], isToday: day == today,
-                                                isFuture: false, isFadedOut: false, isMissing: false,
-                                                thumbnailPixels: 400
-                                            )
+                    VStack(spacing: 0) {
+                        LazyVStack(alignment: .leading, spacing: 12, pinnedViews: .sectionHeaders) {
+                            ForEach(sections, id: \.month) { section in
+                                Section {
+                                    LazyVGrid(columns: columns, spacing: 4) {
+                                        ForEach(section.days, id: \.self) { day in
+                                            Button { onOpen(day) } label: {
+                                                DayCell(
+                                                    day: day, entry: entriesByDay[day], isToday: day == today,
+                                                    isFuture: false, isFadedOut: false, isMissing: false,
+                                                    thumbnailPixels: 400
+                                                )
+                                            }
+                                            .buttonStyle(.plain)
                                         }
-                                        .buttonStyle(.plain)
                                     }
+                                } header: {
+                                    Text(section.month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year())
+                                        .font(.headline)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.vertical, 6)
+                                        .background(theme.canvas)
                                 }
-                            } header: {
-                                Text(section.month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year())
-                                    .font(.headline)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .padding(.vertical, 6)
-                                    .background(theme.canvas)
+                                .id(section.month)
                             }
-                            .id(section.month)
                         }
+                        .scrollTargetLayout()
+
+                        // Room below the newest row for the fade, so nothing is faded until
+                        // the user scrolls.
+                        Color.clear.frame(height: squareSize).id(Self.bottomID)
                     }
-                    .scrollTargetLayout()
                 }
                 .scrollIndicators(.hidden)
+                .defaultScrollAnchor(.bottom)
+                .onGeometryChange(for: CGFloat.self) { ($0.size.width - 3 * 4) / 4 } action: { squareSize = max($0, 1) }
+                // The bottom square's worth fades out, so the gallery runs on under the button.
+                .mask {
+                    VStack(spacing: 0) {
+                        Color.black
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: squareSize)
+                    }
+                }
+                .onScrollPhaseChange { _, phase in
+                    isUserScrolling = phase == .interacting || phase == .decelerating
+                }
                 .onScrollTargetVisibilityChange(idType: CalendarMonth.self) { visible in
-                    guard isPlaced, let top = visible.min(by: { $0.firstDay < $1.firstDay }) else { return }
+                    guard isUserScrolling, let top = visible.min(by: { $0.firstDay < $1.firstDay }) else { return }
                     topMonth = top
                     if month != top { month = top }
                 }
                 .onAppear {
-                    scroll(proxy, to: month, sections: sections, animated: false)
-                    Task { isPlaced = true }
+                    // Opens on the newest row when the wheel is on the newest month;
+                    // otherwise at that month's heading.
+                    if month.firstDay >= (sections.last?.month.firstDay ?? today) {
+                        topMonth = month
+                        proxy.scrollTo(Self.bottomID, anchor: .bottom)
+                    } else {
+                        scroll(proxy, to: month, sections: sections, animated: false)
+                    }
                 }
                 .onChange(of: month) { _, newMonth in
                     guard newMonth != topMonth else { return }
