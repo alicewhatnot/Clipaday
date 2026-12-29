@@ -98,6 +98,7 @@ struct SettingsView: View {
                         Button("Save All to Photos") { isConfirmingSaveAll = true }
                             .disabled(unsavedEntries.isEmpty)
                     }
+                    NavigationLink("Delete Clips") { DeleteClipsView() }
                 } header: {
                     Text("Photos")
                 } footer: {

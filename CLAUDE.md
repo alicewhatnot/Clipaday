@@ -21,7 +21,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 
 - Native Apple polish matters. Prefer system components and behaviour.
 - Confirmations are centred alerts, never confirmation dialogs anchored to a button.
-- Give a selection haptic to every control that offers a choice (ranges, sliders, framing, month wheel, view toggle, theme).
+- Give a selection haptic to every control that offers a choice (ranges, sliders, framing, month wheel, view toggle, theme, camera mode).
 - Private by default: no account or server in the iOS version.
 - Exporting original media is always free.
 - No watermark, including in the free tier.
@@ -140,6 +140,8 @@ Do not add third-party dependencies without asking.
 - [ ] Export a week, month, year or custom range with a chosen clip length, 0.1–3 s (built; checked in the simulator, needs a device test)
 - [ ] Save in-app media to the camera roll, individually or all at once (built; needs a device test)
 - [ ] In-app video recording (built; needs a device test)
+- [ ] In-app plain photos: the camera's modes are Live Photo (default), Video, Photo. Photo uses the same photo output with no movie, so switching from Live Photo is instant; the still is HEIC where the camera supports it (built; needs a device test)
+- [ ] Settings > Photos > Delete Clips: deletes every clip between two days (default the last seven, today included), or All Clips whatever the date. A centred alert confirms, saying how many in-app clips aren't in Photos and would be lost, and that it reaches other devices through iCloud. Clips from the library stay in Photos (built; needs a device test)
 - [ ] Export ratios:
   - Horizontal: 16:9, 4:3, 3:2, 1:1. Vertical: 9:16, 3:4, 2:3, 1:1.
   - Ratios matching the preference show as "Recommended"; the rest go under "Other shapes" with a neutral note such as "Crops a lot". No red or warning styling.

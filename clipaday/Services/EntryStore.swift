@@ -86,6 +86,15 @@ struct EntryStore {
         try context.save()
         MediaStore.deleteFiles(media)
     }
+
+    /// Removes many entries with one save, then their files. The same confirmation rule
+    /// applies as for one.
+    func delete(_ entries: [Entry]) throws {
+        let media = entries.map(\.storedMedia)
+        entries.forEach(context.delete)
+        try context.save()
+        media.forEach(MediaStore.deleteFiles)
+    }
 }
 
 extension EntryRules.Violation: @retroactive LocalizedError {
