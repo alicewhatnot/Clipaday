@@ -1,0 +1,493 @@
+import ClipCore
+import SwiftUI
+
+/// Two tracks on a shared ruler, like a music editor: the day clips as one block with a
+/// mark at every cut, and the song as its waveform. Drag a track to move it, the ruler or
+/// empty space to scroll, the playhead's handle to scrub, and pinch to zoom.
+///
+/// Only the view (`viewport`) and the two track positions in `music` change here; files
+/// never do.
+struct MusicTimelineView: View {
+    @Binding var music: MusicSettings
+    let clipLength: Double
+    let clipCount: Int
+    let waveform: Waveform?
+    let player: TimelinePlayer
+    @Binding var viewport: TimelineViewport
+    @Binding var isFollowing: Bool
+    /// A drag moved a track. `shift` is how far both moved back to leave no gap at 0:00.
+    let onCommit: (_ shift: Double) -> Void
+
+    @Environment(\.appTheme) private var theme
+    @State private var drag: Drag?
+    @State private var pinchStart: TimelineViewport?
+    @State private var isSnapped = false
+    @State private var snapCount = 0
+
+    static let rulerHeight: CGFloat = 24
+    static let clipsHeight: CGFloat = 40
+    static let songHeight: CGFloat = 52
+    static let gap: CGFloat = 6
+    static let height = rulerHeight + gap + clipsHeight + gap + songHeight
+
+    private enum Mode { case scrub, scroll, clips, song }
+
+    private struct Drag {
+        let mode: Mode
+        let clipsStart: Double
+        let songOffset: Double
+        let viewStart: Double
+    }
+
+    private var layout: TrackLayout {
+        TrackLayout(music: music, clipLength: clipLength, clipCount: clipCount)
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let width = geometry.size.width
+            Canvas { context, size in
+                draw(in: &context, size: size)
+            }
+            .contentShape(.rect)
+            .gesture(dragGesture(width: width))
+            .simultaneousGesture(pinchGesture(width: width))
+            .accessibilityElement(children: .ignore)
+            .accessibilityChildren { accessibilityTracks }
+        }
+        .frame(height: Self.height)
+        .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
+        // Keeps the playhead on screen while playing, until the user scrolls away.
+        .onChange(of: player.time) { _, time in
+            guard player.isPlaying, isFollowing else { return }
+            if time > viewport.start + viewport.visibleDuration * 0.9 || time < viewport.start {
+                viewport.scroll(toStart: time - viewport.visibleDuration * 0.1)
+            }
+        }
+    }
+
+    // MARK: - Drawing
+
+    private func x(_ time: Double, width: CGFloat) -> CGFloat {
+        CGFloat((time - viewport.start) / viewport.visibleDuration) * width
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        let width = size.width
+        let layout = layout
+        let pointsPerSecond = Double(width) / viewport.visibleDuration
+        let clipsTop = Self.rulerHeight + Self.gap
+        let songTop = clipsTop + Self.clipsHeight + Self.gap
+        let accent = theme.accentColor
+
+        drawRuler(in: &context, width: width, pointsPerSecond: pointsPerSecond)
+
+        // Lanes behind both tracks.
+        for (top, height) in [(clipsTop, Self.clipsHeight), (songTop, Self.songHeight)] {
+            context.fill(Path(roundedRect: CGRect(x: 0, y: top, width: width, height: height), cornerRadius: 6), with: .color(.secondary.opacity(0.08)))
+        }
+
+        // Black before the clips start.
+        if layout.clipsStart > 0 {
+            let rect = CGRect(x: x(0, width: width), y: clipsTop, width: x(layout.clipsStart, width: width) - x(0, width: width), height: Self.clipsHeight)
+            context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(.black.opacity(0.85)))
+        }
+
+        // The clips as one block, with a mark at each cut.
+        let clipsRect = CGRect(
+            x: x(layout.clipsStart, width: width), y: clipsTop,
+            width: max(2, CGFloat(layout.clipsDuration * pointsPerSecond)), height: Self.clipsHeight
+        )
+        context.fill(Path(roundedRect: clipsRect, cornerRadius: 6), with: .color(accent))
+        drawCuts(in: &context, width: width, top: clipsTop, pointsPerSecond: pointsPerSecond, layout: layout)
+
+        drawSong(in: &context, width: width, top: songTop, pointsPerSecond: pointsPerSecond, layout: layout)
+
+        // After the video ends nothing plays, so it's dimmed.
+        let endX = x(layout.videoDuration, width: width)
+        if endX < width {
+            context.fill(Path(CGRect(x: endX, y: clipsTop, width: width - endX, height: songTop + Self.songHeight - clipsTop)), with: .color(theme.canvas.opacity(0.55)))
+        }
+
+        // Where the clips start, drawn down through the waveform to line up with a beat.
+        let startX = x(layout.clipsStart, width: width)
+        context.fill(Path(CGRect(x: startX - 1, y: clipsTop, width: 2, height: songTop + Self.songHeight - clipsTop)), with: .color(accent))
+
+        // The playhead, with its handle on the ruler.
+        let playX = x(player.time, width: width)
+        if playX >= -10, playX <= width + 10 {
+            context.fill(Path(CGRect(x: playX - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
+            var handle = Path()
+            handle.move(to: CGPoint(x: playX - 7, y: 0))
+            handle.addLine(to: CGPoint(x: playX + 7, y: 0))
+            handle.addLine(to: CGPoint(x: playX + 7, y: 10))
+            handle.addLine(to: CGPoint(x: playX, y: 17))
+            handle.addLine(to: CGPoint(x: playX - 7, y: 10))
+            handle.closeSubpath()
+            context.fill(handle, with: .color(.primary))
+        }
+    }
+
+    private func drawRuler(in context: inout GraphicsContext, width: CGFloat, pointsPerSecond: Double) {
+        let step = RulerScale.step(visibleDuration: viewport.visibleDuration, width: Double(width))
+        let minor = step / 5
+        var tick = (viewport.start / minor).rounded(.down) * minor
+        while tick <= viewport.end + minor {
+            let tickX = x(tick, width: width)
+            let isMajor = abs((tick / step).rounded() - tick / step) < 0.001
+            let height: CGFloat = isMajor ? 8 : 4
+            context.fill(Path(CGRect(x: tickX, y: Self.rulerHeight - height, width: 1, height: height)), with: .color(.secondary.opacity(tick < 0 ? 0.3 : 0.7)))
+            if isMajor, tick >= -0.0001 {
+                context.draw(
+                    Text(RulerScale.label(max(0, tick), step: step)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary),
+                    at: CGPoint(x: tickX + 3, y: 7), anchor: .leading
+                )
+            }
+            tick += minor
+        }
+    }
+
+    /// Every cut where there's room to see it. Zoomed out, only every nth is drawn, so a
+    /// year of clips reads as a rhythm rather than a solid block of lines.
+    private func drawCuts(in context: inout GraphicsContext, width: CGFloat, top: CGFloat, pointsPerSecond: Double, layout: TrackLayout) {
+        guard clipCount > 1, clipLength > 0 else { return }
+        let spacing = clipLength * pointsPerSecond
+        var stride = 1
+        while Double(stride) * spacing < 6 { stride *= 2 }
+        let first = max(1, Int(((viewport.start - layout.clipsStart) / clipLength).rounded(.down)))
+        let last = min(clipCount - 1, Int(((viewport.end - layout.clipsStart) / clipLength).rounded(.up)))
+        guard first <= last else { return }
+        let opacity = stride == 1 ? 0.9 : 0.5
+        var index = (first / stride) * stride
+        if index < 1 { index = stride }
+        while index <= last {
+            let cutX = x(layout.clipsStart + Double(index) * clipLength, width: width)
+            context.fill(Path(CGRect(x: cutX - 0.5, y: top + 4, width: 1, height: Self.clipsHeight - 8)), with: .color(theme.canvas.opacity(opacity)))
+            index += stride
+        }
+    }
+
+    private func drawSong(in context: inout GraphicsContext, width: CGFloat, top: CGFloat, pointsPerSecond: Double, layout: TrackLayout) {
+        guard let songDuration = layout.songDuration else { return }
+        let songStart = x(layout.songOffset, width: width)
+        let songEnd = x(layout.songOffset + songDuration, width: width)
+        let songRect = CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: Self.songHeight)
+        context.fill(Path(roundedRect: songRect, cornerRadius: 6), with: .color(.secondary.opacity(0.18)))
+
+        // The parts of the video without music.
+        for range in layout.silentRanges {
+            let left = max(0, x(range.lowerBound, width: width))
+            let right = min(width, x(range.upperBound, width: width))
+            guard right > left else { continue }
+            context.fill(Path(CGRect(x: left, y: top, width: right - left, height: Self.songHeight)), with: .color(.secondary.opacity(0.14)))
+            if right - left > 70 {
+                context.draw(Text("No music").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: (left + right) / 2, y: top + Self.songHeight / 2))
+            }
+        }
+
+        guard let waveform else {
+            context.draw(Text("Loading waveform…").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: max(songStart, 0) + 70, y: top + Self.songHeight / 2))
+            return
+        }
+        let column: CGFloat = 2
+        let secondsPerColumn = Double(column) / pointsPerSecond
+        var columnX = max(0, songStart)
+        let middle = top + Self.songHeight / 2
+        while columnX < min(width, songEnd) {
+            let videoTime = viewport.start + Double(columnX) / pointsPerSecond
+            let songTime = videoTime - layout.songOffset
+            let amplitude = CGFloat(waveform.peak(from: songTime, to: songTime + secondsPerColumn))
+            let barHeight = max(1, amplitude * (Self.songHeight - 10))
+            // The cut-off start, and anything past the video's end, isn't heard.
+            let isHeard = videoTime >= 0 && videoTime <= layout.videoDuration
+            context.fill(
+                Path(CGRect(x: columnX, y: middle - barHeight / 2, width: column - 0.5, height: barHeight)),
+                with: .color(.primary.opacity(isHeard ? 0.7 : 0.2))
+            )
+            columnX += column
+        }
+    }
+
+    // MARK: - Gestures
+
+    private func time(atX x: CGFloat, width: CGFloat) -> Double {
+        viewport.start + Double(x / width) * viewport.visibleDuration
+    }
+
+    private func dragGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let pointsPerSecond = Double(width) / viewport.visibleDuration
+                if drag == nil { drag = Drag(mode: mode(at: value.startLocation, width: width), clipsStart: music.clipsStart, songOffset: music.songOffset, viewStart: viewport.start) }
+                guard let drag else { return }
+                let moved = Double(value.translation.width) / pointsPerSecond
+                switch drag.mode {
+                case .scrub:
+                    player.seek(to: time(atX: value.location.x, width: width))
+                case .scroll:
+                    guard abs(value.translation.width) > 3 else { return }
+                    isFollowing = false
+                    viewport.scroll(toStart: drag.viewStart - moved)
+                case .clips:
+                    var start = max(0, drag.clipsStart + moved)
+                    // Snaps to a strong beat in the song when one is very close.
+                    if let waveform, music.song != nil,
+                       let peak = waveform.strongPeak(near: start - music.songOffset, tolerance: min(0.08, max(0.02, 8 / pointsPerSecond))) {
+                        start = max(0, peak + music.songOffset)
+                        if !isSnapped { snapCount += 1 }
+                        isSnapped = true
+                    } else {
+                        isSnapped = false
+                    }
+                    music.clipsStart = start
+                case .song:
+                    var layout = layout
+                    layout.setSongOffset(drag.songOffset + moved)
+                    music.songOffset = layout.songOffset
+                }
+            }
+            .onEnded { value in
+                defer {
+                    drag = nil
+                    isSnapped = false
+                }
+                guard let drag else { return }
+                switch drag.mode {
+                case .scroll:
+                    // A tap on the ruler moves the playhead there.
+                    if abs(value.translation.width) <= 3, value.startLocation.y <= Self.rulerHeight {
+                        player.seek(to: time(atX: value.location.x, width: width))
+                    }
+                case .clips, .song:
+                    var layout = layout
+                    let shift = layout.closeGap()
+                    layout.apply(to: &music)
+                    onCommit(shift)
+                case .scrub:
+                    break
+                }
+            }
+    }
+
+    /// What a drag starting at `point` does: the playhead's handle scrubs, a track moves
+    /// that track, and anywhere else scrolls.
+    private func mode(at point: CGPoint, width: CGFloat) -> Mode {
+        let layout = layout
+        let clipsTop = Self.rulerHeight + Self.gap
+        let songTop = clipsTop + Self.clipsHeight + Self.gap
+        let time = time(atX: point.x, width: width)
+        if point.y <= Self.rulerHeight + 4 {
+            return abs(point.x - x(player.time, width: width)) <= 22 ? .scrub : .scroll
+        }
+        if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.videoDuration {
+            return .clips
+        }
+        if point.y >= songTop, let songDuration = layout.songDuration,
+           time >= layout.songOffset, time <= layout.songOffset + songDuration {
+            return .song
+        }
+        return .scroll
+    }
+
+    /// Zooms around the fingers.
+    private func pinchGesture(width: CGFloat) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                if pinchStart == nil { pinchStart = viewport }
+                guard var start = pinchStart else { return }
+                let anchor = start.start + Double(value.startLocation.x / width) * start.visibleDuration
+                start.zoom(by: value.magnification, around: anchor)
+                viewport = start
+                isFollowing = false
+            }
+            .onEnded { _ in pinchStart = nil }
+    }
+
+    // MARK: - VoiceOver
+
+    /// The tracks and playhead as adjustable elements, as the canvas has no parts of its own.
+    @ViewBuilder
+    private var accessibilityTracks: some View {
+        let layout = layout
+        Color.clear
+            .accessibilityElement()
+            .accessibilityLabel("Playhead")
+            .accessibilityValue(Self.spoken(player.time))
+            .accessibilityAdjustableAction { direction in
+                player.seek(to: player.time + (direction == .increment ? 1 : -1))
+            }
+        Color.clear
+            .accessibilityElement()
+            .accessibilityLabel("Clips")
+            .accessibilityValue(String(localized: "Start at \(Self.spoken(layout.clipsStart))"))
+            .accessibilityHint("Swipe up or down to move the clips by a tenth of a second.")
+            .accessibilityAdjustableAction { direction in
+                var layout = layout
+                layout.nudgeClips(by: direction == .increment ? 0.1 : -0.1)
+                layout.apply(to: &music)
+                onCommit(0)
+            }
+        if music.song != nil {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel("Song")
+                .accessibilityValue(layout.songOffset < 0
+                    ? String(localized: "Starts \(Self.spoken(-layout.songOffset)) into the song")
+                    : String(localized: "Starts at \(Self.spoken(layout.songOffset))"))
+                .accessibilityHint("Swipe up or down to move the song by a tenth of a second.")
+                .accessibilityAdjustableAction { direction in
+                    var layout = layout
+                    layout.setSongOffset(layout.songOffset + (direction == .increment ? 0.1 : -0.1))
+                    let shift = layout.closeGap()
+                    layout.apply(to: &music)
+                    onCommit(shift)
+                }
+        }
+    }
+
+    static func spoken(_ seconds: Double) -> String {
+        Duration.seconds(max(0, seconds)).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1, fractionalSecondsLength: 2)))
+    }
+}
+
+/// The whole video in miniature, whatever the zoom: both tracks, the part without music,
+/// the playhead and the part shown above. Drag the highlight to scroll, tap to jump,
+/// double-tap to fit. Only the view changes here, never the tracks.
+struct TimelineOverview: View {
+    let layout: TrackLayout
+    let time: Double
+    @Binding var viewport: TimelineViewport
+    @Binding var isFollowing: Bool
+    /// Zooms by a factor, around the playhead if it's on screen, otherwise the centre.
+    let zoom: (Double) -> Void
+
+    @Environment(\.appTheme) private var theme
+    @State private var dragOffset: Double?
+
+    private static let minimumHighlight = 0.08
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 4) {
+                RepeatingButton("Zoom Out", systemImage: "minus.magnifyingglass") { zoom(1 / 1.25) }
+                GeometryReader { geometry in
+                    let width = geometry.size.width
+                    Canvas { context, size in draw(in: &context, size: size) }
+                        .contentShape(.rect)
+                        .gesture(dragGesture(width: width))
+                        .simultaneousGesture(TapGesture(count: 2).onEnded {
+                            viewport.fit()
+                            isFollowing = true
+                        })
+                        .accessibilityElement()
+                        .accessibilityLabel("Overview")
+                        .accessibilityValue(String(localized: "Showing \(MusicTimelineView.spoken(viewport.start)) to \(MusicTimelineView.spoken(min(viewport.end, layout.videoDuration))) of \(MusicTimelineView.spoken(layout.videoDuration))"))
+                        .accessibilityHint("Swipe up or down to scroll. Double-tap to show the whole video.")
+                        .accessibilityAdjustableAction { direction in
+                            viewport.scroll(toStart: viewport.start + viewport.visibleDuration * (direction == .increment ? 0.5 : -0.5))
+                        }
+                        .accessibilityAction(named: "Show Whole Video") { viewport.fit() }
+                }
+                RepeatingButton("Zoom In", systemImage: "plus.magnifyingglass") { zoom(1.25) }
+            }
+            .frame(height: 36)
+            HStack {
+                Text(RulerScale.label(0, step: 1))
+                Spacer()
+                Text(RulerScale.label(layout.videoDuration, step: 1))
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 44)
+            .accessibilityHidden(true)
+        }
+    }
+
+    private func draw(in context: inout GraphicsContext, size: CGSize) {
+        let total = max(layout.videoDuration, 0.001)
+        func x(_ time: Double) -> CGFloat { CGFloat(min(max(time / total, 0), 1)) * size.width }
+        let half = size.height / 2
+        context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 6), with: .color(.secondary.opacity(0.1)))
+        // Clips on top, black before they start.
+        if layout.clipsStart > 0 {
+            context.fill(Path(CGRect(x: 0, y: 4, width: x(layout.clipsStart), height: half - 6)), with: .color(.black.opacity(0.85)))
+        }
+        context.fill(Path(CGRect(x: x(layout.clipsStart), y: 4, width: x(total) - x(layout.clipsStart), height: half - 6)), with: .color(theme.accentColor))
+        // The song underneath, where it's heard.
+        if let music = layout.musicRange {
+            context.fill(Path(CGRect(x: x(music.lowerBound), y: half + 2, width: x(music.upperBound) - x(music.lowerBound), height: half - 6)), with: .color(.primary.opacity(0.45)))
+        }
+        for range in layout.silentRanges {
+            context.fill(Path(CGRect(x: x(range.lowerBound), y: half + 2, width: x(range.upperBound) - x(range.lowerBound), height: half - 6)), with: .color(.secondary.opacity(0.15)))
+        }
+        // What's shown above.
+        let highlight = viewport.highlight(minimumWidth: Self.minimumHighlight)
+        let rect = CGRect(x: CGFloat(highlight.start) * size.width, y: 0, width: CGFloat(highlight.width) * size.width, height: size.height)
+        context.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(.primary.opacity(0.12)))
+        context.stroke(Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 5), with: .color(.primary.opacity(0.8)), lineWidth: 2)
+        // The playhead.
+        context.fill(Path(CGRect(x: x(time) - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
+    }
+
+    private func dragGesture(width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                let total = max(layout.videoDuration, 0.001)
+                let highlight = viewport.highlight(minimumWidth: Self.minimumHighlight)
+                let startFraction = Double(value.startLocation.x / width)
+                if dragOffset == nil {
+                    // Grabbing the highlight keeps it under the finger; elsewhere jumps there.
+                    let inside = startFraction >= highlight.start && startFraction <= highlight.start + highlight.width
+                    dragOffset = inside ? startFraction - (highlight.start + highlight.width / 2) : 0
+                }
+                let centre = (Double(value.location.x / width) - (dragOffset ?? 0)) * total
+                viewport.centre(on: centre)
+                isFollowing = false
+            }
+            .onEnded { _ in dragOffset = nil }
+    }
+}
+
+/// A button that repeats while held, for zooming.
+struct RepeatingButton: View {
+    let title: LocalizedStringKey
+    let systemImage: String
+    let action: () -> Void
+    @State private var repeatTask: Task<Void, Never>?
+
+    init(_ title: LocalizedStringKey, systemImage: String, action: @escaping () -> Void) {
+        self.title = title
+        self.systemImage = systemImage
+        self.action = action
+    }
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.title3)
+            .foregroundStyle(.tint)
+            .frame(width: 40, height: 36)
+            .contentShape(.rect)
+            .gesture(
+                DragGesture(minimumDistance: 0)
+                    .onChanged { _ in
+                        guard repeatTask == nil else { return }
+                        action()
+                        repeatTask = Task {
+                            try? await Task.sleep(for: .milliseconds(400))
+                            while !Task.isCancelled {
+                                action()
+                                try? await Task.sleep(for: .milliseconds(70))
+                            }
+                        }
+                    }
+                    .onEnded { _ in
+                        repeatTask?.cancel()
+                        repeatTask = nil
+                    }
+            )
+            .accessibilityElement()
+            .accessibilityLabel(title)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { action() }
+    }
+}

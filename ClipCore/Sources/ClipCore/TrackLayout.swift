@@ -1,0 +1,258 @@
+import Foundation
+
+/// Where the clips and the song sit against the finished video, in seconds.
+///
+/// The video runs from 0 to the end of the last clip; the music stops there too. The song
+/// can start later (positive offset) or have its start cut off (negative offset), and the
+/// clips can start later, with black before them. At least one of the two always starts
+/// at 0:00.
+public struct TrackLayout: Hashable, Sendable {
+    public var clipsStart: Double
+    public var songOffset: Double
+    public var clipsDuration: Double
+    /// Nil when there's no song.
+    public var songDuration: Double?
+
+    public init(clipsStart: Double, songOffset: Double, clipsDuration: Double, songDuration: Double?) {
+        self.clipsStart = max(0, clipsStart)
+        self.songOffset = songOffset
+        self.clipsDuration = max(0, clipsDuration)
+        self.songDuration = songDuration
+    }
+
+    public init(music: MusicSettings, clipLength: Double, clipCount: Int) {
+        self.init(
+            clipsStart: music.clipsStart,
+            songOffset: music.songOffset,
+            clipsDuration: clipLength * Double(clipCount),
+            songDuration: music.song?.duration
+        )
+    }
+
+    /// The video ends when the last clip ends.
+    public var videoDuration: Double { clipsStart + clipsDuration }
+
+    /// When the music is heard, in video time, or nil with no song or none of it inside
+    /// the video.
+    public var musicRange: ClosedRange<Double>? {
+        guard let songDuration else { return nil }
+        let start = max(0, songOffset)
+        let end = min(videoDuration, songOffset + songDuration)
+        return end > start ? start...end : nil
+    }
+
+    /// Seconds cut off the song's start, kept faintly visible and never removed from the file.
+    public var trimmedSongStart: Double { max(0, -songOffset) }
+
+    /// When the song runs out, in video time, if that's before the video ends.
+    public var musicEndsEarly: Double? {
+        guard let songDuration else { return nil }
+        let end = songOffset + songDuration
+        return end < videoDuration ? max(0, end) : nil
+    }
+
+    /// The parts of the video with no music: before a late-starting song, and after a
+    /// song that ends early. Empty when there's no song at all.
+    public var silentRanges: [ClosedRange<Double>] {
+        guard songDuration != nil else { return [] }
+        guard let music = musicRange else { return [0...videoDuration] }
+        var ranges: [ClosedRange<Double>] = []
+        if music.lowerBound > 0 { ranges.append(0...music.lowerBound) }
+        if music.upperBound < videoDuration { ranges.append(music.upperBound...videoDuration) }
+        return ranges
+    }
+
+    /// Closes any gap before both tracks by moving them back together, keeping them lined
+    /// up with each other. Returns how far they moved, so a playhead can follow.
+    @discardableResult
+    public mutating func closeGap() -> Double {
+        guard songDuration != nil else {
+            let shift = clipsStart
+            clipsStart = 0
+            return shift
+        }
+        let shift = min(clipsStart, songOffset)
+        guard shift > 0 else { return 0 }
+        clipsStart -= shift
+        songOffset -= shift
+        return shift
+    }
+
+    /// Moves the clips against the music by `delta` seconds. Clips can't start before
+    /// 0:00, so moving them earlier from there moves the song later instead, which lines
+    /// them up the same way.
+    public mutating func nudgeClips(by delta: Double) {
+        let target = clipsStart + delta
+        if target >= 0 || songDuration == nil {
+            clipsStart = max(0, target)
+        } else {
+            clipsStart = 0
+            songOffset -= target
+        }
+        closeGap()
+    }
+
+    /// Drags keep the song from leaving the video entirely, so it can always be dragged back.
+    public mutating func setSongOffset(_ offset: Double, minimumOverlap: Double = 0.5) {
+        guard let songDuration else { return }
+        let lowest = -(songDuration - minimumOverlap)
+        let highest = max(0, videoDuration - minimumOverlap)
+        songOffset = min(max(offset, lowest), highest)
+    }
+
+    public func apply(to music: inout MusicSettings) {
+        music.clipsStart = clipsStart
+        music.songOffset = songOffset
+    }
+}
+
+/// The part of the timeline on screen: where it starts and how much it shows.
+public struct TimelineViewport: Hashable, Sendable {
+    public private(set) var start: Double
+    public private(set) var visibleDuration: Double
+    public private(set) var total: Double
+    /// How far left of 0:00 it can scroll: the cut-off start of a song, shown faintly.
+    public private(set) var lowerBound: Double = 0
+
+    /// The closest zoom: a second and a half across the screen, enough to place a cut to
+    /// a hundredth of a second.
+    public static let minimumVisible = 1.5
+
+    public init(total: Double) {
+        self.total = max(total, Self.minimumVisible)
+        start = 0
+        visibleDuration = self.total
+    }
+
+    public var end: Double { start + visibleDuration }
+
+    /// The video changed length: stays where it was where possible. `lowerBound` is 0
+    /// or the (negative) time the song's cut-off start reaches back to.
+    public mutating func setTotal(_ newTotal: Double, lowerBound newLower: Double = 0) {
+        let wasFitted = start == 0 && visibleDuration >= total - 0.0001
+        total = max(newTotal, Self.minimumVisible)
+        lowerBound = min(0, newLower)
+        if wasFitted { fit() } else { clamp() }
+    }
+
+    private var span: Double { total - lowerBound }
+
+    /// The whole video on screen.
+    public mutating func fit() {
+        start = 0
+        visibleDuration = total
+    }
+
+    /// Scales the view by `factor` (above 1 zooms in), keeping `anchor` (a time) where it is.
+    public mutating func zoom(by factor: Double, around anchor: Double) {
+        guard factor > 0 else { return }
+        let fraction = visibleDuration > 0 ? (anchor - start) / visibleDuration : 0.5
+        visibleDuration = min(max(visibleDuration / factor, Self.minimumVisible), span)
+        start = anchor - fraction * visibleDuration
+        clamp()
+    }
+
+    /// Shows `duration` seconds centred on `time`.
+    public mutating func show(_ time: Double, visible duration: Double) {
+        visibleDuration = min(max(duration, Self.minimumVisible), span)
+        start = time - visibleDuration / 2
+        clamp()
+    }
+
+    public mutating func scroll(toStart newStart: Double) {
+        start = newStart
+        clamp()
+    }
+
+    /// Centres `time` without zooming, as tapping the overview does.
+    public mutating func centre(on time: Double) {
+        scroll(toStart: time - visibleDuration / 2)
+    }
+
+    public func contains(_ time: Double) -> Bool { time >= start && time <= end }
+
+    /// The highlighted part of the overview, as fractions of its width. Never narrower
+    /// than `minimumWidth`, so it can always be dragged.
+    public func highlight(minimumWidth: Double) -> (start: Double, width: Double) {
+        let visibleInVideo = max(0, min(end, total) - max(start, 0))
+        let width = min(1, max(visibleInVideo / total, min(minimumWidth, 1)))
+        let centre = (max(start, 0) + visibleInVideo / 2) / total
+        let left = min(max(centre - width / 2, 0), 1 - width)
+        return (left, width)
+    }
+
+    private mutating func clamp() {
+        visibleDuration = min(max(visibleDuration, Self.minimumVisible), span)
+        start = min(max(start, lowerBound), total - visibleDuration)
+    }
+}
+
+/// The ruler's tick spacing and labels for a zoom level.
+public enum RulerScale {
+    private static let steps: [Double] = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200]
+
+    /// The labelled step, chosen so labels sit at least `minimumSpacing` points apart.
+    public static func step(visibleDuration: Double, width: Double, minimumSpacing: Double = 64) -> Double {
+        guard width > 0, visibleDuration > 0 else { return 1 }
+        let pointsPerSecond = width / visibleDuration
+        return steps.first { $0 * pointsPerSecond >= minimumSpacing } ?? steps.last!
+    }
+
+    /// "1:05" for whole seconds, "0:01.5" or "0:01.25" for finer steps.
+    public static func label(_ time: Double, step: Double) -> String {
+        let digits = step >= 1 ? 0 : (step >= 0.1 ? 1 : 2)
+        let scale = pow(10, Double(digits))
+        let rounded = (time * scale).rounded() / scale
+        let minutes = Int(rounded) / 60
+        let seconds = rounded - Double(minutes * 60)
+        let secondsText = String(format: digits == 0 ? "%02.0f" : "%0\(3 + digits).\(digits)f", seconds)
+        return "\(minutes):\(secondsText)"
+    }
+}
+
+/// A song's loudness over time, for drawing and for snapping to beats.
+public struct Waveform: Hashable, Codable, Sendable {
+    /// The loudest sample in each bucket, 0...1.
+    public let peaks: [Float]
+    public let bucketsPerSecond: Double
+
+    public init(peaks: [Float], bucketsPerSecond: Double) {
+        self.peaks = peaks
+        self.bucketsPerSecond = bucketsPerSecond
+    }
+
+    public var duration: Double { Double(peaks.count) / bucketsPerSecond }
+
+    /// The loudest bucket in a stretch of the song, for drawing at any zoom.
+    public func peak(from start: Double, to end: Double) -> Float {
+        let first = max(0, Int(start * bucketsPerSecond))
+        let last = min(peaks.count, Int((end * bucketsPerSecond).rounded(.up)))
+        guard first < last else { return first < peaks.count ? peaks[first] : 0 }
+        return peaks[first..<last].max() ?? 0
+    }
+
+    /// A strong hit (a drum, a downbeat) within `tolerance` seconds of `time` in the song,
+    /// if there is one: a local peak at least `strength` of the song's loudest and well
+    /// above what comes just before it. Nil means stay where the user put it.
+    public func strongPeak(near time: Double, tolerance: Double = 0.06, strength: Float = 0.6) -> Double? {
+        guard let loudest = peaks.max(), loudest > 0 else { return nil }
+        let lower = max(1, Int(((time - tolerance) * bucketsPerSecond).rounded(.down)))
+        let upper = min(peaks.count - 2, Int(((time + tolerance) * bucketsPerSecond).rounded(.up)))
+        guard lower <= upper else { return nil }
+        var best: (index: Int, value: Float)?
+        let lookBack = max(2, Int(0.05 * bucketsPerSecond))
+        for index in lower...upper {
+            let value = peaks[index]
+            guard value >= loudest * strength, value >= peaks[index - 1], value >= peaks[index + 1] else { continue }
+            // An onset: clearly louder than the moment before it.
+            let before = peaks[max(0, index - lookBack)..<index]
+            let quiet = before.reduce(0, +) / Float(max(1, before.count))
+            guard value > quiet * 1.5 else { continue }
+            if best == nil || abs(Double(index) / bucketsPerSecond - time) < abs(Double(best!.index) / bucketsPerSecond - time) {
+                best = (index, value)
+            }
+        }
+        // The start of the hit's bucket, where the sound begins.
+        return best.map { Double($0.index) / bucketsPerSecond }
+    }
+}

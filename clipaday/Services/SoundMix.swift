@@ -95,6 +95,9 @@ nonisolated enum SoundMix {
         let startFrame: Int
         /// Its own level times the export's clip sound.
         let volume: Float
+        /// The stretch of `url` to use. Nil for a cached clip sound, used whole; the music
+        /// preview reads straight from the original instead, to start playing sooner.
+        var sourceRange: (start: Double, duration: Double)?
     }
 
     private static let log = Logger(subsystem: "clipaday", category: "export")
@@ -117,6 +120,13 @@ nonisolated enum SoundMix {
                 let start = CMTime(value: CMTimeValue(clip.startFrame), timescale: CMTimeScale(ExportSettings.framesPerSecond))
                 guard start < duration else { continue }
                 var range = try await source.load(.timeRange)
+                if let part = clip.sourceRange {
+                    range = CMTimeRange(
+                        start: CMTime(seconds: part.start, preferredTimescale: 48_000),
+                        duration: CMTimeMinimum(CMTime(seconds: part.duration, preferredTimescale: 48_000), range.end - CMTime(seconds: part.start, preferredTimescale: 48_000))
+                    )
+                    guard range.duration > .zero else { continue }
+                }
                 range.duration = CMTimeMinimum(range.duration, duration - start)
                 try track.insertTimeRange(range, of: source, at: start)
                 input.setVolume(clip.volume, at: start)

@@ -95,6 +95,8 @@ Do not add third-party dependencies without asking.
 
 ### Music
 - A song is always the user's own file. Never alter it: trimming its start, delaying it and cutting it off at the video's end are all done in the mix.
+- Track positions live in `TrackLayout` (ClipCore): `clipsStart` (black before it) and `songOffset` (negative cuts off the song's start, positive starts it later). The video ends when the last clip does, and the music stops there. At least one track starts at 0:00: `closeGap()` moves both back together after a drag. Songs shorter than the video are allowed; never loop the song or change the clip length for it.
+- Dragging and zooming only redraw the visible part of the timeline (cuts and waveform columns on screen), so a year of clips stays smooth. The preview's sound is rebuilt when a drag ends, not during it.
 - With a BPM, clip length is `beats × 60 / BPM` (`Tempo`), stored exactly, never rounded to a tenth.
 
 ### Video export
@@ -172,6 +174,9 @@ Do not add third-party dependencies without asking.
   - An optional BPM (20–300, the user's decimal style) with a "?" popover and a "Look up this song's BPM" search in an in-app browser.
   - Clip length is one stored value (`AppSettings.exportClipLength`) shown by both screens' sliders (`ClipLengthControl`). With a BPM it steps in whole beats, "2 beats · 1.04s"; a new tempo moves it to the nearest beat and says so; removing it rounds to a tenth. The exact value is stored.
   - `MusicSettings` (song, BPM, track positions, clip sound) is saved as JSON in `AppSettings.musicSettings`. `Song.knownBPM` is there for built-in songs later.
+  - Timeline (`MusicTimelineView`, pinned above the form once a song is added): the clips as one block with a mark per cut (every nth when zoomed out), the song's waveform (`WaveformService`, read off the main thread and cached), a ruler that labels from minutes to hundredths, and an overview bar (`TimelineOverview`) with both tracks in miniature, the part without music, the playhead and a draggable highlight. Zoom with the magnifier buttons (hold to repeat; around the playhead if visible), pinch, or double-tap the bar to fit, which is also the opening view.
+  - Playback (`TimelinePlayer`) plays the export's own mix from `SoundMix`, with the clip at the playhead shown beside it, and follows the playhead until the user scrolls.
+  - Start Clips Here (works while playing; zooms in on the start once playback stops), ±0.01 s buttons, snapping to a strong waveform peak with a light haptic, a Clip Sound level (default 20% with music, 100% without, times each clip's own), and a neutral note when the song ends before the video.
 
 ### Phase 2: safe to rely on
 - [ ] iCloud backup and sync (built; needs a test across two devices)
@@ -218,6 +223,15 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [ ] Web viewer
 
 Do not build ahead for Phase 4 beyond keeping the shared package free of UI code.
+
+## Future ideas (out of scope for now)
+
+- Built-in songs with a known BPM, at the top of the Add Music screen (`Song.knownBPM` is ready for them)
+- Creative fades between clips or on the music
+- Title cards or intro clips
+- Looping a song that's shorter than the video
+- Tap tempo
+- Automatic BPM detection
 
 ## Pricing (proposed, not final)
 
