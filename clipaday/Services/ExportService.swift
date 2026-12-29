@@ -39,6 +39,11 @@ nonisolated struct SoundPlan: Sendable {
     /// The level for every clip's own sound in this video, times each clip's own.
     var clipSound: SoundLevel = .full
     var music: MusicPlacement?
+    /// Seconds of black after the last clip, with the music carrying on.
+    var endPadding: Double = 0
+
+    /// Frames of black after the last clip.
+    var tailFrames: Int { Int((max(0, endPadding) * Double(ExportSettings.framesPerSecond)).rounded()) }
 }
 
 /// A song placed against the video.
@@ -47,6 +52,8 @@ nonisolated struct MusicPlacement: Sendable {
     /// Where the song's beginning sits in the video, in seconds. Negative when its
     /// start is cut off; positive when it starts later.
     var offset: Double
+    /// The song's level in the mix.
+    var volume: Float = 1
 }
 
 /// The date drawn on a clip: an optional year line, then the day (with its month if on).
@@ -131,7 +138,10 @@ nonisolated enum ExportService {
             await progress(Double(index + 1) / Double(items.count) * 0.92)
         }
 
-        let duration = CMTime(value: CMTimeValue(timeline.totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
+        if sound.tailFrames > 0 {
+            segments.append(try await blackSegment(frames: sound.tailFrames, settings: settings))
+        }
+        let duration = CMTime(value: CMTimeValue(timeline.totalFrames + sound.tailFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
         var mixed: URL?
         if !clipSounds.isEmpty || sound.music != nil {
             do {
@@ -186,7 +196,7 @@ nonisolated enum ExportService {
         return url
     }
 
-    /// Black frames before the clips start, when they're moved later.
+    /// Black frames before the clips start, or after they end, when the user moves them.
     private static func blackSegment(frames: Int, settings: ExportSettings) async throws -> URL {
         let key = "black|\(frames)|\(settings.ratio.rawValue)|\(ExportSettings.framesPerSecond)"
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()

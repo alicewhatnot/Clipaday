@@ -101,6 +101,14 @@ struct MusicSettingsTests {
         #expect(try JSONDecoder().decode(MusicSettings.self, from: data) == music)
     }
 
+    @Test func readsSettingsSavedBeforeNewerKeys() throws {
+        let old = #"{"songOffset":-2,"clipsStart":1,"clipSound":{"isMuted":false,"volume":0.2}}"#
+        let music = try JSONDecoder().decode(MusicSettings.self, from: Data(old.utf8))
+        #expect(music.clipsStart == 1)
+        #expect(music.musicSound == .full)
+        #expect(music.endPadding == 0)
+    }
+
     @Test func builtInSongsCarryTheirTempo() {
         var music = MusicSettings()
         music.setSong(Song(path: "b.m4a", title: nil, artist: nil, fileName: "b.m4a", duration: 100, knownBPM: 100))

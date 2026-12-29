@@ -69,9 +69,11 @@ final class TimelinePlayer {
         }
         var placement: MusicPlacement?
         if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            placement = MusicPlacement(url: url, offset: music.songOffset)
+            placement = MusicPlacement(url: url, offset: music.songOffset, volume: Float(music.musicSound.effective))
         }
-        let total = CMTime(value: CMTimeValue(timeline.totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
+        let tailFrames = Int((music.endPadding * Double(ExportSettings.framesPerSecond)).rounded())
+        let totalFrames = timeline.totalFrames + tailFrames
+        let total = CMTime(value: CMTimeValue(totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
         guard let (composition, mix) = try? await SoundMix.build(clips: clips, music: placement, duration: total),
               id == buildID else { return }
 
@@ -80,7 +82,7 @@ final class TimelinePlayer {
         // Silence still has to run for the whole video, even with no sound at all.
         item.forwardPlaybackEndTime = total
         player.replaceCurrentItem(with: item)
-        duration = timeline.duration
+        duration = Double(totalFrames) / Double(ExportSettings.framesPerSecond)
         await player.seek(to: CMTime(seconds: min(resumeAt, duration), preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
         time = min(resumeAt, duration)
         if wasPlaying { player.play() }
@@ -112,7 +114,7 @@ final class TimelinePlayer {
         let item = items[index]
         Task {
             let image: UIImage? = switch item.kind {
-            case .video: await ThumbnailService.thumbnail(forVideoAt: item.mediaURL, maxPixelSize: 400)
+            case .video: await ThumbnailService.thumbnail(forVideoAt: item.mediaURL, maxPixelSize: 900)
             case .photo, .livePhoto: await Self.still(item.mediaURL)
             }
             if let image { posters[index] = image }
@@ -122,7 +124,7 @@ final class TimelinePlayer {
 
     @concurrent
     private static func still(_ url: URL) async -> UIImage? {
-        ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 400)
+        ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 900)
     }
 
     private func sourceDuration(of url: URL) async -> Double {

@@ -54,6 +54,26 @@ struct TrackLayoutTests {
         #expect(min(layout.clipsStart, layout.songOffset) <= 0.000_000_001)
     }
 
+    @Test func endDefaultsToTheLastClipAndCanRunOn() {
+        var layout = TrackLayout(clipsStart: 1, songOffset: 0, clipsDuration: 10, songDuration: 30)
+        #expect(layout.videoDuration == 11)
+        layout.setEnd(14.5)
+        #expect(layout.endPadding == 3.5)
+        #expect(layout.videoDuration == 14.5)
+        #expect(layout.musicRange == 0...14.5, "the music carries on to the end")
+        layout.setEnd(5)
+        #expect(layout.videoDuration == 11, "never before the last clip ends")
+        layout.setEnd(11.05, snap: 0.1)
+        #expect(layout.endPadding == 0)
+    }
+
+    @Test func projectCoversTheWholeSong() {
+        let trimmed = TrackLayout(clipsStart: 0, songOffset: -5, clipsDuration: 10, songDuration: 30)
+        #expect(trimmed.projectRange == -5...25)
+        let short = TrackLayout(clipsStart: 0, songOffset: 2, clipsDuration: 10, songDuration: 3)
+        #expect(short.projectRange == 0...10)
+    }
+
     @Test func songCanAlwaysBeDraggedBack() {
         var layout = TrackLayout(clipsStart: 0, songOffset: 0, clipsDuration: 10, songDuration: 30)
         layout.setSongOffset(-100)
@@ -100,8 +120,8 @@ struct TimelineViewportTests {
         viewport.scroll(toStart: -50)
         #expect(viewport.start == -12)
         viewport.fit()
-        #expect(viewport.start == 0, "fitting shows the video, not the hidden part")
-        #expect(viewport.visibleDuration == 100)
+        #expect(viewport.start == -12, "fitting shows the whole project, the hidden part too")
+        #expect(viewport.visibleDuration == 112)
     }
 
     @Test func highlightStaysWideEnoughToDrag() {

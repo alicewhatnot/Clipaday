@@ -31,6 +31,9 @@ struct AddMusicView: View {
     @State private var zoomsWhenStopped = false
     @State private var snapCount = 0
     @State private var clipSoundAtDragStart: Double?
+    @State private var musicSoundAtDragStart: Double?
+    /// The clip preview opens large; it can be made small to give the timeline room.
+    @State private var isPreviewLarge = true
     @Environment(\.appTheme) private var theme
 
     var body: some View {
@@ -49,7 +52,7 @@ struct AddMusicView: View {
                         Text("Every clip lasts this many beats.")
                     }
                 }
-                clipSoundSection
+                soundLevelsSection
             }
         }
         // Pinned above the form, like the export preview, so the timeline stays in view.
@@ -81,8 +84,8 @@ struct AddMusicView: View {
         }
         .onAppear {
             bpmText = Self.bpmString(music.bpm)
-            viewport = TimelineViewport(total: layout.videoDuration)
-            viewport.setTotal(layout.videoDuration, lowerBound: -layout.trimmedSongStart)
+            updateViewportBounds()
+            viewport.fit()
         }
         .onDisappear { player.stop() }
         // The waveform, read once per song and cached.
@@ -93,13 +96,12 @@ struct AddMusicView: View {
         }
         // The preview's sound follows everything except dragging, which reloads when it ends.
         .task(id: PlayerKey(
-            clipLength: clipLength, clipSound: music.clipSound, song: music.song?.path,
+            clipLength: clipLength, clipSound: music.clipSound, musicSound: music.musicSound, song: music.song?.path,
             clips: items.map { "\($0.mediaPath)#\($0.sound.effective)" }
         )) {
             await player.load(items: items, clipLength: clipLength, music: music)
         }
-        .onChange(of: layout.videoDuration) { viewport.setTotal(layout.videoDuration, lowerBound: -layout.trimmedSongStart) }
-        .onChange(of: layout.trimmedSongStart) { viewport.setTotal(layout.videoDuration, lowerBound: -layout.trimmedSongStart) }
+        .onChange(of: layout.projectRange) { updateViewportBounds() }
         .onChange(of: player.isPlaying) { _, playing in
             if !playing, zoomsWhenStopped {
                 zoomsWhenStopped = false
@@ -110,7 +112,8 @@ struct AddMusicView: View {
         #if DEBUG
         // Testing aids: `-musicPlay YES` plays once loaded; `-musicStartClipsAfter 1.3`
         // presses Start Clips Here 1.3 s into playback; `-musicZoom 4` zooms in;
-        // `-songOffset -2.5` places the song.
+        // `-songOffset " -2.5"` places the song (the space stops it reading as a flag);
+        // `-endPadding 2` ends the video 2 s after the last clip; `-smallPreview YES`.
         .task {
             let defaults = UserDefaults.standard
             if defaults.object(forKey: "songOffset") != nil {
@@ -119,6 +122,8 @@ struct AddMusicView: View {
                 layout.closeGap()
                 layout.apply(to: &music)
             }
+            if defaults.object(forKey: "endPadding") != nil { music.endPadding = max(0, defaults.double(forKey: "endPadding")) }
+            if defaults.bool(forKey: "smallPreview") { isPreviewLarge = false }
             if defaults.double(forKey: "musicZoom") > 0 { viewport.zoom(by: defaults.double(forKey: "musicZoom"), around: 0) }
             guard defaults.bool(forKey: "musicPlay") else { return }
             while player.duration == 0 { try? await Task.sleep(for: .milliseconds(100)) }
@@ -143,8 +148,13 @@ struct AddMusicView: View {
 
     private var timelinePanel: some View {
         VStack(spacing: 8) {
+            if isPreviewLarge {
+                posterView(large: true)
+            }
             HStack(spacing: 12) {
-                posterView
+                if !isPreviewLarge {
+                    posterView(large: false)
+                }
                 Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {
                     if player.isPlaying {
                         player.pause()
@@ -202,8 +212,13 @@ struct AddMusicView: View {
                 Text(music.effectiveBPM == nil
                      ? "Tip: starting on a strong beat works best."
                      : "Tip: starting on a strong beat works best. The rest of your clips will then follow the beat.")
+                Text("Drag End to let the music carry on after the last clip.")
                 if let end = layout.musicEndsEarly {
-                    Text("Music ends at \(RulerScale.label(end, step: 1)). Your video is \(RulerScale.label(layout.videoDuration, step: 1)) long, so the clips will carry on without it.")
+                    if end < layout.clipsEnd {
+                        Text("Music ends at \(RulerScale.label(end, step: 1)). Your video is \(RulerScale.label(layout.videoDuration, step: 1)) long, so the clips will carry on without it.")
+                    } else {
+                        Text("Music ends at \(RulerScale.label(end, step: 1)), before the video ends at \(RulerScale.label(layout.videoDuration, step: 1)).")
+                    }
                 }
             }
             .font(.caption)
@@ -212,8 +227,9 @@ struct AddMusicView: View {
         }
     }
 
-    /// The clip at the playhead, in the export's shape; black before the clips start.
-    private var posterView: some View {
+    /// The clip at the playhead, in the export's shape; black before and after the clips.
+    /// Large, it has a button to make it small; small, tapping it makes it large again.
+    private func posterView(large: Bool) -> some View {
         let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: clipLength, clipCount: items.count)
         let index = timeline.clipIndex(at: player.time)
         return Color.black
@@ -226,9 +242,40 @@ struct AddMusicView: View {
                 }
             }
             .clipped()
-            .frame(height: 56)
-            .clipShape(.rect(cornerRadius: 4))
-            .accessibilityHidden(true)
+            .clipShape(.rect(cornerRadius: large ? 10 : 4))
+            .overlay(alignment: .topTrailing) {
+                if large {
+                    Button("Make Preview Smaller", systemImage: "arrow.down.right.and.arrow.up.left") {
+                        withAnimation(.snappy) { isPreviewLarge = false }
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(.black.opacity(0.45), in: .circle)
+                    .padding(8)
+                }
+            }
+            .frame(maxWidth: large ? .infinity : nil, maxHeight: large ? 240 : 56)
+            .frame(height: large ? nil : 56)
+            .contentShape(.rect)
+            .onTapGesture {
+                guard !large else { return }
+                withAnimation(.snappy) { isPreviewLarge = true }
+            }
+            .accessibilityElement(children: large ? .contain : .ignore)
+            .accessibilityLabel(large ? "" : "Clip Preview")
+            .accessibilityAddTraits(large ? [] : .isButton)
+            .accessibilityHint(large ? "" : "Makes the preview larger.")
+    }
+
+    /// The timeline can show the whole project, with a little shaded space past either
+    /// end so the video's edges are easy to see and the End can be dragged later.
+    private func updateViewportBounds() {
+        let project = layout.projectRange
+        // About 8% each side: room for the End tab when everything is shown.
+        let margin = max(0.3, (project.upperBound - project.lowerBound) * 0.08)
+        viewport.setTotal(project.upperBound + margin, lowerBound: project.lowerBound - margin)
     }
 
     private func reloadPlayer(shift: Double) {
@@ -268,41 +315,52 @@ struct AddMusicView: View {
         reloadPlayer(shift: 0)
     }
 
-    // MARK: - Clip sound
+    // MARK: - Sound levels
 
-    /// One level for every clip's own sound in this video. Multiplies each clip's level
-    /// from its day page, without changing it.
-    private var clipSoundSection: some View {
+    /// How loud the clips' own sound and the song are in this video. The clips' level
+    /// multiplies each clip's level from its day page, without changing it.
+    private var soundLevelsSection: some View {
         Section {
-            HStack(spacing: 12) {
-                Button(music.clipSound.isMuted ? "Unmute Clip Sound" : "Mute Clip Sound",
-                       systemImage: music.clipSound.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
-                    music.clipSound.toggleMute()
-                }
-                .labelStyle(.iconOnly)
-                .buttonStyle(.borderless)
-                .frame(width: 32)
-                .contentTransition(.symbolEffect(.replace))
-                Slider(value: Binding(
-                    get: { music.clipSound.effective },
-                    set: { music.clipSound.slide(to: $0, restoring: clipSoundAtDragStart ?? music.clipSound.volume) }
-                ), in: 0...1) { editing in
-                    clipSoundAtDragStart = editing ? music.clipSound.volume : nil
-                }
-                .accessibilityLabel("Clip Sound")
-                .accessibilityValue(music.clipSound.effective.formatted(.percent.precision(.fractionLength(0))))
-                Text(music.clipSound.effective.formatted(.percent.precision(.fractionLength(0))))
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .frame(width: 44, alignment: .trailing)
-                    .accessibilityHidden(true)
+            levelRow("Clips", level: $music.clipSound, dragStart: $clipSoundAtDragStart)
+            if music.song != nil {
+                levelRow("Music", level: $music.musicSound, dragStart: $musicSoundAtDragStart)
             }
-            .sensoryFeedback(.selection, trigger: music.clipSound.isMuted)
         } header: {
-            Text("Clip Sound")
+            Text("Sound Levels")
         } footer: {
-            Text("How loud the clips' own sound is under the music. A clip muted on its day stays muted.")
+            Text("A clip muted on its day stays muted.")
         }
+    }
+
+    private func levelRow(_ title: LocalizedStringKey, level: Binding<SoundLevel>, dragStart: Binding<Double?>) -> some View {
+        let percent = level.wrappedValue.effective.formatted(.percent.precision(.fractionLength(0)))
+        return HStack(spacing: 12) {
+            Button(level.wrappedValue.isMuted ? "Unmute" : "Mute",
+                   systemImage: level.wrappedValue.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+                level.wrappedValue.toggleMute()
+            }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .frame(width: 28)
+            .contentTransition(.symbolEffect(.replace))
+            .accessibilityLabel(Text(level.wrappedValue.isMuted ? "Unmute \(Text(title))" : "Mute \(Text(title))"))
+            Text(title)
+                .frame(width: 52, alignment: .leading)
+            Slider(value: Binding(
+                get: { level.wrappedValue.effective },
+                set: { level.wrappedValue.slide(to: $0, restoring: dragStart.wrappedValue ?? level.wrappedValue.volume) }
+            ), in: 0...1) { editing in
+                dragStart.wrappedValue = editing ? level.wrappedValue.volume : nil
+            }
+            .accessibilityLabel(Text(title))
+            .accessibilityValue(percent)
+            Text(percent)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .frame(width: 44, alignment: .trailing)
+                .accessibilityHidden(true)
+        }
+        .sensoryFeedback(.selection, trigger: level.wrappedValue.isMuted)
     }
 
     // MARK: - Song
@@ -476,6 +534,7 @@ struct AddMusicView: View {
 private struct PlayerKey: Equatable {
     let clipLength: Double
     let clipSound: SoundLevel
+    let musicSound: SoundLevel
     let song: String?
     let clips: [String]
 }

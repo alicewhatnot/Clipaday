@@ -2,7 +2,8 @@ import Foundation
 
 /// Where the clips and the song sit against the finished video, in seconds.
 ///
-/// The video runs from 0 to the end of the last clip; the music stops there too. The song
+/// The video runs from 0 to its end: the end of the last clip, plus any time the user
+/// adds after it (black, with the music carrying on). The music stops at the end. The song
 /// can start later (positive offset) or have its start cut off (negative offset), and the
 /// clips can start later, with black before them. At least one of the two always starts
 /// at 0:00.
@@ -12,12 +13,15 @@ public struct TrackLayout: Hashable, Sendable {
     public var clipsDuration: Double
     /// Nil when there's no song.
     public var songDuration: Double?
+    /// Time after the last clip before the video ends.
+    public var endPadding: Double
 
-    public init(clipsStart: Double, songOffset: Double, clipsDuration: Double, songDuration: Double?) {
+    public init(clipsStart: Double, songOffset: Double, clipsDuration: Double, songDuration: Double?, endPadding: Double = 0) {
         self.clipsStart = max(0, clipsStart)
         self.songOffset = songOffset
         self.clipsDuration = max(0, clipsDuration)
         self.songDuration = songDuration
+        self.endPadding = max(0, endPadding)
     }
 
     public init(music: MusicSettings, clipLength: Double, clipCount: Int) {
@@ -25,12 +29,31 @@ public struct TrackLayout: Hashable, Sendable {
             clipsStart: music.clipsStart,
             songOffset: music.songOffset,
             clipsDuration: clipLength * Double(clipCount),
-            songDuration: music.song?.duration
+            songDuration: music.song?.duration,
+            endPadding: music.endPadding
         )
     }
 
-    /// The video ends when the last clip ends.
-    public var videoDuration: Double { clipsStart + clipsDuration }
+    /// When the last clip ends.
+    public var clipsEnd: Double { clipsStart + clipsDuration }
+
+    /// The video's end: the last clip's end, or later if the user moved it.
+    public var videoDuration: Double { clipsEnd + endPadding }
+
+    /// Everything there is to show: from the song's start (before 0:00 when it's cut off)
+    /// to whichever ends last, the video or the song.
+    public var projectRange: ClosedRange<Double> {
+        let lower = min(0, songOffset)
+        let upper = max(videoDuration, songOffset + (songDuration ?? 0))
+        return lower...max(upper, lower + 0.001)
+    }
+
+    /// Moves the video's end, never before the last clip ends. Within `snap` seconds of
+    /// it, it lands exactly on it.
+    public mutating func setEnd(_ time: Double, snap: Double = 0) {
+        let padding = time - clipsEnd
+        endPadding = padding <= snap ? 0 : padding
+    }
 
     /// When the music is heard, in video time, or nil with no song or none of it inside
     /// the video.
@@ -103,6 +126,7 @@ public struct TrackLayout: Hashable, Sendable {
     public func apply(to music: inout MusicSettings) {
         music.clipsStart = clipsStart
         music.songOffset = songOffset
+        music.endPadding = endPadding
     }
 }
 
@@ -112,6 +136,8 @@ public struct TimelineViewport: Hashable, Sendable {
     public private(set) var visibleDuration: Double
     public private(set) var total: Double
     /// How far left of 0:00 it can scroll: the cut-off start of a song, shown faintly.
+    /// `total` is likewise the right end of the project, past the video's end if the song
+    /// runs on.
     public private(set) var lowerBound: Double = 0
 
     /// The closest zoom: a second and a half across the screen, enough to place a cut to
@@ -129,18 +155,18 @@ public struct TimelineViewport: Hashable, Sendable {
     /// The video changed length: stays where it was where possible. `lowerBound` is 0
     /// or the (negative) time the song's cut-off start reaches back to.
     public mutating func setTotal(_ newTotal: Double, lowerBound newLower: Double = 0) {
-        let wasFitted = start == 0 && visibleDuration >= total - 0.0001
+        let wasFitted = start <= lowerBound + 0.0001 && visibleDuration >= span - 0.0001
         total = max(newTotal, Self.minimumVisible)
         lowerBound = min(0, newLower)
         if wasFitted { fit() } else { clamp() }
     }
 
-    private var span: Double { total - lowerBound }
+    public var span: Double { total - lowerBound }
 
-    /// The whole video on screen.
+    /// Everything on screen: the whole project, including a song's cut-off start.
     public mutating func fit() {
-        start = 0
-        visibleDuration = total
+        start = lowerBound
+        visibleDuration = span
     }
 
     /// Scales the view by `factor` (above 1 zooms in), keeping `anchor` (a time) where it is.
@@ -173,10 +199,10 @@ public struct TimelineViewport: Hashable, Sendable {
 
     /// The highlighted part of the overview, as fractions of its width. Never narrower
     /// than `minimumWidth`, so it can always be dragged.
+    /// Measured across the whole project, as the overview shows it.
     public func highlight(minimumWidth: Double) -> (start: Double, width: Double) {
-        let visibleInVideo = max(0, min(end, total) - max(start, 0))
-        let width = min(1, max(visibleInVideo / total, min(minimumWidth, 1)))
-        let centre = (max(start, 0) + visibleInVideo / 2) / total
+        let width = min(1, max(visibleDuration / span, min(minimumWidth, 1)))
+        let centre = (start + visibleDuration / 2 - lowerBound) / span
         let left = min(max(centre - width / 2, 0), 1 - width)
         return (left, width)
     }

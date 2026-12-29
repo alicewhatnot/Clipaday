@@ -134,7 +134,7 @@ nonisolated enum SoundMix {
             parameters.append(input)
         }
 
-        if let music, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+        if let music, music.volume > 0, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
             let asset = AVURLAsset(url: music.url)
             if let source = try await asset.loadTracks(withMediaType: .audio).first {
                 let songLength = try await asset.load(.duration)
@@ -149,7 +149,7 @@ nonisolated enum SoundMix {
                     try track.insertTimeRange(CMTimeRange(start: songStart, duration: length), of: source, at: at)
                 }
                 let input = AVMutableAudioMixInputParameters(track: track)
-                input.setVolume(1, at: .zero)
+                input.setVolume(music.volume, at: .zero)
                 parameters.append(input)
             }
         }

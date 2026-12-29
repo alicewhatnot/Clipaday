@@ -61,8 +61,30 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     public var clipsStart: Double = 0
     /// The level of every clip's own sound in this video, times each clip's own volume.
     public var clipSound: SoundLevel = .full
+    /// The song's level.
+    public var musicSound: SoundLevel = .full
+    /// Seconds the video runs on after the last clip, in black, with the music carrying
+    /// on. 0 ends it as the last clip ends.
+    public var endPadding: Double = 0
 
     public init() {}
+
+    private enum CodingKeys: String, CodingKey {
+        case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
+    }
+
+    /// Settings saved by an earlier version lack newer keys; those take their defaults
+    /// rather than losing the song.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        song = try container.decodeIfPresent(Song.self, forKey: .song)
+        bpm = try container.decodeIfPresent(Double.self, forKey: .bpm)
+        songOffset = try container.decodeIfPresent(Double.self, forKey: .songOffset) ?? 0
+        clipsStart = try container.decodeIfPresent(Double.self, forKey: .clipsStart) ?? 0
+        clipSound = try container.decodeIfPresent(SoundLevel.self, forKey: .clipSound) ?? .full
+        musicSound = try container.decodeIfPresent(SoundLevel.self, forKey: .musicSound) ?? .full
+        endPadding = try container.decodeIfPresent(Double.self, forKey: .endPadding) ?? 0
+    }
 
     /// The default level for clips' sound when there's music: quiet enough to hear the song.
     public static let clipSoundWithMusic = SoundLevel(volume: 0.2)
@@ -79,6 +101,7 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         bpm = nil
         songOffset = 0
         clipsStart = 0
+        endPadding = 0
     }
 
     /// No music: clips back at full sound and starting at the beginning.
@@ -87,7 +110,9 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         bpm = nil
         songOffset = 0
         clipsStart = 0
+        endPadding = 0
         clipSound = .full
+        musicSound = .full
     }
 }
 

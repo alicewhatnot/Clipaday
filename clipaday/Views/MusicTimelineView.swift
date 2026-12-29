@@ -28,9 +28,11 @@ struct MusicTimelineView: View {
     static let clipsHeight: CGFloat = 40
     static let songHeight: CGFloat = 52
     static let gap: CGFloat = 6
-    static let height = rulerHeight + gap + clipsHeight + gap + songHeight
+    /// Under the song, for the End tab.
+    static let endStripHeight: CGFloat = 22
+    static let height = rulerHeight + gap + clipsHeight + gap + songHeight + endStripHeight
 
-    private enum Mode { case scrub, scroll, clips, song }
+    private enum Mode { case scrub, scroll, clips, song, end }
 
     private struct Drag {
         let mode: Mode
@@ -38,6 +40,9 @@ struct MusicTimelineView: View {
         let songOffset: Double
         let viewStart: Double
     }
+
+    private static var tracksTop: CGFloat { rulerHeight + gap }
+    private static var tracksBottom: CGFloat { tracksTop + clipsHeight + gap + songHeight }
 
     private var layout: TrackLayout {
         TrackLayout(music: music, clipLength: clipLength, clipCount: clipCount)
@@ -82,15 +87,29 @@ struct MusicTimelineView: View {
 
         drawRuler(in: &context, width: width, pointsPerSecond: pointsPerSecond)
 
-        // Lanes behind both tracks.
-        for (top, height) in [(clipsTop, Self.clipsHeight), (songTop, Self.songHeight)] {
-            context.fill(Path(roundedRect: CGRect(x: 0, y: top, width: width, height: height), cornerRadius: 6), with: .color(.secondary.opacity(0.08)))
+        let zeroX = x(0, width: width)
+        let endX = x(layout.videoDuration, width: width)
+        let tracksHeight = Self.tracksBottom - Self.tracksTop
+
+        // Outside the video, before 0:00 and after its end, is shaded the same way: the
+        // song can reach into it, but nothing there is heard or seen.
+        if zeroX > 0 {
+            context.fill(Path(CGRect(x: 0, y: Self.tracksTop, width: zeroX, height: tracksHeight)), with: .color(.secondary.opacity(0.16)))
+        }
+        if endX < width {
+            context.fill(Path(CGRect(x: endX, y: Self.tracksTop, width: width - endX, height: tracksHeight)), with: .color(.secondary.opacity(0.16)))
         }
 
-        // Black before the clips start.
-        if layout.clipsStart > 0 {
-            let rect = CGRect(x: x(0, width: width), y: clipsTop, width: x(layout.clipsStart, width: width) - x(0, width: width), height: Self.clipsHeight)
-            context.fill(Path(roundedRect: rect, cornerRadius: 4), with: .color(.black.opacity(0.85)))
+        // Lanes behind both tracks, across the video only.
+        for (top, height) in [(clipsTop, Self.clipsHeight), (songTop, Self.songHeight)] {
+            context.fill(Path(roundedRect: CGRect(x: zeroX, y: top, width: endX - zeroX, height: height), cornerRadius: 6), with: .color(.secondary.opacity(0.08)))
+        }
+
+        // Black before the clips start and after they end.
+        for range in [0...layout.clipsStart, layout.clipsEnd...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
+            let left = x(range.lowerBound, width: width)
+            let rect = CGRect(x: left, y: clipsTop, width: x(range.upperBound, width: width) - left, height: Self.clipsHeight)
+            context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(.black.opacity(0.85)))
         }
 
         // The clips as one block, with a mark at each cut.
@@ -103,11 +122,11 @@ struct MusicTimelineView: View {
 
         drawSong(in: &context, width: width, top: songTop, pointsPerSecond: pointsPerSecond, layout: layout)
 
-        // After the video ends nothing plays, so it's dimmed.
-        let endX = x(layout.videoDuration, width: width)
-        if endX < width {
-            context.fill(Path(CGRect(x: endX, y: clipsTop, width: width - endX, height: songTop + Self.songHeight - clipsTop)), with: .color(theme.canvas.opacity(0.55)))
+        // The video's two edges, drawn firmly so it's clear where it begins and ends.
+        for edge in [zeroX, endX] where edge >= -2 && edge <= width + 2 {
+            context.fill(Path(CGRect(x: edge - 1, y: Self.tracksTop - 2, width: 2, height: tracksHeight + 4)), with: .color(.primary.opacity(0.75)))
         }
+        drawEndTab(in: &context, x: endX, width: width)
 
         // Where the clips start, drawn down through the waveform to line up with a beat.
         let startX = x(layout.clipsStart, width: width)
@@ -126,6 +145,19 @@ struct MusicTimelineView: View {
             handle.closeSubpath()
             context.fill(handle, with: .color(.primary))
         }
+    }
+
+    /// The handle for the video's end, under the tracks: drag it to let the music run on
+    /// after the last clip.
+    private func drawEndTab(in context: inout GraphicsContext, x endX: CGFloat, width: CGFloat) {
+        guard endX >= -30, endX <= width + 30 else { return }
+        let top = Self.tracksBottom + 3
+        let rect = CGRect(x: endX - 24, y: top, width: 48, height: Self.endStripHeight - 4)
+        context.fill(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(.primary.opacity(0.75)))
+        context.draw(
+            Text("End").font(.caption2.weight(.semibold)).foregroundStyle(theme.canvas),
+            at: CGPoint(x: rect.midX, y: rect.midY)
+        )
     }
 
     private func drawRuler(in context: inout GraphicsContext, width: CGFloat, pointsPerSecond: Double) {
@@ -179,7 +211,7 @@ struct MusicTimelineView: View {
             let left = max(0, x(range.lowerBound, width: width))
             let right = min(width, x(range.upperBound, width: width))
             guard right > left else { continue }
-            context.fill(Path(CGRect(x: left, y: top, width: right - left, height: Self.songHeight)), with: .color(.secondary.opacity(0.14)))
+            context.fill(Path(roundedRect: CGRect(x: left, y: top, width: right - left, height: Self.songHeight), cornerRadius: 6), with: .color(.secondary.opacity(0.14)))
             if right - left > 70 {
                 context.draw(Text("No music").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: (left + right) / 2, y: top + Self.songHeight / 2))
             }
@@ -244,6 +276,21 @@ struct MusicTimelineView: View {
                     var layout = layout
                     layout.setSongOffset(drag.songOffset + moved)
                     music.songOffset = layout.songOffset
+                case .end:
+                    var layout = layout
+                    let tolerance = 10 / pointsPerSecond
+                    var target = time(atX: value.location.x, width: width)
+                    // Lands on the song's end too, to finish the video with the music.
+                    var snapped = target - layout.clipsEnd <= tolerance
+                    if let songEnd = layout.songDuration.map({ $0 + layout.songOffset }),
+                       songEnd > layout.clipsEnd, abs(target - songEnd) <= tolerance {
+                        target = songEnd
+                        snapped = true
+                    }
+                    layout.setEnd(target, snap: tolerance)
+                    if snapped, !isSnapped { snapCount += 1 }
+                    isSnapped = snapped
+                    music.endPadding = layout.endPadding
                 }
             }
             .onEnded { value in
@@ -258,6 +305,8 @@ struct MusicTimelineView: View {
                     if abs(value.translation.width) <= 3, value.startLocation.y <= Self.rulerHeight {
                         player.seek(to: time(atX: value.location.x, width: width))
                     }
+                case .end:
+                    onCommit(0)
                 case .clips, .song:
                     var layout = layout
                     let shift = layout.closeGap()
@@ -278,6 +327,10 @@ struct MusicTimelineView: View {
         let time = time(atX: point.x, width: width)
         if point.y <= Self.rulerHeight + 4 {
             return abs(point.x - x(player.time, width: width)) <= 22 ? .scrub : .scroll
+        }
+        let endX = x(layout.videoDuration, width: width)
+        if point.y >= Self.tracksBottom ? abs(point.x - endX) <= 30 : abs(point.x - endX) <= 8 {
+            return .end
         }
         if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.videoDuration {
             return .clips
@@ -327,6 +380,19 @@ struct MusicTimelineView: View {
                 layout.apply(to: &music)
                 onCommit(0)
             }
+        Color.clear
+            .accessibilityElement()
+            .accessibilityLabel("Video End")
+            .accessibilityValue(layout.endPadding > 0
+                ? String(localized: "\(Self.spoken(layout.videoDuration)), \(Self.spoken(layout.endPadding)) after the last clip")
+                : String(localized: "\(Self.spoken(layout.videoDuration)), as the last clip ends"))
+            .accessibilityHint("Swipe up or down to let the music run on after the last clip.")
+            .accessibilityAdjustableAction { direction in
+                var layout = layout
+                layout.setEnd(layout.videoDuration + (direction == .increment ? 0.5 : -0.5))
+                layout.apply(to: &music)
+                onCommit(0)
+            }
         if music.song != nil {
             Color.clear
                 .accessibilityElement()
@@ -350,9 +416,10 @@ struct MusicTimelineView: View {
     }
 }
 
-/// The whole video in miniature, whatever the zoom: both tracks, the part without music,
-/// the playhead and the part shown above. Drag the highlight to scroll, tap to jump,
-/// double-tap to fit. Only the view changes here, never the tracks.
+/// The whole project in miniature, whatever the zoom: from the song's start (before 0:00
+/// when it's cut off) to whichever ends last, with both tracks, the part without music,
+/// the video's edges, the playhead and the part shown above. Drag the highlight to scroll,
+/// tap to jump, pinch to zoom, double-tap to fit. Only the view changes here.
 struct TimelineOverview: View {
     let layout: TrackLayout
     let time: Double
@@ -363,76 +430,87 @@ struct TimelineOverview: View {
 
     @Environment(\.appTheme) private var theme
     @State private var dragOffset: Double?
+    @State private var pinchStart: TimelineViewport?
 
     private static let minimumHighlight = 0.08
+    private static let barHeight: CGFloat = 36
 
     var body: some View {
-        VStack(spacing: 2) {
-            HStack(spacing: 4) {
-                RepeatingButton("Zoom Out", systemImage: "minus.magnifyingglass") { zoom(1 / 1.25) }
-                GeometryReader { geometry in
-                    let width = geometry.size.width
-                    Canvas { context, size in draw(in: &context, size: size) }
-                        .contentShape(.rect)
-                        .gesture(dragGesture(width: width))
-                        .simultaneousGesture(TapGesture(count: 2).onEnded {
-                            viewport.fit()
-                            isFollowing = true
-                        })
-                        .accessibilityElement()
-                        .accessibilityLabel("Overview")
-                        .accessibilityValue(String(localized: "Showing \(MusicTimelineView.spoken(viewport.start)) to \(MusicTimelineView.spoken(min(viewport.end, layout.videoDuration))) of \(MusicTimelineView.spoken(layout.videoDuration))"))
-                        .accessibilityHint("Swipe up or down to scroll. Double-tap to show the whole video.")
-                        .accessibilityAdjustableAction { direction in
-                            viewport.scroll(toStart: viewport.start + viewport.visibleDuration * (direction == .increment ? 0.5 : -0.5))
-                        }
-                        .accessibilityAction(named: "Show Whole Video") { viewport.fit() }
-                }
-                RepeatingButton("Zoom In", systemImage: "plus.magnifyingglass") { zoom(1.25) }
+        HStack(alignment: .top, spacing: 4) {
+            RepeatingButton("Zoom Out", systemImage: "minus.magnifyingglass") { zoom(1 / 1.25) }
+            GeometryReader { geometry in
+                let width = geometry.size.width
+                Canvas { context, size in draw(in: &context, size: size) }
+                    .contentShape(.rect)
+                    .gesture(dragGesture(width: width))
+                    .simultaneousGesture(pinchGesture(width: width))
+                    .simultaneousGesture(TapGesture(count: 2).onEnded {
+                        viewport.fit()
+                        isFollowing = true
+                    })
+                    .accessibilityElement()
+                    .accessibilityLabel("Overview")
+                    .accessibilityValue(String(localized: "Showing \(MusicTimelineView.spoken(viewport.start)) to \(MusicTimelineView.spoken(viewport.end)). The video is \(MusicTimelineView.spoken(layout.videoDuration)) long."))
+                    .accessibilityHint("Swipe up or down to scroll. Double-tap to show everything.")
+                    .accessibilityAdjustableAction { direction in
+                        viewport.scroll(toStart: viewport.start + viewport.visibleDuration * (direction == .increment ? 0.5 : -0.5))
+                    }
+                    .accessibilityAction(named: "Show Everything") { viewport.fit() }
             }
-            .frame(height: 36)
-            HStack {
-                Text(RulerScale.label(0, step: 1))
-                Spacer()
-                Text(RulerScale.label(layout.videoDuration, step: 1))
-            }
-            .font(.caption2.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 44)
-            .accessibilityHidden(true)
+            RepeatingButton("Zoom In", systemImage: "plus.magnifyingglass") { zoom(1.25) }
         }
+        .frame(height: Self.barHeight + 16)
+    }
+
+    /// Fraction of the bar's width for a time, across everything the timeline can show.
+    private func fraction(_ time: Double) -> Double {
+        (time - viewport.lowerBound) / viewport.span
     }
 
     private func draw(in context: inout GraphicsContext, size: CGSize) {
-        let total = max(layout.videoDuration, 0.001)
-        func x(_ time: Double) -> CGFloat { CGFloat(min(max(time / total, 0), 1)) * size.width }
-        let half = size.height / 2
-        context.fill(Path(roundedRect: CGRect(origin: .zero, size: size), cornerRadius: 6), with: .color(.secondary.opacity(0.1)))
-        // Clips on top, black before they start.
-        if layout.clipsStart > 0 {
-            context.fill(Path(CGRect(x: 0, y: 4, width: x(layout.clipsStart), height: half - 6)), with: .color(.black.opacity(0.85)))
+        func x(_ time: Double) -> CGFloat { CGFloat(min(max(fraction(time), 0), 1)) * size.width }
+        let bar = CGRect(x: 0, y: 0, width: size.width, height: Self.barHeight)
+        let half = bar.height / 2
+        context.fill(Path(roundedRect: bar, cornerRadius: 6), with: .color(.secondary.opacity(0.1)))
+        // Outside the video, shaded as on the timeline.
+        context.fill(Path(CGRect(x: 0, y: 0, width: x(0), height: bar.height)), with: .color(.secondary.opacity(0.16)))
+        context.fill(Path(CGRect(x: x(layout.videoDuration), y: 0, width: size.width - x(layout.videoDuration), height: bar.height)), with: .color(.secondary.opacity(0.16)))
+        // Clips on top, black around them.
+        context.fill(Path(CGRect(x: x(0), y: 4, width: x(layout.videoDuration) - x(0), height: half - 6)), with: .color(.black.opacity(0.85)))
+        context.fill(Path(CGRect(x: x(layout.clipsStart), y: 4, width: x(layout.clipsEnd) - x(layout.clipsStart), height: half - 6)), with: .color(theme.accentColor))
+        // The whole song underneath, stronger where it's heard.
+        if let songDuration = layout.songDuration {
+            let songRect = CGRect(x: x(layout.songOffset), y: half + 2, width: x(layout.songOffset + songDuration) - x(layout.songOffset), height: half - 6)
+            context.fill(Path(songRect), with: .color(.primary.opacity(0.18)))
         }
-        context.fill(Path(CGRect(x: x(layout.clipsStart), y: 4, width: x(total) - x(layout.clipsStart), height: half - 6)), with: .color(theme.accentColor))
-        // The song underneath, where it's heard.
         if let music = layout.musicRange {
             context.fill(Path(CGRect(x: x(music.lowerBound), y: half + 2, width: x(music.upperBound) - x(music.lowerBound), height: half - 6)), with: .color(.primary.opacity(0.45)))
         }
-        for range in layout.silentRanges {
-            context.fill(Path(CGRect(x: x(range.lowerBound), y: half + 2, width: x(range.upperBound) - x(range.lowerBound), height: half - 6)), with: .color(.secondary.opacity(0.15)))
+        // The video's edges, and their times underneath.
+        for edge in [0, layout.videoDuration] {
+            context.fill(Path(CGRect(x: x(edge) - 1, y: 0, width: 2, height: bar.height)), with: .color(.primary.opacity(0.75)))
         }
+        context.draw(
+            Text(RulerScale.label(0, step: 1)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary),
+            at: CGPoint(x: x(0), y: bar.maxY + 2), anchor: x(0) < 16 ? .topLeading : .top
+        )
+        context.draw(
+            Text(RulerScale.label(layout.videoDuration, step: 1)).font(.caption2.monospacedDigit()).foregroundStyle(.secondary),
+            at: CGPoint(x: x(layout.videoDuration), y: bar.maxY + 2), anchor: x(layout.videoDuration) > size.width - 16 ? .topTrailing : .top
+        )
         // What's shown above.
         let highlight = viewport.highlight(minimumWidth: Self.minimumHighlight)
-        let rect = CGRect(x: CGFloat(highlight.start) * size.width, y: 0, width: CGFloat(highlight.width) * size.width, height: size.height)
+        let rect = CGRect(x: CGFloat(highlight.start) * size.width, y: 0, width: CGFloat(highlight.width) * size.width, height: bar.height)
         context.fill(Path(roundedRect: rect, cornerRadius: 5), with: .color(.primary.opacity(0.12)))
         context.stroke(Path(roundedRect: rect.insetBy(dx: 1, dy: 1), cornerRadius: 5), with: .color(.primary.opacity(0.8)), lineWidth: 2)
         // The playhead.
-        context.fill(Path(CGRect(x: x(time) - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
+        context.fill(Path(CGRect(x: x(time) - 1, y: 0, width: 2, height: bar.height)), with: .color(.primary))
     }
 
     private func dragGesture(width: CGFloat) -> some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
-                let total = max(layout.videoDuration, 0.001)
+                guard pinchStart == nil else { return }
                 let highlight = viewport.highlight(minimumWidth: Self.minimumHighlight)
                 let startFraction = Double(value.startLocation.x / width)
                 if dragOffset == nil {
@@ -440,11 +518,25 @@ struct TimelineOverview: View {
                     let inside = startFraction >= highlight.start && startFraction <= highlight.start + highlight.width
                     dragOffset = inside ? startFraction - (highlight.start + highlight.width / 2) : 0
                 }
-                let centre = (Double(value.location.x / width) - (dragOffset ?? 0)) * total
+                let centre = viewport.lowerBound + (Double(value.location.x / width) - (dragOffset ?? 0)) * viewport.span
                 viewport.centre(on: centre)
                 isFollowing = false
             }
             .onEnded { _ in dragOffset = nil }
+    }
+
+    /// Zooms the timeline above around the part of the project under the fingers.
+    private func pinchGesture(width: CGFloat) -> some Gesture {
+        MagnifyGesture()
+            .onChanged { value in
+                if pinchStart == nil { pinchStart = viewport }
+                guard var start = pinchStart else { return }
+                let anchor = start.lowerBound + Double(value.startLocation.x / width) * start.span
+                start.zoom(by: value.magnification, around: anchor)
+                viewport = start
+                isFollowing = false
+            }
+            .onEnded { _ in pinchStart = nil }
     }
 }
 

@@ -223,9 +223,9 @@ struct ExportView: View {
     /// The sound and timing the export uses, from the music settings.
     private var soundPlan: SoundPlan {
         let music = music
-        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound)
+        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound, endPadding: music.endPadding)
         if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            plan.music = MusicPlacement(url: url, offset: music.songOffset)
+            plan.music = MusicPlacement(url: url, offset: music.songOffset, volume: Float(music.musicSound.effective))
         }
         return plan
     }
@@ -428,7 +428,7 @@ struct ExportView: View {
         // Exact: every clip takes the chosen length, short ones holding their last frame,
         // after any black before the clips start.
         let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: settings.clipLength, clipCount: count)
-        let seconds = Duration.seconds(count == 0 ? 0 : timeline.duration)
+        let seconds = Duration.seconds(count == 0 ? 0 : timeline.duration + music.endPadding)
         return String(localized: "\(dates). \(count) clips, \(seconds.formatted(.time(pattern: .minuteSecond))).")
     }
 
