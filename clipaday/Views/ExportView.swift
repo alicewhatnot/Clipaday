@@ -15,7 +15,9 @@ struct ExportView: View {
     /// week, month or year, following the range chosen.
     @State private var anchorDate = Self.defaultStart(for: .month) ?? .now
     @State private var customEndDate = Date.now
-    @State private var clipLength = 1.0
+    /// Exact, and shared with the music screen's slider.
+    @AppStorage(AppSettings.exportClipLength) private var clipLength = 1.0
+    @AppStorage(AppSettings.musicSettings) private var musicData = Data()
     /// Nil until the user picks one, so the default follows the filming preference.
     @State private var chosenRatio: ExportRatio?
     @State private var framing: Framing = .fill
@@ -31,6 +33,7 @@ struct ExportView: View {
     /// the chosen length is longer.
     @State private var shortestDuration: Double?
     @State private var savedToPhotos = false
+    @State private var isShowingMusic = false
 
     private enum Phase: Equatable {
         case idle
@@ -44,6 +47,7 @@ struct ExportView: View {
             Form {
                 exportSection
                 rangeSection
+                musicSection
                 clipLengthSection
                 shapeSections
                 framingSection
@@ -74,6 +78,9 @@ struct ExportView: View {
                 .background(theme.canvas)
             }
             .canvasFormBackground()
+            .navigationDestination(isPresented: $isShowingMusic) {
+                AddMusicView(music: musicBinding, clipLength: $clipLength, items: items, settings: settings)
+            }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -86,17 +93,19 @@ struct ExportView: View {
             }
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
-            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion)) {
-                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion)
+            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound)) {
+                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound)
             }
             .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
+            // A length saved before a tempo was set, or from an older version, lands on
+            // the slider's steps.
+            .onAppear { clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM) }
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) { resetResult() }
             .onChange(of: timestamp) { resetResult() }
             // A light tick for each choice. The slider ticks once per tenth of a second,
             // as its value only changes in whole steps.
             .sensoryFeedback(.selection, trigger: rangeKind)
-            .sensoryFeedback(.selection, trigger: clipLength)
             .sensoryFeedback(.selection, trigger: ratio)
             .sensoryFeedback(.selection, trigger: framing)
             .sensoryFeedback(.selection, trigger: timestamp)
@@ -110,6 +119,19 @@ struct ExportView: View {
                 if let start = UserDefaults.standard.string(forKey: "exportStart").flatMap(DayKey.init) {
                     anchorDate = start.startDate(in: .current)
                 }
+                // `-importSong /path/to/file` adds that song; `-songBPM 120` sets its tempo;
+                // `-openMusic YES` opens the music screen.
+                if let path = UserDefaults.standard.string(forKey: "importSong"),
+                   let song = try? await MusicLibrary.importSong(from: URL(fileURLWithPath: path)) {
+                    var updated = music
+                    if let old = updated.song { MusicLibrary.remove(old) }
+                    updated.setSong(song)
+                    let bpm = UserDefaults.standard.double(forKey: "songBPM")
+                    if bpm > 0 { updated.bpm = bpm }
+                    musicBinding.wrappedValue = updated
+                    clipLength = Tempo.snapped(clipLength, bpm: updated.effectiveBPM)
+                }
+                if UserDefaults.standard.bool(forKey: "openMusic") { isShowingMusic = true }
                 if UserDefaults.standard.bool(forKey: "runExport") { startExport() }
             }
             #endif
@@ -144,27 +166,32 @@ struct ExportView: View {
         }
     }
 
+    private var musicSection: some View {
+        Section {
+            Button {
+                isShowingMusic = true
+            } label: {
+                if let song = music.song {
+                    LabeledContent {
+                        if let bpm = music.effectiveBPM {
+                            Text("\(bpm.formatted(.number.precision(.fractionLength(0...1)))) BPM")
+                        }
+                    } label: {
+                        Label(song.displayTitle, systemImage: "music.note")
+                    }
+                } else {
+                    Label("Add Music", systemImage: "music.note")
+                }
+            }
+            .foregroundStyle(.primary)
+        } header: {
+            Text("Music")
+        }
+    }
+
     private var clipLengthSection: some View {
         Section {
-            LabeledContent("Clip Length") {
-                Text(Self.lengthText(clipLength))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: clipLength))
-            }
-            Slider(
-                value: $clipLength,
-                in: ExportSettings.clipLengthRange,
-                step: ExportSettings.clipLengthStep
-            ) {
-                Text("Clip Length")
-            } minimumValueLabel: {
-                Text(Self.lengthText(ExportSettings.clipLengthRange.lowerBound))
-            } maximumValueLabel: {
-                Text(Self.lengthText(ExportSettings.clipLengthRange.upperBound))
-            }
-            .accessibilityValue(Self.lengthText(clipLength))
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM)
         } header: {
             Text("Length of Each Clip")
         } footer: {
@@ -181,7 +208,26 @@ struct ExportView: View {
     }
 
     private static func lengthText(_ seconds: Double) -> String {
-        seconds.formatted(.number.precision(.fractionLength(1))) + "s"
+        ClipLengthControl.seconds(seconds, digits: 1)
+    }
+
+    /// Saved as JSON, so the song, tempo and track positions are kept between visits.
+    private var music: MusicSettings {
+        (try? JSONDecoder().decode(MusicSettings.self, from: musicData)) ?? MusicSettings()
+    }
+
+    private var musicBinding: Binding<MusicSettings> {
+        Binding { music } set: { musicData = (try? JSONEncoder().encode($0)) ?? Data() }
+    }
+
+    /// The sound and timing the export uses, from the music settings.
+    private var soundPlan: SoundPlan {
+        let music = music
+        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound)
+        if let song = music.song, let url = try? MusicLibrary.url(for: song) {
+            plan.music = MusicPlacement(url: url, offset: music.songOffset)
+        }
+        return plan
     }
 
     @ViewBuilder
@@ -379,8 +425,10 @@ struct ExportView: View {
         let range = range
         let dates = "\(range.start.startDate(in: .current).formatted(date: .abbreviated, time: .omitted)) – \(range.end.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))"
         let count = items.count
-        // Exact: every clip takes the chosen length, short ones holding their last frame.
-        let seconds = Duration.seconds(Double(count) * settings.clipLength)
+        // Exact: every clip takes the chosen length, short ones holding their last frame,
+        // after any black before the clips start.
+        let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: settings.clipLength, clipCount: count)
+        let seconds = Duration.seconds(count == 0 ? 0 : timeline.duration)
         return String(localized: "\(dates). \(count) clips, \(seconds.formatted(.time(pattern: .minuteSecond))).")
     }
 
@@ -401,13 +449,14 @@ struct ExportView: View {
             return item
         }
         let settings = settings
+        let sound = soundPlan
         savedToPhotos = false
         phase = .exporting(0)
         let endBackgroundWork = BackgroundWork.begin("Export")
         exportTask = Task {
             defer { endBackgroundWork() }
             do {
-                let url = try await ExportService.export(items, settings: settings) { progress in
+                let url = try await ExportService.export(items, settings: settings, sound: sound) { progress in
                     if case .exporting = phase { phase = .exporting(progress) }
                 }
                 phase = .finished(url)
@@ -444,4 +493,5 @@ private struct PreviewKey: Equatable {
     let clips: [String]
     let clipLength: Double
     let isAnimated: Bool
+    let clipSound: SoundLevel
 }

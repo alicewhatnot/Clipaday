@@ -29,6 +29,11 @@ enum AppSettings {
     static let importPreferredMinutes = "importPreferredMinutes"
     /// Whether the home page shows the gallery of squares rather than the calendar.
     static let showsGallery = "showsGallery"
+    /// The export's clip length in seconds, exact (a whole number of beats with a tempo).
+    /// Shared by the export and music screens' sliders.
+    static let exportClipLength = "exportClipLength"
+    /// `MusicSettings` as JSON: the song, its tempo and where the tracks sit.
+    static let musicSettings = "musicSettings"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.

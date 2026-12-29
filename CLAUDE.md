@@ -93,6 +93,10 @@ Do not add third-party dependencies without asking.
 - If the app isn't opened for 60 days the reminders run out. That's accepted.
 - Tapping a reminder opens the camera via `AppRouter`, or today's page if today already has a clip.
 
+### Music
+- A song is always the user's own file. Never alter it: trimming its start, delaying it and cutting it off at the video's end are all done in the mix.
+- With a BPM, clip length is `beats × 60 / BPM` (`Tempo`), stored exactly, never rounded to a tenth.
+
 ### Video export
 - Expect mixed orientations, HDR and SDR, stills, and clips shorter than the chosen length.
 - Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
@@ -163,7 +167,11 @@ Do not add third-party dependencies without asking.
 - [ ] Export preview: plays the range's clips in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation and date), showing the first clip's first frame while loading. The Export button sits under it (built; checked in the simulator)
 - [ ] Timestamp on exports: the year on top (optional, and only with the month on), the date below ("22 Dec" or "22nd December"; "22" or "22nd" with the month off), in any corner, or off. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key (built; needs a device test). Proposed as part of the paid unlock in Phase 3.
 - [ ] Clip sound: videos and Live Photos record and keep their sound, with a mute button and volume slider on the day page, used in previews and exports (built on `feature/clip-sound-and-music`; needs a device test, especially the microphone)
-- [ ] Straight after the MVP: add the user's own music file to an export
+- [ ] Music (built on `feature/clip-sound-and-music`; checked in the simulator with a test file, needs a device test):
+  - Export > Music opens the Add Music screen (`AddMusicView`). A song is chosen with the Files picker and copied into Application Support/Music (`MusicLibrary`), shown by its title and artist (or tidied file name), and can be replaced or removed. Copy-protected and unreadable files get a clear message.
+  - An optional BPM (20–300, the user's decimal style) with a "?" popover and a "Look up this song's BPM" search in an in-app browser.
+  - Clip length is one stored value (`AppSettings.exportClipLength`) shown by both screens' sliders (`ClipLengthControl`). With a BPM it steps in whole beats, "2 beats · 1.04s"; a new tempo moves it to the nearest beat and says so; removing it rounds to a tenth. The exact value is stored.
+  - `MusicSettings` (song, BPM, track positions, clip sound) is saved as JSON in `AppSettings.musicSettings`. `Song.knownBPM` is there for built-in songs later.
 
 ### Phase 2: safe to rely on
 - [ ] iCloud backup and sync (built; needs a test across two devices)
