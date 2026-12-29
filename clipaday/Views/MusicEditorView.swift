@@ -15,7 +15,7 @@ struct MusicEditorView: View {
     @State private var bpmText = ""
     @State private var bpmError: String?
     @State private var isShowingBPMHelp = false
-    @State private var lookupURL: URL?
+    @Environment(\.openURL) private var openURL
     /// A short note when the clip length moved to fit a new tempo.
     @State private var lengthNotice: String?
     @State private var noticeTask: Task<Void, Never>?
@@ -34,9 +34,6 @@ struct MusicEditorView: View {
             case .success(let url): Task { await importSong(url) }
             case .failure(let error): importError = error.localizedDescription
             }
-        }
-        .sheet(item: $lookupURL) { url in
-            SafariView(url: url).ignoresSafeArea()
         }
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
@@ -158,23 +155,30 @@ struct MusicEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("BPM is beats per minute, the speed of the song. Add it and your clips can change in time with the music.")
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Look up this song's BPM", systemImage: "safari") {
+            Button("Look up this song's BPM", systemImage: "magnifyingglass") {
                 isShowingBPMHelp = false
-                lookupURL = searchURL
+                lookUpBPM()
             }
-            .disabled(searchURL == nil)
+            .disabled(music.song == nil)
         }
         .padding()
         .frame(idealWidth: 300)
         .presentationCompactAdaptation(.popover)
     }
 
-    /// A web search for the song's tempo, by title and artist or its tidied file name.
-    private var searchURL: URL? {
-        guard let query = music.song?.bpmSearchQuery else { return nil }
-        var components = URLComponents(string: "https://duckduckgo.com/")
-        components?.queryItems = [URLQueryItem(name: "q", value: query)]
-        return components?.url
+    /// A web search for the song's tempo, by title and artist or its tidied file name,
+    /// with the search engine chosen in Safari's settings (`x-web-search`). If that can't
+    /// be opened, the same search on the web, in the default browser.
+    private func lookUpBPM() {
+        guard let query = music.song?.bpmSearchQuery else { return }
+        // The whole query string is the search, with no parameter name.
+        let encoded = query.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&=+?"))) ?? ""
+        var web = URLComponents(string: "https://duckduckgo.com/")
+        web?.queryItems = [URLQueryItem(name: "q", value: query)]
+        guard let searchURL = URL(string: "x-web-search://?\(encoded)") else { return }
+        openURL(searchURL) { accepted in
+            if !accepted, let webURL = web?.url { openURL(webURL) }
+        }
     }
 
     private func commitBPM() {
