@@ -303,7 +303,9 @@ struct ExportPreview: View {
     let caption: (DayKey) -> Caption?
 
     var body: some View {
-        Color.black
+        // Grey with nothing to show, so the empty frame stands out from the page; black
+        // behind the clips, as in the video.
+        (isEmpty ? Color(.systemGray5) : Color.black)
             .aspectRatio(CGFloat(ratio.widthUnits) / CGFloat(ratio.heightUnits), contentMode: .fit)
             .frame(maxHeight: maxHeight)
             .overlay { content }
@@ -317,7 +319,11 @@ struct ExportPreview: View {
     @ViewBuilder
     private var content: some View {
         if isEmpty {
-            Text("No clips in this range").font(.footnote).foregroundStyle(.white.opacity(0.7))
+            Text("No clips in this range")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(6)
         } else if let card = playback.card {
             TimelineView(.animation(paused: card.fade == 0)) { context in
                 BookendCardView(

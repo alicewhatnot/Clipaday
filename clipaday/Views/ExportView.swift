@@ -99,11 +99,15 @@ struct ExportView: View {
             ScrollViewReader { proxy in
             Form {
                 periodSection
-                // The Timeline is near the top: it's where the video's shape in time is set.
                 Section {
                     shapeRow
                     dateRow
+                }
+                // Near the top: it's where the video's shape in time is set.
+                Section {
                     timelineRow
+                } footer: {
+                    Text("Line up Days with the music, and choose where the video starts and ends.")
                 }
                 // Clip length follows Music, because a tempo turns its steps into beats.
                 Section {
@@ -247,9 +251,11 @@ struct ExportView: View {
                 .monospacedDigit()
                 .accessibilityLabel("Video length \(Self.durationText(videoDuration)), \(items.count) clips")
             // The player loads each clip as it goes, which the export doesn't.
-            Text("Buffering won't appear in the export.")
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            if !items.isEmpty {
+                Text("Buffering won't appear in the export.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
     }
 
