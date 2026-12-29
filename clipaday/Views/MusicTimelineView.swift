@@ -566,6 +566,13 @@ struct MusicTimelineView: View {
                 music.endingIsDefaultLength = false
                 onCommit(0)
             }
+        if music.song == nil {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel("Add Music")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { onAddMusic() }
+        }
         if music.song != nil {
             Color.clear
                 .accessibilityElement()

@@ -72,6 +72,12 @@ struct ExportView: View {
     /// From the last export, such as a background that couldn't be read.
     @State private var exportNotes: [String] = []
 
+    #if DEBUG
+    private static let opensScrolledDown = UserDefaults.standard.bool(forKey: "exportScrolledDown")
+    #else
+    private static let opensScrolledDown = false
+    #endif
+
     private enum Phase: Equatable {
         case idle
         case exporting(Double)
@@ -81,6 +87,7 @@ struct ExportView: View {
 
     var body: some View {
         NavigationStack(path: $path) {
+            ScrollViewReader { proxy in
             Form {
                 periodSection
                 Section {
@@ -101,7 +108,14 @@ struct ExportView: View {
                 } footer: {
                     Text("Line up Days with the music, and choose where the video starts and ends.")
                 }
-                resetSection
+                resetSection.id("reset")
+            }
+            // Debug: `-exportScrolledDown YES` opens scrolled to the bottom rows.
+            .task {
+                guard Self.opensScrolledDown else { return }
+                try? await Task.sleep(for: .seconds(1))
+                proxy.scrollTo("reset", anchor: .bottom)
+            }
             }
             // Pinned above the form, so every change can be seen while scrolling the options.
             .safeAreaInset(edge: .top, spacing: 0) { previewPanel }
@@ -655,6 +669,8 @@ struct ExportView: View {
         if let text = defaults.string(forKey: "openingText") {
             music.opening.showsText = true
             music.opening.text = text
+            music.opening.isTextEdited = true
+            music.opening.isShowsTextEdited = true
         }
         if let fade = defaults.string(forKey: "openingFade") { music.opening.fade = fade == "full" ? .fullLength : .seconds(Double(fade) ?? 1) }
         if defaults.bool(forKey: "openingBlack") { music.opening.background = .black }
@@ -663,6 +679,8 @@ struct ExportView: View {
         if let text = defaults.string(forKey: "endingText") {
             music.ending.showsText = true
             music.ending.text = text
+            music.ending.isTextEdited = true
+            music.ending.isShowsTextEdited = true
         }
         if defaults.double(forKey: "endPadding") > 0 {
             music.endPadding = defaults.double(forKey: "endPadding")
