@@ -185,6 +185,9 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [ ] Settings' Backup section warns clearly when iCloud is off that deleting the app deletes clips taken in it.
 - [ ] Store screenshots and description.
 
+**Wording**
+- [ ] Export: rename the range's "Includes" label to "Starting".
+
 **Accessibility**
 - [ ] Larger text sizes: the home page sizes the calendar from fixed measurements to fit one screen, so the month header, buttons and stats likely overflow or clip at the largest sizes. Check every screen at accessibility sizes and let the home page scroll or reflow when needed. The biggest gap.
 - [ ] Reduce Motion: only the export preview respects it. The day page should show a still instead of looping clips and Live Photos (play on tap), and the month wheel and calendar transitions should not slide.
