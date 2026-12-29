@@ -274,6 +274,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "clipaday-Info.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound with your videos and Live Photos. Without it, clips are silent.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Auto Import looks through your photo library for a photo or video from each day. Nothing leaves your phone.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
@@ -318,6 +319,7 @@
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "clipaday-Info.plist";
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound with your videos and Live Photos. Without it, clips are silent.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
 				INFOPLIST_KEY_NSPhotoLibraryUsageDescription = "Auto Import looks through your photo library for a photo or video from each day. Nothing leaves your phone.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;

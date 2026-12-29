@@ -38,6 +38,13 @@ nonisolated enum MediaInspector {
         )
     }
 
+    /// Whether a movie has a sound track. Recordings made with the microphone off, and
+    /// many downloaded videos, have none.
+    static func hasAudio(at url: URL) async -> Bool {
+        let tracks = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio)
+        return !(tracks ?? []).isEmpty
+    }
+
     // MARK: - When it was taken
 
     /// Both readers place the clip using the day start from Settings.

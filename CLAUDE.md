@@ -59,6 +59,7 @@ Do not add third-party dependencies without asking.
 - **Media type:** `photo`, `video` or `livePhoto`. A Live Photo has two files, a still and a paired video.
 - **Display size:** store each item's display width and height after applying rotation metadata (EXIF orientation for stills, the track's transform for video), for captures and imports alike. Derive orientation from these values; never store it separately.
 - **User rotation:** each entry has `quarterTurns` (0–3, clockwise), set from a day's Options menu. It's applied when showing (day, calendar, export preview) and exporting, and reset when the clip is replaced. Use `shownSize` for the shape the user sees. Saving to Photos keeps the original unrotated.
+- **Clip sound:** each entry has `hasAudio` (nil until `AudioScanner` or the day page checks the file), `isSoundMuted` and `soundVolume` (default unmuted at 100%), set from the sound control on the day page and read as `soundLevel` (`SoundLevel` in ClipCore). Dragging to zero mutes; unmuting restores the volume from before the drag. They're applied wherever the clip plays with sound and in exports, never to the file, and reset when the clip is replaced. The calendar, gallery and thumbnails are always silent.
 - **CloudKit-ready from the start:** give every property a default or make it optional, make relationships optional, and do not use `@Attribute(.unique)`.
 
 ## Known pitfalls
@@ -68,7 +69,7 @@ Do not add third-party dependencies without asking.
 - Live Photo capture is unavailable while an `AVCaptureMovieFileOutput` is in the session. Swap outputs when changing between photo and video modes.
 - The still and video share a hidden identifier. Keep both original files unchanged, or they will not save to Photos as a Live Photo.
 - Prefer HEIC. A developer has reported JPEG and MOV pairs failing to save on iOS 26.6.2: https://developer.apple.com/forums/thread/845589
-- Clips have no sound. Capture never adds a microphone input (so no microphone permission), and all playback is muted. Imported files keep their audio track untouched, because changing an original would break a Live Photo's pairing; it's just never played or exported.
+- Clips have sound. Capture adds the microphone when access is allowed (`NSMicrophoneUsageDescription`), and records silent clips when it isn't; it never blocks capture. Imported files keep their audio track untouched, because changing an original would break a Live Photo's pairing.
 - Use the one shared `LivePhotoCaptureService` rather than creating one per view, so there is never more than one session on the camera.
 - The photo picker doesn't reliably report a Live Photo content type. Try loading `PHLivePhoto` first and fall back to a still only when there's no paired video.
 
@@ -76,7 +77,9 @@ Do not add third-party dependencies without asking.
 - `PhotosPicker` does not need full library access, so do not request it for picker imports.
 - Auto Import and the day picker (`DayPhotoPicker`) read the library (`NSPhotoLibraryUsageDescription`), asked for only when used. With limited access they see only the shared photos and say so. Choose Photos still uses `PhotosPicker`, which needs no access.
 - Saving to the camera roll only needs add-only access.
-- Required Info.plist keys: `NSCameraUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
+- Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
+- A day's clip plays through the `.ambient` audio session (mixes with other audio, follows the silent switch); playback the user starts, like the music timeline, uses `.playback` (`AudioSessionService`).
+- `PHLivePhotoView` can only mute, so a Live Photo with sound plays its paired movie in an `AVPlayer` on the day page.
 
 ### Import
 - Chosen photos are placed by their own metadata (EXIF `DateTimeOriginal` with its offset, or the QuickTime creation date), so the day is the one they were taken on, wherever that was.
@@ -94,7 +97,9 @@ Do not add third-party dependencies without asking.
 - Expect mixed orientations, HDR and SDR, stills, and clips shorter than the chosen length.
 - Convert each entry to a standard segment (30fps, SDR, sized from the chosen export ratio), cache it, then join the segments.
 - Frames are read with `AVAssetReader` and rotated by hand from the track's preferred transform, so rotation is applied exactly once. End each segment's writer session at its frame count, or the last frame loses its duration when segments are joined.
-- The cache key must include the entry, its rotation, clip length, export ratio and Fit/Fill choice, so changing any of them invalidates it.
+- The cache key must include the entry, its rotation, its segment's frame count, export ratio and Fit/Fill choice, so changing any of them invalidates it (now `v4`).
+- Cuts come from `ClipTimeline`: cut i is at `clipsStart + i × clipLength`, rounded to a frame only then, so segments can differ by a frame and nothing drifts. Never add up rounded lengths. Black frames fill any time before the clips start.
+- Sound: each clip's sound is cached on its own (`ExportSettings.audioCacheKey`, 48 kHz PCM at full volume, from the same middle stretch as its picture, with ~10 ms fades at each cut against clicks). `SoundMix` lays them out with the song, applies volumes (clip level × the export's clip sound) as an audio mix, and encodes once to AAC; the video segments are then joined passthrough with it. Changing a volume never re-renders a segment. Keep every `AVURLAsset` alive until its track is inserted into a composition, or the insert fails with -12780.
 - Each clip uses its middle part (`ExportTiming.window`). A clip shorter than the chosen length is used whole and holds its last frame, so every segment is exactly the clip length; Export warns when any clip in the range will freeze. Bump the cache key version when this changes (now `v3`).
 - Clip length is a slider from 0.1 to 3 seconds in 0.1 s steps. `ExportSettings` snaps it to a tenth, so float noise from the slider never changes the cache key.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
@@ -157,6 +162,7 @@ Do not add third-party dependencies without asking.
   - The summary stays a fixed size, with missing days grouped into runs.
 - [ ] Export preview: plays the range's clips in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation and date), showing the first clip's first frame while loading. The Export button sits under it (built; checked in the simulator)
 - [ ] Timestamp on exports: the year on top (optional, and only with the month on), the date below ("22 Dec" or "22nd December"; "22" or "22nd" with the month off), in any corner, or off. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key (built; needs a device test). Proposed as part of the paid unlock in Phase 3.
+- [ ] Clip sound: videos and Live Photos record and keep their sound, with a mute button and volume slider on the day page, used in previews and exports (built on `feature/clip-sound-and-music`; needs a device test, especially the microphone)
 - [ ] Straight after the MVP: add the user's own music file to an export
 
 ### Phase 2: safe to rely on

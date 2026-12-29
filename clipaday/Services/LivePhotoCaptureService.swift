@@ -101,6 +101,8 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         guard await AVCaptureDevice.requestAccess(for: .video) else {
             throw CaptureError.cameraAccessDenied
         }
+        // Sound is optional: without the microphone, clips are recorded silent.
+        let canRecordSound = await AVCaptureDevice.requestAccess(for: .audio)
 
         try await onQueue {
             guard self.isWanted else {
@@ -108,6 +110,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
                 return
             }
             try self.configureIfNeeded()
+            if canRecordSound { self.addMicrophoneIfNeeded() }
             if let angle = self.rotationCoordinator?.videoRotationAngleForHorizonLevelCapture {
                 self.report(angle)
             }
@@ -224,7 +227,8 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
 
     // MARK: - Private
 
-    /// Video only: clips never have sound, so there's no microphone input or permission.
+    /// Camera and photo output. The microphone is added separately, only when allowed,
+    /// so capture still works without it.
     private func configureIfNeeded() throws {
         guard !isConfigured else { return }
 
@@ -261,6 +265,26 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
         isConfigured = true
         applyMode()
         log.info("Configured \(camera.localizedName), Live Photo: \(self.photoOutput.isLivePhotoCaptureEnabled)")
+    }
+
+    /// Adds the microphone, once access is allowed. Its sound goes into videos and into
+    /// Live Photos' movies; plain photos ignore it. Runs on `queue`.
+    private func addMicrophoneIfNeeded() {
+        guard !session.inputs.contains(where: { ($0 as? AVCaptureDeviceInput)?.device.hasMediaType(.audio) == true }),
+              let microphone = AVCaptureDevice.default(for: .audio),
+              let input = try? AVCaptureDeviceInput(device: microphone) else { return }
+        session.beginConfiguration()
+        if session.canAddInput(input) {
+            session.addInput(input)
+            // A new input can reset Live Photo capture, so it's turned back on.
+            if session.outputs.contains(photoOutput) {
+                photoOutput.isLivePhotoCaptureEnabled = photoOutput.isLivePhotoCaptureSupported
+            }
+            log.info("Microphone added")
+        } else {
+            log.error("Couldn't add the microphone")
+        }
+        session.commitConfiguration()
     }
 
     /// Attaches the output for `desiredMode`. Runs on `queue`.

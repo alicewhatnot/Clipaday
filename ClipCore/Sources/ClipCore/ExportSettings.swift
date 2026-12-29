@@ -154,9 +154,11 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     public static let clipLengthStep = 0.1
     public static let framesPerSecond = 30
 
-    /// Always a whole number of steps within `clipLengthRange`.
+    /// The exact length of every clip, within `clipLengthRange`. Sliders snap it (to a
+    /// tenth, or to whole beats with a BPM) before it gets here; this keeps the exact
+    /// value, as beats rarely land on a tenth.
     public var clipLength: Double {
-        didSet { clipLength = Self.normalisedClipLength(clipLength) }
+        didSet { clipLength = Self.tidiedClipLength(clipLength) }
     }
     public var ratio: ExportRatio
     public var framing: Framing
@@ -164,7 +166,7 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     public var timestampPosition: TimestampSettings.Position = .bottomLeft
 
     public init(clipLength: Double = 1, ratio: ExportRatio, framing: Framing = .fill) {
-        self.clipLength = Self.normalisedClipLength(clipLength)
+        self.clipLength = Self.tidiedClipLength(clipLength)
         self.ratio = ratio
         self.framing = framing
     }
@@ -179,16 +181,34 @@ public struct ExportSettings: Hashable, Codable, Sendable {
         return min(max(tidy, clipLengthRange.lowerBound), clipLengthRange.upperBound)
     }
 
+    /// Keeps a length within range and drops float noise below a microsecond, so the same
+    /// choice always gives the same value, without rounding a beat length to a tenth.
+    public static func tidiedClipLength(_ length: Double) -> Double {
+        guard length.isFinite else { return 1 }
+        let clamped = min(max(length, clipLengthRange.lowerBound), clipLengthRange.upperBound)
+        return (clamped * 1_000_000).rounded() / 1_000_000
+    }
+
     /// Identifies a rendered segment. It changes whenever the clip (its file path changes on
     /// replace), its kind, the user's rotation, the clip length, the ratio or the framing
     /// changes, so a stale segment is never reused. Bump the version when the renderer's
     /// output changes.
     /// `caption` is the date text drawn on the segment, so changing what it says or where
     /// it sits re-renders the segment.
-    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0, caption: [String] = []) -> String {
+    /// `frameCount` is the segment's own length, which `ClipTimeline` can vary by a frame
+    /// between clips; it defaults to the clip length's.
+    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0, caption: [String] = [], frameCount: Int? = nil) -> String {
         let turns = ((quarterTurns % 4) + 4) % 4
         let captionPart = caption.isEmpty ? "-" : "\(timestampPosition.rawValue):" + caption.joined(separator: "/")
-        return "v3|\(mediaPath)|\(kind.rawValue)|\(turns)|\(clipLength)|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
+        let frames = frameCount ?? ExportTiming.frameCount(duration: clipLength)
+        return "v4|\(mediaPath)|\(kind.rawValue)|\(turns)|\(frames)f|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
+    }
+
+    /// Identifies a clip's cached sound: only the clip and how many frames it fills
+    /// matter, so changing the shape, framing, date or any volume never redoes it.
+    /// Volumes are applied when the final video is mixed.
+    public static func audioCacheKey(mediaPath: String, kind: MediaKind, frameCount: Int) -> String {
+        "a1|\(mediaPath)|\(kind.rawValue)|\(frameCount)f|\(framesPerSecond)"
     }
 }
 

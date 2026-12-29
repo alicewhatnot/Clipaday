@@ -106,6 +106,10 @@ struct ExportView: View {
                 // `-clipLength 2.5` sets the slider.
                 let length = UserDefaults.standard.double(forKey: "clipLength")
                 if length > 0 { clipLength = ExportSettings.normalisedClipLength(length) }
+                // `-exportStart yyyy-MM-dd` starts the range there.
+                if let start = UserDefaults.standard.string(forKey: "exportStart").flatMap(DayKey.init) {
+                    anchorDate = start.startDate(in: .current)
+                }
                 if UserDefaults.standard.bool(forKey: "runExport") { startExport() }
             }
             #endif
@@ -364,7 +368,9 @@ struct ExportView: View {
                 mediaPath: entry.mediaPath,
                 mediaURL: mediaURL,
                 pairedVideoURL: entry.pairedVideoPath.flatMap { try? MediaStore.url(for: $0) },
-                quarterTurns: entry.quarterTurns
+                quarterTurns: entry.quarterTurns,
+                sound: entry.soundLevel,
+                hasAudio: entry.hasAudio != false
             )
         }
     }

@@ -40,6 +40,7 @@ struct EntryStore {
             media: media,
             displaySize: displaySize
         )
+        if kind == .photo { entry.hasAudio = false }
         context.insert(entry)
         try context.save()
         return entry
@@ -73,6 +74,9 @@ struct EntryStore {
         entry.displayHeight = displaySize.height
         // A rotation chosen for the old clip says nothing about the new one.
         entry.quarterTurns = 0
+        // Nor does its sound: checked again for the new file, and back to full.
+        entry.hasAudio = kind == .photo ? false : nil
+        entry.soundLevel = .full
         try context.save()
 
         MediaStore.deleteFiles(oldMedia)

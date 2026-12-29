@@ -29,6 +29,13 @@ final class Entry {
     /// Quarter turns clockwise (0–3) the user chose to show the clip at. Applied when
     /// showing and exporting; the files themselves are never rotated.
     var quarterTurns: Int = 0
+    /// Whether the clip's file has a sound track. Nil until checked: entries made before
+    /// sound was added are filled in by `AudioScanner`. Photos never have one.
+    var hasAudio: Bool?
+    /// The clip's own sound, set on its day page. Applied when playing and exporting;
+    /// the file's audio is never changed. See `soundLevel`.
+    var isSoundMuted: Bool = false
+    var soundVolume: Double = 1
 
     init(
         day: DayKey,
@@ -58,6 +65,24 @@ final class Entry {
     var shownSize: DisplaySize { displaySize.rotated(byQuarterTurns: quarterTurns) }
     var orientation: Orientation { shownSize.orientation }
     var storedMedia: StoredMedia { StoredMedia(mediaPath: mediaPath, pairedVideoPath: pairedVideoPath) }
+
+    /// The file that holds the clip's sound, if it can have any: a video, or a Live
+    /// Photo's paired movie.
+    var soundPath: String? {
+        switch kind {
+        case .photo: nil
+        case .livePhoto: pairedVideoPath
+        case .video: mediaPath
+        }
+    }
+
+    var soundLevel: SoundLevel {
+        get { SoundLevel(isMuted: isSoundMuted, volume: soundVolume) }
+        set {
+            isSoundMuted = newValue.isMuted
+            soundVolume = newValue.volume
+        }
+    }
 
     /// The app's copy is the only one: taken in-app and never saved to Photos.
     var isOnlyCopy: Bool { origin == .inApp && exportedAt == nil }

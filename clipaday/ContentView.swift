@@ -9,6 +9,7 @@ struct ContentView: View {
     @AppStorage(AppSettings.reminderMinutes) private var reminderMinutes = AppSettings.defaultReminderMinutes
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.modelContext) private var modelContext
     @Query private var entries: [Entry]
     @AppStorage(AppSettings.theme) private var themeID = AppTheme.standard.id
 
@@ -33,6 +34,10 @@ struct ContentView: View {
             // Finds iCloud and moves any local media into it, before anything is shown
             // from another device.
             await MediaStore.prepareCloud()
+        }
+        // Checks which clips have sound, as they're added or arrive.
+        .task(id: entries.filter { $0.hasAudio == nil }.count) {
+            await AudioScanner.scan(entries, in: modelContext)
         }
         // Keeps the batch of reminders current: re-run whenever a clip is added or removed
         // (here or by sync), the reminder or day start changes, or the app comes to the

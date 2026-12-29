@@ -19,7 +19,8 @@ import SwiftUI
     /// Runs until the calling task is cancelled (`.task(id:)` does this when the range or
     /// length changes, or the screen closes). With `isAnimated` false (Reduce Motion), it
     /// stops on the first clip.
-    func run(_ items: [ExportItem], clipLength: Double, isAnimated: Bool) async {
+    /// `clipSound` is the export's level for clips' own sound, times each clip's.
+    func run(_ items: [ExportItem], clipLength: Double, isAnimated: Bool, clipSound: SoundLevel = .full) async {
         defer { shown?.player?.pause() }
         guard let first = items.first else {
             shown = nil
@@ -30,13 +31,14 @@ import SwiftUI
             shown = Shown(item: first, poster: await Self.firstFrame(of: first), player: nil)
         }
 
+        AudioSessionService.useForAutoplay()
         var index = 0
-        var ready = await Self.prepare(first, clipLength: clipLength)
+        var ready = await Self.prepare(first, clipLength: clipLength, clipSound: clipSound)
         while !Task.isCancelled {
             show(ready)
             guard isAnimated else { return }
             let upcoming = (index + 1) % items.count
-            async let next = Self.prepare(items[upcoming], clipLength: clipLength)
+            async let next = Self.prepare(items[upcoming], clipLength: clipLength, clipSound: clipSound)
             try? await Task.sleep(for: .seconds(clipLength))
             ready = await next
             index = upcoming
@@ -51,7 +53,7 @@ import SwiftUI
 
     /// Downloads if needed, then makes a player sitting at the start of the clip's middle
     /// stretch, with that frame as the poster. Stills just get their picture.
-    private static func prepare(_ item: ExportItem, clipLength: Double) async -> Shown {
+    private static func prepare(_ item: ExportItem, clipLength: Double, clipSound: SoundLevel) async -> Shown {
         let movieURL: URL? = switch item.kind {
         case .video: item.mediaURL
         case .livePhoto: item.pairedVideoURL
@@ -76,7 +78,10 @@ import SwiftUI
         let poster = (try? await generator.image(at: start).image).map(UIImage.init(cgImage:))
 
         let player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
-        player.isMuted = true
+        // At the level the export will use.
+        let volume = item.hasAudio ? SoundLevel.mixed(clip: item.sound, clipSound: clipSound) : 0
+        player.volume = Float(volume)
+        player.isMuted = volume == 0
         // Holds the last frame when the clip is shorter than the chosen length, as the
         // export does.
         player.actionAtItemEnd = .pause

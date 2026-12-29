@@ -295,6 +295,8 @@ private struct EntryView: View {
     @State private var looper: AVPlayerLooper?
     @State private var isSaving = false
     @State private var errorMessage: String?
+    /// The volume when the slider was picked up, restored on unmute if it's dragged to zero.
+    @State private var volumeAtDragStart: Double?
 
     var body: some View {
         VStack(spacing: 20) {
@@ -307,6 +309,9 @@ private struct EntryView: View {
                     // Sized to the clip's own shape so the badge sits on the picture, not above it.
                     .aspectRatio(aspectRatio, contentMode: .fit)
                     .clipShape(.rect(cornerRadius: 16))
+                if entry.hasAudio == true {
+                    soundControl
+                }
                 details
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -331,6 +336,8 @@ private struct EntryView: View {
         .onChange(of: entry.quarterTurns) { _, new in
             if Self.clockwise(turns) != new { turns = new }
         }
+        // Heard straight away, including while the slider is being dragged.
+        .onChange(of: entry.soundLevel) { applySound() }
 
         .alert(
             "Something went wrong",
@@ -366,6 +373,76 @@ private struct EntryView: View {
 
     private static func clockwise(_ turns: Int) -> Int { ((turns % 4) + 4) % 4 }
 
+    /// Mute and volume for this clip. Saved on the entry and used wherever it plays with
+    /// sound, including exports; the file itself isn't changed.
+    private var soundControl: some View {
+        let level = entry.soundLevel
+        return HStack(spacing: 12) {
+            Button(level.isMuted ? "Unmute" : "Mute",
+                   systemImage: level.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill") {
+                var new = entry.soundLevel
+                new.toggleMute()
+                entry.soundLevel = new
+                saveSound()
+            }
+            .labelStyle(.iconOnly)
+            .font(.title3)
+            .contentTransition(.symbolEffect(.replace))
+            .frame(width: 32, height: 32)
+            .buttonStyle(.borderless)
+            .sensoryFeedback(.selection, trigger: level.isMuted)
+
+            // Kept on screen while dragging, so dragging to zero (which mutes) doesn't
+            // pull the slider away mid-gesture.
+            if !level.isMuted || volumeAtDragStart != nil {
+                Slider(value: volumeBinding, in: 0...1) { editing in
+                    if editing {
+                        volumeAtDragStart = entry.soundVolume
+                    } else {
+                        volumeAtDragStart = nil
+                        saveSound()
+                    }
+                }
+                .accessibilityLabel("Clip Volume")
+                .accessibilityValue(level.effective.formatted(.percent.precision(.fractionLength(0))))
+            } else {
+                Text("Muted")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                Spacer()
+            }
+        }
+        .frame(maxWidth: 400)
+        .padding(.horizontal, 4)
+        .animation(.snappy, value: level.isMuted)
+    }
+
+    private var volumeBinding: Binding<Double> {
+        Binding {
+            entry.isSoundMuted ? 0 : entry.soundVolume
+        } set: { value in
+            var new = entry.soundLevel
+            new.slide(to: value, restoring: volumeAtDragStart ?? entry.soundVolume)
+            entry.soundLevel = new
+        }
+    }
+
+    private func saveSound() {
+        do {
+            try modelContext.save()
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// The player follows the saved level. Clips without sound stay silent.
+    private func applySound() {
+        guard let player else { return }
+        let level = entry.hasAudio == true ? entry.soundLevel.effective : 0
+        player.volume = Float(level)
+        player.isMuted = level == 0
+    }
+
     private var aspectRatio: CGFloat? {
         let size = entry.shownSize
         guard size.width > 0, size.height > 0 else { return nil }
@@ -376,8 +453,16 @@ private struct EntryView: View {
     private var media: some View {
         switch entry.kind {
         case .livePhoto:
-            if let livePhoto {
-                QuarterTurned(quarterTurns: turns) { LivePhotoPlayer(livePhoto: livePhoto) }
+            if player != nil || livePhoto != nil {
+                Group {
+                    if let player {
+                        // With sound, the paired movie plays in a player so its volume
+                        // can be set; PHLivePhotoView can only mute.
+                        QuarterTurned(quarterTurns: turns) { LoopingVideoView(player: player) }
+                    } else if let livePhoto {
+                        QuarterTurned(quarterTurns: turns) { LivePhotoPlayer(livePhoto: livePhoto) }
+                    }
+                }
                     .overlay(alignment: .topLeading) {
                         // Drawn with the system symbol: PHLivePhotoView's badge image can come
                         // back empty, which left no sign the photo was live.
@@ -434,25 +519,39 @@ private struct EntryView: View {
             let mediaURL = try MediaStore.url(for: entry.mediaPath)
             let pairedURL = try entry.pairedVideoPath.map(MediaStore.url(for:))
             await MediaStore.download([mediaURL, pairedURL].compactMap { $0 })
+            // Checked here for clips the launch scan skipped, such as ones only in iCloud.
+            if entry.hasAudio == nil, let path = entry.soundPath {
+                entry.hasAudio = await MediaInspector.hasAudio(at: try MediaStore.url(for: path))
+                saveSound()
+            }
+            if entry.hasAudio == true { AudioSessionService.useForAutoplay() }
             switch entry.kind {
             case .livePhoto:
                 guard let path = entry.pairedVideoPath else { throw PhotoLibraryService.SaveError.missingPairedVideo }
-                livePhoto = try await LivePhotoLoader.load(stillURL: mediaURL, movieURL: MediaStore.url(for: path))
+                let movieURL = try MediaStore.url(for: path)
+                if entry.hasAudio == true {
+                    startLooping(movieURL)
+                } else {
+                    livePhoto = try await LivePhotoLoader.load(stillURL: mediaURL, movieURL: movieURL)
+                }
             case .photo:
                 image = ThumbnailService.thumbnail(forImageAt: mediaURL, maxPixelSize: 2048)
             case .video:
                 // Opening a day plays its clip straight away and keeps it looping, like the
                 // Live Photo does.
-                let player = AVQueuePlayer()
-                looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: mediaURL))
-                // Clips are silent everywhere in the app.
-                player.isMuted = true
-                self.player = player
-                player.play()
+                startLooping(mediaURL)
             }
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    private func startLooping(_ url: URL) {
+        let player = AVQueuePlayer()
+        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
+        self.player = player
+        applySound()
+        player.play()
     }
 
     private func saveToPhotos() async {

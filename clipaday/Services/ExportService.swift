@@ -16,6 +16,37 @@ nonisolated struct ExportItem: Sendable {
     var quarterTurns = 0
     /// The date drawn on this clip, if timestamps are on.
     var caption: Caption?
+    /// The clip's own sound level, from its day page.
+    var sound: SoundLevel = .full
+    /// False when the clip is known to have no sound track, so none is read.
+    var hasAudio = true
+
+    /// The file holding the clip's sound, if it can have any.
+    var soundURL: URL? {
+        switch kind {
+        case .photo: nil
+        case .livePhoto: pairedVideoURL
+        case .video: mediaURL
+        }
+    }
+}
+
+/// Everything about how the finished video sounds and where its clips sit in time, on
+/// top of `ExportSettings`. The same plan drives the export and the music preview.
+nonisolated struct SoundPlan: Sendable {
+    /// When the first clip starts, in seconds. Black before it.
+    var clipsStart: Double = 0
+    /// The level for every clip's own sound in this video, times each clip's own.
+    var clipSound: SoundLevel = .full
+    var music: MusicPlacement?
+}
+
+/// A song placed against the video.
+nonisolated struct MusicPlacement: Sendable {
+    let url: URL
+    /// Where the song's beginning sits in the video, in seconds. Negative when its
+    /// start is cut off; positive when it starts later.
+    var offset: Double
 }
 
 /// The date drawn on a clip: an optional year line, then the day (with its month if on).
@@ -73,31 +104,112 @@ nonisolated enum ExportService {
     static func export(
         _ items: [ExportItem],
         settings: ExportSettings,
+        sound: SoundPlan = SoundPlan(),
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws -> URL {
         guard !items.isEmpty else { throw ExportError.nothingToExport }
 
+        // Every cut is placed from the start and only then rounded to a frame, so
+        // segments can differ by a frame but the rhythm never drifts.
+        let timeline = ClipTimeline(clipsStart: sound.clipsStart, clipLength: settings.clipLength, clipCount: items.count)
+        let frameCounts = timeline.frameCounts
         var segments: [URL] = []
+        var clipSounds: [SoundMix.Clip] = []
+        let volumes = SoundLevel.exportVolumes(clips: items.map { ($0.hasAudio, $0.sound) }, clipSound: sound.clipSound)
+        if timeline.leadFrames > 0 {
+            segments.append(try await blackSegment(frames: timeline.leadFrames, settings: settings))
+        }
         for (index, item) in items.enumerated() {
             try Task.checkCancellation()
-            segments.append(try await segment(for: item, settings: settings))
-            // Rendering dominates; joining is quick, so it gets the last few percent.
-            let done = Double(index + 1) / Double(items.count) * 0.95
-            await progress(done)
+            let frames = frameCounts[index]
+            segments.append(try await segment(for: item, frames: frames, settings: settings))
+            // A silent clip needs no sound file; its stretch of the mix is just quiet.
+            if let volume = volumes[index], let audio = try await audioSegment(for: item, frames: frames) {
+                clipSounds.append(SoundMix.Clip(url: audio, startFrame: timeline.cutFrame(index), volume: Float(volume)))
+            }
+            // Rendering dominates; mixing and joining get the last few percent.
+            await progress(Double(index + 1) / Double(items.count) * 0.92)
         }
+
+        let duration = CMTime(value: CMTimeValue(timeline.totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
+        var mixed: URL?
+        if !clipSounds.isEmpty || sound.music != nil {
+            do {
+                mixed = try await SoundMix.render(clips: clipSounds, music: sound.music, duration: duration, to: try exportsFolder().appendingPathComponent("Sound.m4a"))
+            } catch {
+                log.error("Mixing the sound failed: \(String(describing: error))")
+                throw ExportError.writerFailed("The sound couldn't be mixed. \((error as NSError).localizedFailureReason ?? (error as NSError).debugDescription)")
+            }
+        }
+        await progress(0.97)
 
         let output = try exportsFolder().appendingPathComponent("Clip a Day \(items.first!.day.string) to \(items.last!.day.string).mov")
         try? FileManager.default.removeItem(at: output)
-        try await join(segments, to: output)
+        do {
+            try await join(segments, sound: mixed, duration: duration, to: output)
+        } catch {
+            log.error("Joining failed: \(String(describing: error))")
+            throw ExportError.writerFailed("The clips couldn't be joined. \((error as NSError).debugDescription)")
+        }
+        if let mixed { try? FileManager.default.removeItem(at: mixed) }
         await progress(1)
         return output
     }
 
+    /// The clip's sound for its segment, full volume, from the same middle stretch as its
+    /// picture. Nil when it has none. Cached apart from the picture, so a new shape or
+    /// framing doesn't redo it, and volumes are only applied in the final mix.
+    static func audioSegment(for item: ExportItem, frames: Int) async throws -> URL? {
+        guard let source = item.soundURL else { return nil }
+        let key = ExportSettings.audioCacheKey(mediaPath: item.mediaPath, kind: item.kind, frameCount: frames)
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("caf")
+        let silentMarker = url.appendingPathExtension("silent")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        if FileManager.default.fileExists(atPath: silentMarker.path) { return nil }
+
+        await MediaStore.download([source])
+        let partial = url.deletingPathExtension().appendingPathExtension("partial.caf")
+        try? FileManager.default.removeItem(at: partial)
+        do {
+            guard try await ClipAudio.render(source, frames: frames, to: partial) else {
+                FileManager.default.createFile(atPath: silentMarker.path, contents: nil)
+                return nil
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: partial)
+            // A clip whose sound can't be read is exported silent rather than failing.
+            log.error("Sound for \(item.day.string) failed: \(error.localizedDescription)")
+            return nil
+        }
+        try FileManager.default.moveItem(at: partial, to: url)
+        return url
+    }
+
+    /// Black frames before the clips start, when they're moved later.
+    private static func blackSegment(frames: Int, settings: ExportSettings) async throws -> URL {
+        let key = "black|\(frames)|\(settings.ratio.rawValue)|\(ExportSettings.framesPerSecond)"
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+        let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
+        try? FileManager.default.removeItem(at: partial)
+        let size = settings.ratio.renderSize
+        let writer = try SegmentWriter(url: partial, ratio: settings.ratio)
+        let frame = try writer.render(CIImage(color: .black).cropped(to: CGRect(x: 0, y: 0, width: size.width, height: size.height)))
+        for index in 0..<frames {
+            try await writer.append(frame, frame: index)
+        }
+        try await writer.finish(frameCount: frames)
+        try FileManager.default.moveItem(at: partial, to: url)
+        return url
+    }
+
     // MARK: - Segments
 
-    private static func segment(for item: ExportItem, settings: ExportSettings) async throws -> URL {
+    private static func segment(for item: ExportItem, frames: Int, settings: ExportSettings) async throws -> URL {
         let key = settings.segmentCacheKey(
-            mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns, caption: item.caption?.lines ?? []
+            mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns, caption: item.caption?.lines ?? [], frameCount: frames
         )
         let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -113,15 +225,15 @@ nonisolated enum ExportService {
         do {
             switch item.kind {
             case .photo:
-                try await renderStill(item.mediaURL, turn: turn, overlay: overlay, settings: settings, to: partial)
+                try await renderStill(item.mediaURL, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
             case .livePhoto:
                 if let movie = item.pairedVideoURL {
-                    try await renderMovie(movie, turn: turn, overlay: overlay, settings: settings, to: partial)
+                    try await renderMovie(movie, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
                 } else {
-                    try await renderStill(item.mediaURL, turn: turn, overlay: overlay, settings: settings, to: partial)
+                    try await renderStill(item.mediaURL, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
                 }
             case .video:
-                try await renderMovie(item.mediaURL, turn: turn, overlay: overlay, settings: settings, to: partial)
+                try await renderMovie(item.mediaURL, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
             }
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -151,13 +263,12 @@ nonisolated enum ExportService {
         return image.map { CIImage(cgImage: $0) }
     }
 
-    private static func renderStill(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, settings: ExportSettings, to output: URL) async throws {
+    private static func renderStill(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, frames frameCount: Int, settings: ExportSettings, to output: URL) async throws {
         guard let image = CIImage(contentsOf: url, options: [.applyOrientationProperty: true])?.oriented(turn) else {
             throw ExportError.writerFailed("Unreadable photo.")
         }
         let writer = try SegmentWriter(url: output, ratio: settings.ratio)
         let frame = try writer.render(Compositor.compose(image, ratio: settings.ratio, framing: settings.framing, overlay: overlay))
-        let frameCount = ExportTiming.frameCount(duration: settings.clipLength)
         for index in 0..<frameCount {
             try await writer.append(frame, frame: index)
         }
@@ -166,14 +277,15 @@ nonisolated enum ExportService {
 
     /// Uses the middle of the clip. A clip shorter than the chosen length holds its last
     /// frame to the end, so every segment is the same length and the rhythm stays even.
-    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, settings: ExportSettings, to output: URL) async throws {
+    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, frames frameCount: Int, settings: ExportSettings, to output: URL) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw ExportError.writerFailed("No video track.")
         }
         let duration = try await asset.load(.duration).seconds
         let transform = try await track.load(.preferredTransform)
-        let window = ExportTiming.window(clipLength: settings.clipLength, sourceDuration: duration)
+        // The segment's own length, which can differ from the clip length by part of a frame.
+        let window = ExportTiming.window(clipLength: Double(frameCount) / Double(ExportSettings.framesPerSecond), sourceDuration: duration)
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(
@@ -200,7 +312,6 @@ nonisolated enum ExportService {
         // Resample to 30fps: each output frame shows the latest source frame at or before
         // its time, so 60fps clips drop frames and 24fps clips repeat them. Past the end of
         // a short clip the reader has nothing more, so its last frame is repeated.
-        let frameCount = ExportTiming.frameCount(duration: settings.clipLength)
         for index in 0..<frameCount {
             try Task.checkCancellation()
             let time = window.start + Double(index) / Double(ExportSettings.framesPerSecond)
@@ -218,7 +329,8 @@ nonisolated enum ExportService {
 
     // MARK: - Joining
 
-    private static func join(_ segments: [URL], to output: URL) async throws {
+    /// `sound` is the finished mix, already the video's length, laid alongside.
+    private static func join(_ segments: [URL], sound: URL?, duration: CMTime, to output: URL) async throws {
         let composition = AVMutableComposition()
         guard let track = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
             throw ExportError.writerFailed("Couldn't build the video.")
@@ -231,6 +343,14 @@ nonisolated enum ExportService {
             try track.insertTimeRange(range, of: source, at: cursor)
             cursor = cursor + range.duration
         }
+        // Kept alive until inserted, as a released asset's track can't be.
+        let soundAsset = sound.map { AVURLAsset(url: $0) }
+        if let soundAsset,
+           let source = try await soundAsset.loadTracks(withMediaType: .audio).first,
+           let audioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+            let available = try await source.load(.timeRange).duration
+            try audioTrack.insertTimeRange(CMTimeRange(start: .zero, duration: CMTimeMinimum(available, duration)), of: source, at: .zero)
+        }
 
         // Every segment has the same size, codec and frame rate, so they can be joined
         // without re-encoding.
@@ -242,7 +362,9 @@ nonisolated enum ExportService {
 
     // MARK: - Folders
 
-    private static func segmentsFolder() throws -> URL { try cacheFolder("Segments") }
+    static func mixFolder() throws -> URL { try cacheFolder("Mixes") }
+
+    static func segmentsFolder() throws -> URL { try cacheFolder("Segments") }
     private static func exportsFolder() throws -> URL { try cacheFolder("Exports") }
 
     private static func cacheFolder(_ name: String) throws -> URL {

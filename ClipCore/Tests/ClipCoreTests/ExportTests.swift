@@ -187,10 +187,21 @@ struct ExportSettingsTests {
         #expect(ExportSettings.normalisedClipLength(5) == 3)
         var settings = ExportSettings(clipLength: 0.1 + 0.2, ratio: .standard4x3)
         #expect(settings.clipLength == 0.3)
-        settings.clipLength = 2.449
-        #expect(settings.clipLength == 2.4)
-        // Every step gives a clean key, so a slider can't make the cache miss.
-        #expect(settings.segmentCacheKey(mediaPath: "a", kind: .photo).contains("|2.4|"))
+        // Settings keep an exact length, so a beat isn't rounded to a tenth.
+        settings.clipLength = 60 / 127.5
+        #expect(abs(settings.clipLength - 60 / 127.5) < 0.000001)
+        settings.clipLength = 9
+        #expect(settings.clipLength == 3)
+        // The key holds frames, so float noise in the length can't make the cache miss.
+        settings.clipLength = 2.4
+        #expect(settings.segmentCacheKey(mediaPath: "a", kind: .photo).contains("|72f|"))
+    }
+
+    @Test func audioKeyIgnoresPictureSettings() {
+        let key = ExportSettings.audioCacheKey(mediaPath: path, kind: .video, frameCount: 30)
+        #expect(key == ExportSettings.audioCacheKey(mediaPath: path, kind: .video, frameCount: 30))
+        #expect(key != ExportSettings.audioCacheKey(mediaPath: path, kind: .video, frameCount: 31))
+        #expect(key != ExportSettings.audioCacheKey(mediaPath: "Media/B.mov", kind: .video, frameCount: 30))
     }
 
     @Test func shortestClipStillHasFrames() {

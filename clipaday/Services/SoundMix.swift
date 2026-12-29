@@ -1,0 +1,164 @@
+import AVFoundation
+import ClipCore
+import os
+
+/// Reads one clip's sound for its segment.
+nonisolated enum ClipAudio {
+    static let sampleRate = 48_000
+    /// About 10 ms, faded in and out at every cut so joins never click. Not a creative
+    /// fade: too short to hear as one.
+    static let fadeSamples = 480
+
+    /// Writes the middle stretch of `source`'s sound, exactly `frames` video frames long,
+    /// as 48 kHz stereo PCM at full volume. A clip shorter than that goes quiet for the
+    /// rest, while its picture holds. Returns false, writing nothing, when it has no sound.
+    static func render(_ source: URL, frames: Int, to output: URL) async throws -> Bool {
+        let asset = AVURLAsset(url: source)
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        guard !tracks.isEmpty else { return false }
+        let sourceDuration = try await asset.load(.duration).seconds
+        let length = Double(frames) / Double(ExportSettings.framesPerSecond)
+        let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration)
+
+        let reader = try AVAssetReader(asset: asset)
+        reader.timeRange = CMTimeRange(
+            start: CMTime(seconds: window.start, preferredTimescale: 600),
+            duration: CMTime(seconds: window.duration, preferredTimescale: 600)
+        )
+        let mixOutput = AVAssetReaderAudioMixOutput(audioTracks: tracks, audioSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: sampleRate,
+            AVNumberOfChannelsKey: 2,
+            AVLinearPCMBitDepthKey: 32,
+            AVLinearPCMIsFloatKey: true,
+            AVLinearPCMIsNonInterleaved: false,
+            AVLinearPCMIsBigEndianKey: false,
+        ])
+        reader.add(mixOutput)
+        guard reader.startReading() else { throw reader.error ?? CocoaError(.fileReadUnknown) }
+        defer { reader.cancelReading() }
+
+        // Exactly the segment's length: 1,600 samples per frame at 30 fps.
+        let total = frames * sampleRate / ExportSettings.framesPerSecond
+        var left = [Float](repeating: 0, count: total)
+        var right = [Float](repeating: 0, count: total)
+        var written = 0
+        while written < total, let buffer = mixOutput.copyNextSampleBuffer() {
+            try Task.checkCancellation()
+            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
+            var length = 0
+            var pointer: UnsafeMutablePointer<CChar>?
+            guard CMBlockBufferGetDataPointer(block, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length, dataPointerOut: &pointer) == kCMBlockBufferNoErr,
+                  let pointer else { continue }
+            let samples = length / MemoryLayout<Float>.size / 2
+            pointer.withMemoryRebound(to: Float.self, capacity: samples * 2) { floats in
+                let count = min(samples, total - written)
+                for index in 0..<count {
+                    left[written + index] = floats[index * 2]
+                    right[written + index] = floats[index * 2 + 1]
+                }
+                written += count
+            }
+        }
+
+        // Fades in at the cut, and out at the cut or where a short clip's sound runs out.
+        let fade = min(fadeSamples, written / 2)
+        if fade > 0 {
+            for index in 0..<fade {
+                let gain = Float(index) / Float(fade)
+                left[index] *= gain
+                right[index] *= gain
+                left[written - 1 - index] *= gain
+                right[written - 1 - index] *= gain
+            }
+        }
+
+        guard let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: Double(sampleRate), channels: 2, interleaved: false),
+              let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(total)),
+              let channels = pcm.floatChannelData else { throw CocoaError(.fileWriteUnknown) }
+        pcm.frameLength = AVAudioFrameCount(total)
+        left.withUnsafeBufferPointer { channels[0].update(from: $0.baseAddress!, count: total) }
+        right.withUnsafeBufferPointer { channels[1].update(from: $0.baseAddress!, count: total) }
+        let file = try AVAudioFile(forWriting: output, settings: format.settings, commonFormat: .pcmFormatFloat32, interleaved: false)
+        try file.write(from: pcm)
+        return true
+    }
+}
+
+/// Builds the video's sound from each clip's cached sound and the song. The export and
+/// the music preview both use it, so what's heard while lining things up is what the
+/// export contains.
+nonisolated enum SoundMix {
+    struct Clip: Sendable {
+        let url: URL
+        /// The clip's first frame in the video.
+        let startFrame: Int
+        /// Its own level times the export's clip sound.
+        let volume: Float
+    }
+
+    private static let log = Logger(subsystem: "clipaday", category: "export")
+
+    /// An audio-only composition of the clips and song, cut off at `duration`, with the
+    /// clip volumes as an audio mix.
+    static func build(clips: [Clip], music: MusicPlacement?, duration: CMTime) async throws -> (AVMutableComposition, AVMutableAudioMix) {
+        let composition = AVMutableComposition()
+        var parameters: [AVMutableAudioMixInputParameters] = []
+        // A track can only be inserted while its asset is alive; a released asset makes
+        // the insert fail with an unhelpful -12780.
+        var sources: [AVURLAsset] = []
+
+        if !clips.isEmpty, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+            let input = AVMutableAudioMixInputParameters(track: track)
+            for clip in clips {
+                let asset = AVURLAsset(url: clip.url)
+                sources.append(asset)
+                guard let source = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+                let start = CMTime(value: CMTimeValue(clip.startFrame), timescale: CMTimeScale(ExportSettings.framesPerSecond))
+                guard start < duration else { continue }
+                var range = try await source.load(.timeRange)
+                range.duration = CMTimeMinimum(range.duration, duration - start)
+                try track.insertTimeRange(range, of: source, at: start)
+                input.setVolume(clip.volume, at: start)
+            }
+            parameters.append(input)
+        }
+
+        if let music, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+            let asset = AVURLAsset(url: music.url)
+            if let source = try await asset.loadTracks(withMediaType: .audio).first {
+                let songLength = try await asset.load(.duration)
+                let offset = CMTime(seconds: music.offset, preferredTimescale: 48_000)
+                // A negative offset cuts off the song's start; a positive one starts it later.
+                let songStart = offset < .zero ? CMTime.zero - offset : .zero
+                let at = offset < .zero ? CMTime.zero : offset
+                let available = songLength - songStart
+                let room = duration - at
+                let length = CMTimeMinimum(available, room)
+                if length > .zero {
+                    try track.insertTimeRange(CMTimeRange(start: songStart, duration: length), of: source, at: at)
+                }
+                let input = AVMutableAudioMixInputParameters(track: track)
+                input.setVolume(1, at: .zero)
+                parameters.append(input)
+            }
+        }
+
+        let mix = AVMutableAudioMix()
+        mix.inputParameters = parameters
+        withExtendedLifetime(sources) {}
+        return (composition, mix)
+    }
+
+    /// The mix as one AAC file, encoded once, so cuts never fall on an encoder boundary.
+    static func render(clips: [Clip], music: MusicPlacement?, duration: CMTime, to output: URL) async throws -> URL? {
+        let (composition, mix) = try await build(clips: clips, music: music, duration: duration)
+        guard !composition.tracks.isEmpty,
+              let session = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A) else { return nil }
+        session.audioMix = mix
+        try? FileManager.default.removeItem(at: output)
+        try await session.export(to: output, as: .m4a)
+        log.info("Mixed \(clips.count) clip sounds\(music == nil ? "" : " and a song")")
+        return output
+    }
+}
