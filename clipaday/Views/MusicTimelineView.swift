@@ -274,7 +274,14 @@ struct MusicTimelineView: View {
                     music.clipsStart = start
                 case .song:
                     var layout = layout
-                    layout.setSongOffset(drag.songOffset + moved)
+                    // Lands back on 0:00 when dragged near it, so the song can start
+                    // exactly with the video again.
+                    var offset = drag.songOffset + moved
+                    let snapped = abs(offset) <= 10 / pointsPerSecond
+                    if snapped { offset = 0 }
+                    if snapped, !isSnapped { snapCount += 1 }
+                    isSnapped = snapped
+                    layout.setSongOffset(offset)
                     music.songOffset = layout.songOffset
                 case .end:
                     var layout = layout

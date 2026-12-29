@@ -178,7 +178,7 @@ Do not add third-party dependencies without asking.
   - The video ends just after the last clip by default; the End tab under the tracks drags it later (`MusicSettings.endPadding`, black with the music carrying on), snapping back to the last clip or to the song's end.
   - The clip preview opens large with a button to make it small; tapping the small one makes it large again.
   - Playback (`TimelinePlayer`) plays the export's own mix from `SoundMix`, with the clip at the playhead shown beside it, and follows the playhead until the user scrolls.
-  - Start Clips Here (works while playing; zooms in on the start once playback stops), ±0.01 s buttons, snapping to a strong waveform peak with a light haptic, Sound Levels for Clips (default 20% with music, 100% without, times each clip's own) and Music, and a neutral note when the song ends before the video.
+  - Start Clips at Playhead (works while playing; zooms in on the start once playback stops), snapping to a strong waveform peak with a light haptic (the song also snaps back to 0:00 when dragged near it); fine placement is by zooming in, Sound Levels for Clips (default 20% with music, 100% without, times each clip's own) and Music, and a neutral note when the song ends before the video.
 
 ### Phase 2: safe to rely on
 - [ ] iCloud backup and sync (built; needs a test across two devices)

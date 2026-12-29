@@ -111,7 +111,7 @@ struct AddMusicView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
         #if DEBUG
         // Testing aids: `-musicPlay YES` plays once loaded; `-musicStartClipsAfter 1.3`
-        // presses Start Clips Here 1.3 s into playback; `-musicZoom 4` zooms in;
+        // presses Start Clips at Playhead 1.3 s into playback; `-musicZoom 4` zooms in;
         // `-songOffset " -2.5"` places the song (the space stops it reading as a flag);
         // `-endPadding 2` ends the video 2 s after the last clip; `-smallPreview YES`.
         .task {
@@ -190,23 +190,15 @@ struct AddMusicView: View {
                 zoom(by: factor)
             }
 
-            HStack(spacing: 8) {
-                Button {
-                    startClipsHere()
-                } label: {
-                    Label("Start Clips Here", systemImage: "arrow.right.to.line")
-                        .frame(maxWidth: .infinity)
-                }
-                .buttonStyle(.borderedProminent)
-                .accessibilityHint("Moves the start of the clips to the playhead.")
-                Button("−0.01s") { nudge(-0.01) }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Move clips earlier by a hundredth of a second")
-                Button("+0.01s") { nudge(0.01) }
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Move clips later by a hundredth of a second")
+            Button {
+                startClipsHere()
+            } label: {
+                Label("Start Clips at Playhead", systemImage: "arrow.right.to.line")
+                    .frame(maxWidth: .infinity)
             }
-            .font(.subheadline.monospacedDigit())
+            .buttonStyle(.borderedProminent)
+            .font(.subheadline)
+            .accessibilityHint("Moves the start of the clips to where the playhead is.")
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(music.effectiveBPM == nil
@@ -306,13 +298,6 @@ struct AddMusicView: View {
         } else {
             withAnimation(.snappy) { viewport.show(music.clipsStart, visible: 3) }
         }
-    }
-
-    private func nudge(_ delta: Double) {
-        var layout = layout
-        layout.nudgeClips(by: delta)
-        layout.apply(to: &music)
-        reloadPlayer(shift: 0)
     }
 
     // MARK: - Sound levels
