@@ -163,9 +163,35 @@ Do not add third-party dependencies without asking.
 - [ ] Skip the reminder if today is done (built; tapping a reminder opens the camera; needs a device test)
 
 ### Phase 3: polish and App Store
-- [ ] Widget, streaks, transitions (date overlays and themes are already built: see the timestamp above and Settings > Theme; they may move behind the unlock)
-- [ ] One-off unlock with StoreKit 2
+- [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Date overlays and themes are already built and may move behind it.
 - [ ] TestFlight, then release
+- Nice to have, not needed for launch: a widget, transitions. No streaks: any day can be filled in later, so a streak would work against the app.
+
+### Before release: App Store and accessibility
+
+Everything here is needed before the app goes on the store, alongside the Phase 3 unlock.
+
+**Testing**
+- [ ] Test everything built in Phases 0–2 on Viridis and tick it off in the roadmap above.
+- [ ] Test iCloud backup and sync across two devices (see Data loss: no public release before this).
+- [ ] Test on iOS 18 (simulator or device). So far only iOS 26 has been run, and some code takes a different path on 18, such as the bottom button's shape.
+
+**App Store requirements**
+- [ ] App icon. The asset catalog has none, and the store rejects an app without one.
+- [ ] App name (still TBD).
+- [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use, and that no data is collected.
+- [ ] Privacy policy page and its URL: nothing collected, everything stays on the device or in the user's own iCloud.
+- [ ] App Privacy details in App Store Connect: Data Not Collected.
+- [ ] Settings' Backup section warns clearly when iCloud is off that deleting the app deletes clips taken in it.
+- [ ] Store screenshots and description.
+
+**Accessibility**
+- [ ] Larger text sizes: the home page sizes the calendar from fixed measurements to fit one screen, so the month header, buttons and stats likely overflow or clip at the largest sizes. Check every screen at accessibility sizes and let the home page scroll or reflow when needed. The biggest gap.
+- [ ] Reduce Motion: only the export preview respects it. The day page should show a still instead of looping clips and Live Photos (play on tap), and the month wheel and calendar transitions should not slide.
+- [ ] VoiceOver: next and previous day actions on the day page, which today is swipe-only. The month swipe already has the arrow buttons.
+- [ ] VoiceOver: mark the gallery's month headings as headings, so users can jump between months.
+- [ ] Contrast: Orchid's white button text fails contrast; give it a darker shade for button text. Check the faded months on the wheel and faded future days, and respond to Increase Contrast.
+- [ ] Onboarding's large icon uses a fixed font size; let it scale with the text size.
 
 ### Phase 4: expansion (out of scope for now)
 - [ ] Accounts and a backend
