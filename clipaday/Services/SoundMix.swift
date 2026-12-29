@@ -98,6 +98,14 @@ nonisolated enum SoundMix {
         /// The stretch of `url` to use. Nil for a cached clip sound, used whole; the music
         /// preview reads straight from the original instead, to start playing sooner.
         var sourceRange: (start: Double, duration: Double)?
+        /// Seconds to fade up from silence at the start, or down to it at the end, as an
+        /// Opening or Ending's custom clip does with its picture. `length` is how long the
+        /// clip plays, for the fade out.
+        var fadeIn: Double = 0
+        var fadeOut: Double = 0
+        var length: Double = 0
+
+        var hasFades: Bool { fadeIn > 0 || fadeOut > 0 }
     }
 
     private static let log = Logger(subsystem: "clipaday", category: "export")
@@ -111,9 +119,12 @@ nonisolated enum SoundMix {
         // the insert fail with an unhelpful -12780.
         var sources: [AVURLAsset] = []
 
-        if !clips.isEmpty, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
+        // Day clips share one track, each setting its level at its start. A clip that fades
+        // gets a track of its own, so its ramps don't touch its neighbours.
+        let plain = clips.filter { !$0.hasFades }
+        if !plain.isEmpty, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
             let input = AVMutableAudioMixInputParameters(track: track)
-            for clip in clips {
+            for clip in plain {
                 let asset = AVURLAsset(url: clip.url)
                 sources.append(asset)
                 guard let source = try await asset.loadTracks(withMediaType: .audio).first else { continue }
@@ -130,6 +141,31 @@ nonisolated enum SoundMix {
                 range.duration = CMTimeMinimum(range.duration, duration - start)
                 try track.insertTimeRange(range, of: source, at: start)
                 input.setVolume(clip.volume, at: start)
+            }
+            parameters.append(input)
+        }
+        for clip in clips where clip.hasFades {
+            guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+            let asset = AVURLAsset(url: clip.url)
+            sources.append(asset)
+            guard let source = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+            let start = CMTime(value: CMTimeValue(clip.startFrame), timescale: CMTimeScale(ExportSettings.framesPerSecond))
+            guard start < duration else { continue }
+            var range = try await source.load(.timeRange)
+            if let part = clip.sourceRange {
+                range.duration = CMTimeMinimum(range.duration, CMTime(seconds: part.duration, preferredTimescale: 48_000))
+            }
+            range.duration = CMTimeMinimum(range.duration, duration - start)
+            try track.insertTimeRange(range, of: source, at: start)
+            let input = AVMutableAudioMixInputParameters(track: track)
+            input.setVolume(clip.volume, at: .zero)
+            if clip.fadeIn > 0 {
+                input.setVolumeRamp(fromStartVolume: 0, toEndVolume: clip.volume, timeRange: CMTimeRange(start: start, duration: CMTime(seconds: clip.fadeIn, preferredTimescale: 48_000)))
+            }
+            if clip.fadeOut > 0 {
+                let end = start + CMTime(seconds: clip.length, preferredTimescale: 48_000)
+                let fade = CMTime(seconds: clip.fadeOut, preferredTimescale: 48_000)
+                input.setVolumeRamp(fromStartVolume: clip.volume, toEndVolume: 0, timeRange: CMTimeRange(start: end - fade, duration: fade))
             }
             parameters.append(input)
         }
@@ -150,6 +186,14 @@ nonisolated enum SoundMix {
                 }
                 let input = AVMutableAudioMixInputParameters(track: track)
                 input.setVolume(music.volume, at: .zero)
+                // With the Opening's or Ending's picture, when the user chose to.
+                if music.fadeIn > 0 {
+                    input.setVolumeRamp(fromStartVolume: 0, toEndVolume: music.volume, timeRange: CMTimeRange(start: .zero, duration: CMTime(seconds: music.fadeIn, preferredTimescale: 48_000)))
+                }
+                if music.fadeOut > 0 {
+                    let fade = CMTime(seconds: music.fadeOut, preferredTimescale: 48_000)
+                    input.setVolumeRamp(fromStartVolume: music.volume, toEndVolume: 0, timeRange: CMTimeRange(start: duration - fade, duration: fade))
+                }
                 parameters.append(input)
             }
         }

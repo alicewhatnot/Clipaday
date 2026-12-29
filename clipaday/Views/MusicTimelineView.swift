@@ -1,11 +1,14 @@
 import ClipCore
 import SwiftUI
 
-/// Two tracks on a shared ruler, like a music editor: the day clips as one block with a
-/// mark at every cut, and the song as its waveform. Drag a track to move it, the ruler or
-/// empty space to scroll, the playhead's handle to scrub, and pinch to zoom.
+/// Two tracks on a shared ruler, like a music editor: Days (the daily clips) as one block
+/// with a mark at every cut, with the Opening and Ending as labelled bars on either side,
+/// and the song as its waveform. Drag a track to move it, the Ending's edge to shorten it,
+/// the End line's handle on the ruler to move where the video finishes, the playhead's
+/// handle to scrub, the ruler or empty space to scroll, and pinch to zoom. Tap the Opening
+/// or Ending to open its settings.
 ///
-/// Only the view (`viewport`) and the two track positions in `music` change here; files
+/// Only the view (`viewport`) and the timeline positions in `music` change here; files
 /// never do.
 struct MusicTimelineView: View {
     @Binding var music: MusicSettings
@@ -27,16 +30,20 @@ struct MusicTimelineView: View {
     @State private var pinchStart: TimelineViewport?
     @State private var isSnapped = false
     @State private var snapCount = 0
+    /// Lights up the End line's handle briefly when the Ending is dragged against it.
+    @State private var isEndHighlighted = false
+    @State private var highlightTask: Task<Void, Never>?
+    @State private var blockCount = 0
 
     static let rulerHeight: CGFloat = 24
     static let clipsHeight: CGFloat = 40
     static let songHeight: CGFloat = 52
     static let gap: CGFloat = 6
-    /// Under the song, for the End tab.
-    static let endStripHeight: CGFloat = 22
-    static let height = rulerHeight + gap + clipsHeight + gap + songHeight + endStripHeight
+    static let height = rulerHeight + gap + clipsHeight + gap + songHeight + 4
+    /// The End line's handle: a flag on the ruler, just after the line.
+    static let endFlagWidth: CGFloat = 36
 
-    private enum Mode { case scrub, scroll, clips, song, end }
+    private enum Mode { case scrub, scroll, clips, song, endLine, endingEdge }
 
     private struct Drag {
         let mode: Mode
@@ -66,6 +73,7 @@ struct MusicTimelineView: View {
         }
         .frame(height: Self.height)
         .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
+        .sensoryFeedback(.impact(weight: .light), trigger: blockCount)
         // Keeps the playhead on screen while playing, until the user scrolls away.
         .onChange(of: player.time) { _, time in
             guard player.isPlaying, isFollowing else { return }
@@ -109,11 +117,18 @@ struct MusicTimelineView: View {
             context.fill(Path(roundedRect: CGRect(x: zeroX, y: top, width: endX - zeroX, height: height), cornerRadius: 6), with: .color(.secondary.opacity(0.08)))
         }
 
-        // Black before the clips start and after they end.
-        for range in [0...layout.clipsStart, layout.clipsEnd...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
+        // Black before Days and after them where there's no Opening or Ending.
+        let blackAfterStart = layout.endingRange?.upperBound ?? layout.clipsEnd
+        for range in [0...(layout.openingRange == nil ? layout.clipsStart : 0), blackAfterStart...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
             let left = x(range.lowerBound, width: width)
             let rect = CGRect(x: left, y: clipsTop, width: x(range.upperBound, width: width) - left, height: Self.clipsHeight)
             context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(.black.opacity(0.85)))
+        }
+        if let opening = layout.openingRange {
+            drawBookend(in: &context, range: opening, title: "Opening", top: clipsTop, width: width, hasHandle: false)
+        }
+        if let ending = layout.endingRange {
+            drawBookend(in: &context, range: ending, title: "Ending", top: clipsTop, width: width, hasHandle: true)
         }
 
         // The clips as one block, with a mark at each cut.
@@ -130,7 +145,7 @@ struct MusicTimelineView: View {
         for edge in [zeroX, endX] where edge >= -2 && edge <= width + 2 {
             context.fill(Path(CGRect(x: edge - 1, y: Self.tracksTop - 2, width: 2, height: tracksHeight + 4)), with: .color(.primary.opacity(0.75)))
         }
-        drawEndTab(in: &context, x: endX, width: width)
+        drawEndFlag(in: &context, x: endX, width: width)
 
         // Where the clips start, drawn down through the waveform to line up with a beat.
         let startX = x(layout.clipsStart, width: width)
@@ -151,17 +166,63 @@ struct MusicTimelineView: View {
         }
     }
 
-    /// The handle for the video's end, under the tracks: drag it to let the music run on
-    /// after the last clip.
-    private func drawEndTab(in context: inout GraphicsContext, x endX: CGFloat, width: CGFloat) {
-        guard endX >= -30, endX <= width + 30 else { return }
-        let top = Self.tracksBottom + 3
-        let rect = CGRect(x: endX - 24, y: top, width: 48, height: Self.endStripHeight - 4)
-        context.fill(Path(roundedRect: rect, cornerRadius: rect.height / 2), with: .color(.primary.opacity(0.75)))
+    /// The End line's handle: a flag on the ruler, hanging after the line, so it can't be
+    /// mistaken for the Ending's handle on its bar. Lit up briefly when the Ending is
+    /// dragged against it.
+    private func drawEndFlag(in context: inout GraphicsContext, x endX: CGFloat, width: CGFloat) {
+        guard endX >= -Self.endFlagWidth, endX <= width + 4 else { return }
+        var flag = Path()
+        flag.move(to: CGPoint(x: endX - 1, y: 0))
+        flag.addLine(to: CGPoint(x: endX + Self.endFlagWidth, y: 0))
+        flag.addLine(to: CGPoint(x: endX + Self.endFlagWidth - 6, y: 8))
+        flag.addLine(to: CGPoint(x: endX + Self.endFlagWidth, y: 16))
+        flag.addLine(to: CGPoint(x: endX - 1, y: 16))
+        flag.closeSubpath()
+        context.fill(flag, with: .color(isEndHighlighted ? theme.accentColor : .primary.opacity(0.8)))
         context.draw(
-            Text("End").font(.caption2.weight(.semibold)).foregroundStyle(theme.canvas),
-            at: CGPoint(x: rect.midX, y: rect.midY)
+            Text("End").font(.caption2.weight(.bold)).foregroundStyle(theme.canvas),
+            at: CGPoint(x: endX + (Self.endFlagWidth - 6) / 2, y: 8)
         )
+        context.fill(Path(CGRect(x: endX - 1, y: 0, width: 2, height: Self.tracksTop)), with: .color(.primary.opacity(0.75)))
+    }
+
+    /// The Opening or Ending on the Days track: a lighter, striped bar with its name, so
+    /// it isn't told apart by colour alone. The Ending has a grip on its right edge.
+    private func drawBookend(in context: inout GraphicsContext, range: ClosedRange<Double>, title: LocalizedStringKey, top: CGFloat, width: CGFloat, hasHandle: Bool) {
+        let left = x(range.lowerBound, width: width)
+        let right = x(range.upperBound, width: width)
+        guard right > -10, left < width + 10 else { return }
+        let rect = CGRect(x: left, y: top, width: max(2, right - left), height: Self.clipsHeight)
+        let shape = Path(roundedRect: rect.insetBy(dx: 1, dy: 0), cornerRadius: 6)
+        context.fill(shape, with: .color(theme.accentColor.opacity(0.3)))
+        var stripes = context
+        stripes.clip(to: shape)
+        var x = rect.minX - rect.height
+        while x < rect.maxX {
+            var line = Path()
+            line.move(to: CGPoint(x: x, y: rect.maxY))
+            line.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+            stripes.stroke(line, with: .color(theme.accentColor.opacity(0.25)), lineWidth: 3)
+            x += 10
+        }
+        context.stroke(shape, with: .color(theme.accentColor), lineWidth: 1.5)
+        // Its name, when there's room for it.
+        let label = context.resolve(Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.primary))
+        let visibleLeft = max(rect.minX, 0)
+        let visibleRight = min(rect.maxX, width)
+        if label.measure(in: CGSize(width: 200, height: 20)).width + (hasHandle ? 18 : 8) <= visibleRight - visibleLeft {
+            context.draw(label, at: CGPoint(x: (visibleLeft + visibleRight) / 2 - (hasHandle ? 5 : 0), y: rect.midY))
+        } else if visibleRight - visibleLeft >= (hasHandle ? 30 : 20) {
+            // Too narrow for its name: its symbol, as on the export screen's row.
+            context.draw(
+                Text(Image(systemName: hasHandle ? "photo.badge.checkmark" : "text.below.photo")).font(.caption2).foregroundStyle(.primary),
+                at: CGPoint(x: (visibleLeft + visibleRight) / 2 - (hasHandle ? 5 : 0), y: rect.midY)
+            )
+        }
+        if hasHandle {
+            let grip = CGRect(x: rect.maxX - 9, y: rect.midY - 10, width: 5, height: 20)
+            context.fill(Path(roundedRect: grip, cornerRadius: 2.5), with: .color(theme.accentColor))
+        }
     }
 
     private func drawRuler(in context: inout GraphicsContext, width: CGFloat, pointsPerSecond: Double) {
@@ -275,15 +336,24 @@ struct MusicTimelineView: View {
                     viewport.scroll(toStart: drag.viewStart - moved)
                 case .clips:
                     var start = max(0, drag.clipsStart + moved)
-                    // Snaps to a strong beat in the song when one is very close.
-                    if let waveform, music.song != nil,
+                    var snapped = false
+                    if music.opening.isOn, start <= 10 / pointsPerSecond {
+                        // Gently onto 0:00, which hides the Opening.
+                        start = 0
+                        snapped = true
+                    } else if music.opening.isOn, let beat = TrackLayout.beatSnapped(start, bpm: music.effectiveBPM, tolerance: 8 / pointsPerSecond) {
+                        // The Opening lasts whole beats; zoomed in, the tolerance shrinks,
+                        // so a hundredth of a second can still be set.
+                        start = beat
+                        snapped = true
+                    } else if let waveform, music.song != nil,
                        let peak = waveform.strongPeak(near: start - music.songOffset, tolerance: min(0.08, max(0.02, 8 / pointsPerSecond))) {
+                        // Onto a strong beat in the song when one is very close.
                         start = max(0, peak + music.songOffset)
-                        if !isSnapped { snapCount += 1 }
-                        isSnapped = true
-                    } else {
-                        isSnapped = false
+                        snapped = true
                     }
+                    if snapped, !isSnapped { snapCount += 1 }
+                    isSnapped = snapped
                     music.clipsStart = start
                 case .song:
                     var layout = layout
@@ -296,21 +366,46 @@ struct MusicTimelineView: View {
                     isSnapped = snapped
                     layout.setSongOffset(offset)
                     music.songOffset = layout.songOffset
-                case .end:
+                case .endLine:
+                    guard abs(value.translation.width) > 2 else { return }
                     var layout = layout
                     let tolerance = 10 / pointsPerSecond
                     var target = time(atX: value.location.x, width: width)
-                    // Lands on the song's end too, to finish the video with the music.
+                    // Lands on the end of Days, the song's end (to finish with the music),
+                    // or a whole number of beats after Days.
                     var snapped = target - layout.clipsEnd <= tolerance
                     if let songEnd = layout.songDuration.map({ $0 + layout.songOffset }),
                        songEnd > layout.clipsEnd, abs(target - songEnd) <= tolerance {
                         target = songEnd
                         snapped = true
+                    } else if !snapped, let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: 8 / pointsPerSecond) {
+                        target = layout.clipsEnd + beat
+                        snapped = true
                     }
                     layout.setEnd(target, snap: tolerance)
                     if snapped, !isSnapped { snapCount += 1 }
                     isSnapped = snapped
-                    music.endPadding = layout.endPadding
+                    layout.apply(to: &music)
+                case .endingEdge:
+                    guard abs(value.translation.width) > 2 else { return }
+                    var layout = layout
+                    var target = time(atX: value.location.x, width: width)
+                    var snapped = false
+                    if let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: 8 / pointsPerSecond), beat > 0 {
+                        target = layout.clipsEnd + beat
+                        snapped = true
+                    }
+                    let blocked = layout.setEndingEdge(target, snap: 10 / pointsPerSecond)
+                    if blocked {
+                        // It can't pass the End line: a light tap, and the line's handle lights up.
+                        if !isSnapped { blockCount += 1 }
+                        flashEndHandle()
+                        snapped = true
+                    } else if snapped, !isSnapped {
+                        snapCount += 1
+                    }
+                    isSnapped = snapped
+                    layout.apply(to: &music)
                 }
             }
             .onEnded { value in
@@ -324,17 +419,31 @@ struct MusicTimelineView: View {
                     let isTap = abs(value.translation.width) <= 3
                     // A tap on the ruler moves the playhead there; on the empty song lane,
                     // it adds music.
+                    let tapTime = time(atX: value.location.x, width: width)
+                    let isOnDays = value.startLocation.y >= Self.tracksTop && value.startLocation.y < Self.tracksTop + Self.clipsHeight
                     if isTap, value.startLocation.y <= Self.rulerHeight {
-                        player.seek(to: time(atX: value.location.x, width: width))
+                        player.seek(to: tapTime)
+                    } else if isTap, isOnDays, layout.openingRange?.contains(tapTime) == true {
+                        onOpenBookend(.opening)
+                    } else if isTap, isOnDays, layout.endingRange?.contains(tapTime) == true {
+                        onOpenBookend(.ending)
                     } else if isTap, music.song == nil, value.startLocation.y >= Self.tracksTop + Self.clipsHeight + Self.gap, value.startLocation.y <= Self.tracksBottom {
                         onAddMusic()
                     }
-                case .end:
-                    onCommit(0)
+                case .endLine, .endingEdge:
+                    if abs(value.translation.width) > 2 {
+                        music.endingIsDefaultLength = false
+                        onCommit(0)
+                    } else if drag.mode == .endingEdge {
+                        onOpenBookend(.ending)
+                    }
                 case .clips, .song:
                     var layout = layout
                     let shift = layout.closeGap()
                     layout.apply(to: &music)
+                    if drag.mode == .clips, abs(music.clipsStart - drag.clipsStart) > 0.0001 {
+                        music.openingIsDefaultLength = false
+                    }
                     onCommit(shift)
                 case .scrub:
                     break
@@ -342,21 +451,36 @@ struct MusicTimelineView: View {
             }
     }
 
-    /// What a drag starting at `point` does: the playhead's handle scrubs, a track moves
-    /// that track, and anywhere else scrolls.
+    private func flashEndHandle() {
+        isEndHighlighted = true
+        highlightTask?.cancel()
+        highlightTask = Task {
+            try? await Task.sleep(for: .milliseconds(600))
+            guard !Task.isCancelled else { return }
+            isEndHighlighted = false
+        }
+    }
+
+    /// What a drag starting at `point` does: on the ruler, the playhead's handle scrubs and
+    /// the End line's flag moves the End line; on the Days track, the Ending's grip resizes
+    /// it and Days move; a track moves that track, and anywhere else scrolls.
     private func mode(at point: CGPoint, width: CGFloat) -> Mode {
         let layout = layout
         let clipsTop = Self.rulerHeight + Self.gap
         let songTop = clipsTop + Self.clipsHeight + Self.gap
         let time = time(atX: point.x, width: width)
         if point.y <= Self.rulerHeight + 4 {
-            return abs(point.x - x(player.time, width: width)) <= 22 ? .scrub : .scroll
+            let endX = x(layout.videoDuration, width: width)
+            let playDistance = abs(point.x - x(player.time, width: width))
+            let isOnFlag = point.x >= endX - 8 && point.x <= endX + Self.endFlagWidth + 4
+            if isOnFlag, playDistance > 6 || point.x > endX + 4 { return .endLine }
+            return playDistance <= 22 ? .scrub : .scroll
         }
-        let endX = x(layout.videoDuration, width: width)
-        if point.y >= Self.tracksBottom ? abs(point.x - endX) <= 30 : abs(point.x - endX) <= 8 {
-            return .end
+        if point.y >= clipsTop, point.y < songTop, let ending = layout.endingRange,
+           abs(point.x - x(ending.upperBound, width: width)) <= 16 {
+            return .endingEdge
         }
-        if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.videoDuration {
+        if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.clipsEnd {
             return .clips
         }
         if point.y >= songTop, let songDuration = layout.songDuration,
@@ -393,20 +517,44 @@ struct MusicTimelineView: View {
             .accessibilityAdjustableAction { direction in
                 player.seek(to: player.time + (direction == .increment ? 1 : -1))
             }
+        if layout.openingRange != nil {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel("Opening")
+                .accessibilityValue(Self.spoken(layout.clipsStart))
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Opens the Opening's settings. Move Days to change its length.")
+                .accessibilityAction { onOpenBookend(.opening) }
+        }
         Color.clear
             .accessibilityElement()
-            .accessibilityLabel("Clips")
+            .accessibilityLabel("Days")
             .accessibilityValue(String(localized: "Start at \(Self.spoken(layout.clipsStart))"))
-            .accessibilityHint("Swipe up or down to move the clips by a tenth of a second.")
+            .accessibilityHint("Swipe up or down to move the daily clips by a tenth of a second.")
             .accessibilityAdjustableAction { direction in
                 var layout = layout
                 layout.nudgeClips(by: direction == .increment ? 0.1 : -0.1)
                 layout.apply(to: &music)
                 onCommit(0)
             }
+        if let ending = layout.endingRange {
+            Color.clear
+                .accessibilityElement()
+                .accessibilityLabel("Ending")
+                .accessibilityValue(String(localized: "\(Self.spoken(ending.upperBound - ending.lowerBound)) long"))
+                .accessibilityHint("Swipe up or down to change its length. Double-tap for its settings.")
+                .accessibilityAdjustableAction { direction in
+                    var layout = layout
+                    if layout.setEndingEdge(ending.upperBound + (direction == .increment ? 0.1 : -0.1)) { flashEndHandle() }
+                    layout.apply(to: &music)
+                    music.endingIsDefaultLength = false
+                    onCommit(0)
+                }
+                .accessibilityAction { onOpenBookend(.ending) }
+        }
         Color.clear
             .accessibilityElement()
-            .accessibilityLabel("Video End")
+            .accessibilityLabel("End Line")
             .accessibilityValue(layout.endPadding > 0
                 ? String(localized: "\(Self.spoken(layout.videoDuration)), \(Self.spoken(layout.endPadding)) after the last clip")
                 : String(localized: "\(Self.spoken(layout.videoDuration)), as the last clip ends"))
@@ -415,6 +563,7 @@ struct MusicTimelineView: View {
                 var layout = layout
                 layout.setEnd(layout.videoDuration + (direction == .increment ? 0.5 : -0.5))
                 layout.apply(to: &music)
+                music.endingIsDefaultLength = false
                 onCommit(0)
             }
         if music.song != nil {
@@ -502,6 +651,13 @@ struct TimelineOverview: View {
         // Clips on top, black around them.
         context.fill(Path(CGRect(x: x(0), y: 4, width: x(layout.videoDuration) - x(0), height: half - 6)), with: .color(.black.opacity(0.85)))
         context.fill(Path(CGRect(x: x(layout.clipsStart), y: 4, width: x(layout.clipsEnd) - x(layout.clipsStart), height: half - 6)), with: .color(theme.accentColor))
+        // The Opening and Ending, lighter and outlined, as on the timeline.
+        for range in [layout.openingRange, layout.endingRange].compactMap(\.self) {
+            let rect = CGRect(x: x(range.lowerBound), y: 4, width: x(range.upperBound) - x(range.lowerBound), height: half - 6)
+            context.fill(Path(rect), with: .color(theme.canvas))
+            context.fill(Path(rect), with: .color(theme.accentColor.opacity(0.35)))
+            context.stroke(Path(rect.insetBy(dx: 0.5, dy: 0.5)), with: .color(theme.accentColor), lineWidth: 1)
+        }
         // The whole song underneath, stronger where it's heard.
         if let songDuration = layout.songDuration {
             let songRect = CGRect(x: x(layout.songOffset), y: half + 2, width: x(layout.songOffset + songDuration) - x(layout.songOffset), height: half - 6)

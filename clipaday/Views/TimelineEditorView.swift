@@ -25,6 +25,7 @@ struct TimelineEditorView: View {
     @State private var musicSoundAtDragStart: Double?
     /// The clip preview opens large; it can be made small to give the timeline room.
     @State private var isPreviewLarge = true
+    @State private var stills = BookendStills()
     @Environment(\.appTheme) private var theme
 
     var body: some View {
@@ -185,7 +186,7 @@ struct TimelineEditorView: View {
     private func posterView(large: Bool) -> some View {
         Color.black
             .aspectRatio(CGFloat(settings.ratio.widthUnits) / CGFloat(settings.ratio.heightUnits), contentMode: .fit)
-            .overlay { TimelineFrame(player: player, music: music, clipLength: clipLength, items: items, settings: settings) }
+            .overlay { TimelineFrame(player: player, music: music, clipLength: clipLength, items: items, settings: settings, stills: stills) }
             .clipped()
             .clipShape(.rect(cornerRadius: large ? 10 : 4))
             .overlay(alignment: .topTrailing) {
@@ -310,20 +311,41 @@ struct SoundLevelRow: View {
     }
 }
 
-/// The picture at the playhead: the day clip there, or the Opening or Ending, or black.
+/// The picture at the playhead: the day clip there, or the Opening or Ending as it looks
+/// at that moment of its fade, or black.
 private struct TimelineFrame: View {
     let player: TimelinePlayer
     let music: MusicSettings
     let clipLength: Double
     let items: [ExportItem]
     let settings: ExportSettings
+    let stills: BookendStills
 
     var body: some View {
         let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: clipLength, clipCount: items.count)
-        if let index = timeline.clipIndex(at: player.time), let image = player.poster(for: index, in: items) {
+        let fps = Double(ExportSettings.framesPerSecond)
+        let frame = Int(player.time * fps)
+        let composed = ExportComposer.compose(music: music, clipLength: clipLength, items: items, day: items.first?.day ?? .today)
+        if let plan = [composed.opening, composed.ending].compactMap({ $0 }).first(where: { frame >= $0.startFrame && frame < $0.startFrame + $0.frames }) {
+            BookendCardView(
+                image: stills.image(for: plan.background) ?? stills.image(for: plan.fallback),
+                quarterTurns: Self.quarterTurns(plan.background),
+                text: plan.text,
+                blackness: 1 - ExportService.alpha(plan, index: frame - plan.startFrame),
+                ratio: settings.ratio,
+                framing: settings.framing
+            )
+        } else if let index = timeline.clipIndex(at: player.time), let image = player.poster(for: index, in: items) {
             QuarterTurned(quarterTurns: items[index].quarterTurns) {
                 Image(uiImage: image).resizable().scaledToFill()
             }
+        }
+    }
+
+    private static func quarterTurns(_ background: BookendPlan.Background) -> Int {
+        switch background {
+        case .black: 0
+        case .freezeFrame(let item, _, _), .media(let item): item.quarterTurns
         }
     }
 }

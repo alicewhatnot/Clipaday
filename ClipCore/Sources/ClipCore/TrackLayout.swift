@@ -1,20 +1,26 @@
 import Foundation
 
-/// Where the clips and the song sit against the finished video, in seconds.
+/// Where Days (the daily clips), the song, the Opening, the Ending and the End line sit
+/// against the finished video, in seconds.
 ///
-/// The video runs from 0 to its end: the end of the last clip, plus any time the user
-/// adds after it (black, with the music carrying on). The music stops at the end. The song
-/// can start later (positive offset) or have its start cut off (negative offset), and the
-/// clips can start later, with black before them. At least one of the two always starts
-/// at 0:00.
+/// The video runs from 0 to the End line, which is never before the end of Days; the
+/// music stops there too. The song can start later (positive offset) or have its start
+/// cut off (negative offset), and Days can start later. Before Days is the Opening when
+/// it's on, otherwise black, and then Days or the song must start at 0:00. After Days is
+/// the Ending when it's on, then black to the End line with the music carrying on.
 public struct TrackLayout: Hashable, Sendable {
     public var clipsStart: Double
     public var songOffset: Double
     public var clipsDuration: Double
     /// Nil when there's no song.
     public var songDuration: Double?
-    /// Time after the last clip before the video ends.
+    /// Time after the last clip before the End line.
     public var endPadding: Double
+    public var isOpeningOn = false
+    public var isEndingOn = false
+    /// The Ending's own length, used when it isn't joined to the End line.
+    public var endingLength: Double = 0
+    public var isEndingJoined = true
 
     public init(clipsStart: Double, songOffset: Double, clipsDuration: Double, songDuration: Double?, endPadding: Double = 0) {
         self.clipsStart = max(0, clipsStart)
@@ -22,6 +28,52 @@ public struct TrackLayout: Hashable, Sendable {
         self.clipsDuration = max(0, clipsDuration)
         self.songDuration = songDuration
         self.endPadding = max(0, endPadding)
+    }
+
+    /// Shorter than this, an Opening or Ending is hidden (its settings stay).
+    public static let hiddenBelow = 0.0005
+
+    /// The Opening, from 0:00 to the start of Days. Nil when it's off, or hidden because
+    /// Days start at 0:00.
+    public var openingRange: ClosedRange<Double>? {
+        isOpeningOn && clipsStart > Self.hiddenBelow ? 0...clipsStart : nil
+    }
+
+    /// How long the Ending shows: to the End line while joined, otherwise its own length,
+    /// cut short if the End line has been pushed into it.
+    public var endingShownLength: Double {
+        guard isEndingOn else { return 0 }
+        return isEndingJoined ? endPadding : min(max(0, endingLength), endPadding)
+    }
+
+    /// The Ending, straight after Days. Nil when it's off, or hidden because the End line
+    /// is at the end of Days.
+    public var endingRange: ClosedRange<Double>? {
+        let length = endingShownLength
+        return length > Self.hiddenBelow ? clipsEnd...(clipsEnd + length) : nil
+    }
+
+    /// Moves the Ending's right edge. It can't pass the End line: reaching it joins them
+    /// again. Returns true when the drag tried to go past the line, for a haptic.
+    @discardableResult
+    public mutating func setEndingEdge(_ time: Double, snap: Double = 0) -> Bool {
+        let length = time - clipsEnd
+        if length >= endPadding - snap {
+            isEndingJoined = true
+            endingLength = endPadding
+            return length > endPadding + 0.0005
+        }
+        isEndingJoined = false
+        endingLength = max(0.1, length)
+        return false
+    }
+
+    /// The nearest whole number of beats from 0:00 to `time`, if it's within `tolerance`.
+    public static func beatSnapped(_ time: Double, bpm: Double?, tolerance: Double) -> Double? {
+        guard let bpm, tolerance > 0 else { return nil }
+        let beat = Tempo.beatLength(bpm: bpm)
+        let nearest = (time / beat).rounded() * beat
+        return abs(nearest - time) <= tolerance ? nearest : nil
     }
 
     public init(music: MusicSettings, clipLength: Double, clipCount: Int) {
@@ -32,6 +84,10 @@ public struct TrackLayout: Hashable, Sendable {
             songDuration: music.song?.duration,
             endPadding: music.endPadding
         )
+        isOpeningOn = music.opening.isOn
+        isEndingOn = music.ending.isOn
+        endingLength = music.endingLength
+        isEndingJoined = music.isEndingJoined
     }
 
     /// When the last clip ends.
@@ -87,8 +143,10 @@ public struct TrackLayout: Hashable, Sendable {
 
     /// Closes any gap before both tracks by moving them back together, keeping them lined
     /// up with each other. Returns how far they moved, so a playhead can follow.
+    /// With the Opening on, nothing moves: it fills the space.
     @discardableResult
     public mutating func closeGap() -> Double {
+        guard !isOpeningOn else { return 0 }
         guard songDuration != nil else {
             let shift = clipsStart
             clipsStart = 0
@@ -127,6 +185,8 @@ public struct TrackLayout: Hashable, Sendable {
         music.clipsStart = clipsStart
         music.songOffset = songOffset
         music.endPadding = endPadding
+        music.endingLength = endingLength
+        music.isEndingJoined = isEndingJoined
     }
 }
 

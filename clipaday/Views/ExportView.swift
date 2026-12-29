@@ -69,6 +69,8 @@ struct ExportView: View {
     @State private var shortestDuration: Double?
     @State private var savedToPhotos = false
     @State private var isConfirmingReset = false
+    /// From the last export, such as a background that couldn't be read.
+    @State private var exportNotes: [String] = []
 
     private enum Phase: Equatable {
         case idle
@@ -93,6 +95,7 @@ struct ExportView: View {
                     clipLengthFooter
                 }
                 Section {
+                    bookendRow(.opening)
                     timelineRow
                 } footer: {
                     Text("Line up Days with the music, and choose where the video starts and ends.")
@@ -128,13 +131,19 @@ struct ExportView: View {
             }
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
-            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound)) {
-                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound)
+            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music)) {
+                await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound, bookends: previewBookends)
             }
             .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
             .onAppear(perform: startFresh)
             .onChange(of: settings) { resetResult() }
-            .onChange(of: range) { resetResult() }
+            .onChange(of: range) {
+                resetResult()
+                // Prefilled text follows the period; the user's own words never change.
+                music.opening.applyOpeningDefaults(for: rangeKind, range: range)
+            }
+            // A default-length Opening stays four clips long.
+            .onChange(of: settings.clipLength) { old, new in music.clipLengthChanged(from: old, to: new) }
             .onChange(of: timestamp) { resetResult() }
             .onChange(of: music) { resetResult() }
             .onChange(of: music.clipSound) { _, level in clipSoundData = (try? JSONEncoder().encode(level)) ?? Data() }
@@ -208,6 +217,9 @@ struct ExportView: View {
                     Button("Cancel", role: .cancel) { exportTask?.cancel() }
                 }
             case .finished(let url):
+                ForEach(exportNotes, id: \.self) { note in
+                    Label(note, systemImage: "info.circle").font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
                 HStack(spacing: 12) {
                     ShareLink(item: url) {
                         Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity).padding(.vertical, 6)
@@ -338,7 +350,12 @@ struct ExportView: View {
         case .date:
             DateEditorView(firstDay: range.start)
         case .opening, .ending:
-            EmptyView()
+            BookendEditorView(
+                side: editor == .opening ? .opening : .ending,
+                music: $music, clipLength: settings.clipLength, items: items, settings: settings,
+                rangeKind: rangeKind, range: range,
+                onOpenTimeline: { path = [.timeline] }
+            )
         case .timeline:
             TimelineEditorView(
                 music: $music, clipLength: $clipLength, items: items, settings: settings,
@@ -425,12 +442,86 @@ struct ExportView: View {
         TrackLayout(music: music, clipLength: settings.clipLength, clipCount: items.count)
     }
 
-    /// The whole video, to the End line. Exact: cuts are placed by `ClipTimeline`.
+    /// The whole video, to the End line, in whole frames as the export makes it.
     private var videoDuration: Double {
-        let count = items.count
-        guard count > 0 else { return 0 }
-        let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: settings.clipLength, clipCount: count)
-        return timeline.duration + music.endPadding
+        guard !items.isEmpty else { return 0 }
+        return Double(composed.totalFrames) / Double(ExportSettings.framesPerSecond)
+    }
+
+    private var composed: ExportComposer.Result {
+        ExportComposer.compose(music: music, clipLength: settings.clipLength, items: items, day: range.start)
+    }
+
+    /// The Opening and Ending as the preview plays them, from the same plans as the export.
+    private var previewBookends: PreviewBookends {
+        var volumes: [BookendSide: Double] = [:]
+        for (side, bookend) in [(BookendSide.opening, music.opening), (.ending, music.ending)] {
+            if let media = bookend.customMedia, media.hasAudio {
+                volumes[side] = SoundLevel.mixed(clip: media.sound, clipSound: music.clipSound)
+            }
+        }
+        return PreviewBookends(composed, volumes: volumes)
+    }
+
+    // MARK: - Opening and Ending rows
+
+    /// A switch, and a tap on the row opens its settings. The summary says what it shows,
+    /// or how to bring it back when it's hidden.
+    private func bookendRow(_ side: BookendSide) -> some View {
+        let bookend = side == .opening ? music.opening : music.ending
+        let title: LocalizedStringKey = side == .opening ? "Opening" : "Ending"
+        return HStack(spacing: 12) {
+            Button {
+                path.append(side == .opening ? .opening : .ending)
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: side == .opening ? "text.below.photo" : "photo.badge.checkmark")
+                        .foregroundStyle(.tint)
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).foregroundStyle(.primary)
+                        Text(bookendSummary(side))
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(side == .opening ? "Opens the Opening's settings." : "Opens the Ending's settings.")
+            Toggle(isOn: Binding(get: { bookend.isOn }, set: { setBookend(side, on: $0) })) { Text(title) }
+                .labelsHidden()
+        }
+        .sensoryFeedback(.selection, trigger: bookend.isOn)
+    }
+
+    private func bookendSummary(_ side: BookendSide) -> String {
+        let bookend = side == .opening ? music.opening : music.ending
+        guard bookend.isOn else { return String(localized: "Off") }
+        let isShown = side == .opening ? layout.openingRange != nil : layout.endingRange != nil
+        guard isShown else {
+            return side == .opening
+                ? String(localized: "Move Days right to show the Opening")
+                : String(localized: "Move the End line right to show the Ending")
+        }
+        let background = switch bookend.background {
+        case .freezeFrame: String(localized: "Freeze frame")
+        case .black: String(localized: "Black")
+        case .custom: bookend.media?.isMoving == true ? String(localized: "Clip") : String(localized: "Photo")
+        }
+        return [bookend.shownText?.replacingOccurrences(of: "\n", with: " "), background].compactMap(\.self).joined(separator: " · ")
+    }
+
+    private func setBookend(_ side: BookendSide, on isOn: Bool) {
+        switch side {
+        case .opening:
+            music.setOpening(isOn, clipLength: settings.clipLength)
+            if isOn { music.opening.applyOpeningDefaults(for: rangeKind, range: range) }
+        case .ending:
+            music.setEnding(isOn)
+        }
     }
 
     private var rangeText: String {
@@ -444,9 +535,13 @@ struct ExportView: View {
 
     /// The sound and timing the export uses.
     private var soundPlan: SoundPlan {
-        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound, endPadding: music.endPadding)
+        let composed = ExportComposer.compose(music: music, clipLength: settings.clipLength, items: items, day: range.start)
+        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound, endPadding: music.endPadding, composed: composed)
         if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            plan.music = MusicPlacement(url: url, offset: music.songOffset, volume: Float(music.musicSound.effective))
+            plan.music = MusicPlacement(
+                url: url, offset: music.songOffset, volume: Float(music.musicSound.effective),
+                fadeIn: composed.musicFadeIn, fadeOut: composed.musicFadeOut
+            )
         }
         return plan
     }
@@ -456,6 +551,7 @@ struct ExportView: View {
     private func startFresh() {
         guard music == MusicSettings() else { return }
         MusicLibrary.removeAll()
+        BookendLibrary.removeAll()
         music.clipSound = (try? JSONDecoder().decode(SoundLevel.self, from: clipSoundData)) ?? .full
         // A length saved before a tempo was set, or from an older version, lands on the
         // slider's steps.
@@ -498,10 +594,11 @@ struct ExportView: View {
         exportTask = Task {
             defer { endBackgroundWork() }
             do {
-                let url = try await ExportService.export(items, settings: settings, sound: sound) { progress in
+                let output = try await ExportService.export(items, settings: settings, sound: sound) { progress in
                     if case .exporting = phase { phase = .exporting(progress) }
                 }
-                phase = .finished(url)
+                exportNotes = output.notes
+                phase = .finished(output.url)
             } catch is CancellationError {
                 phase = .idle
             } catch {
@@ -548,9 +645,18 @@ struct ExportView: View {
            let song = try? await MusicLibrary.importSong(from: URL(fileURLWithPath: path)) {
             music.setSong(song)
             let bpm = defaults.double(forKey: "songBPM")
-            if bpm > 0 { music.bpm = bpm }
+            if bpm > 0 { music.bpm = bpm; music.tempoChanged(from: nil) }
             clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
         }
+        // `-opening YES` / `-ending YES` turn them on; `-openingText "Hi"` sets its text.
+        if defaults.bool(forKey: "opening") { setBookend(.opening, on: true) }
+        if defaults.bool(forKey: "ending") { setBookend(.ending, on: true) }
+        if let text = defaults.string(forKey: "openingText") {
+            music.opening.showsText = true
+            music.opening.text = text
+        }
+        if let fade = defaults.string(forKey: "openingFade") { music.opening.fade = fade == "full" ? .fullLength : .seconds(Double(fade) ?? 1) }
+        if defaults.bool(forKey: "openingBlack") { music.opening.background = .black }
         let editors: [String: ExportEditor] = [
             "shape": .shape, "music": .music, "date": .date, "opening": .opening, "ending": .ending, "timeline": .timeline,
         ]
@@ -565,5 +671,5 @@ private struct PreviewKey: Equatable {
     let clips: [String]
     let clipLength: Double
     let isAnimated: Bool
-    let clipSound: SoundLevel
+    let music: MusicSettings
 }

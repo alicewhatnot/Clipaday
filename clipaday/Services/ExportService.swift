@@ -42,8 +42,9 @@ nonisolated struct SoundPlan: Sendable {
     /// Seconds of black after the last clip, with the music carrying on.
     var endPadding: Double = 0
 
-    /// Frames of black after the last clip.
-    var tailFrames: Int { Int((max(0, endPadding) * Double(ExportSettings.framesPerSecond)).rounded()) }
+    /// Where the Opening, Ending and black sit. Nil lays out plain black from `clipsStart`
+    /// and `endPadding`.
+    var composed: ExportComposer.Result?
 }
 
 /// A song placed against the video.
@@ -54,6 +55,9 @@ nonisolated struct MusicPlacement: Sendable {
     var offset: Double
     /// The song's level in the mix.
     var volume: Float = 1
+    /// Seconds it fades in from 0:00, and out to the End line, with the Opening and Ending.
+    var fadeIn: Double = 0
+    var fadeOut: Double = 0
 }
 
 /// The date drawn on a clip: an optional year line, then the day (with its month if on).
@@ -107,24 +111,37 @@ nonisolated enum ExportService {
 
     private static let log = Logger(subsystem: "clipaday", category: "export")
 
+    struct Output: Sendable {
+        let url: URL
+        /// Things the user should know, such as a background that couldn't be read.
+        let notes: [String]
+    }
+
     /// Renders and joins `items` (already in day order). `progress` gets 0...1 on the main actor.
     static func export(
         _ items: [ExportItem],
         settings: ExportSettings,
         sound: SoundPlan = SoundPlan(),
         progress: @escaping @MainActor @Sendable (Double) -> Void
-    ) async throws -> URL {
+    ) async throws -> Output {
         guard !items.isEmpty else { throw ExportError.nothingToExport }
 
         // Every cut is placed from the start and only then rounded to a frame, so
         // segments can differ by a frame but the rhythm never drifts.
         let timeline = ClipTimeline(clipsStart: sound.clipsStart, clipLength: settings.clipLength, clipCount: items.count)
         let frameCounts = timeline.frameCounts
+        let composed = sound.composed ?? {
+            let end = timeline.frame(afterClips: sound.endPadding)
+            return ExportComposer.Result(leadFrames: timeline.leadFrames, tailFrames: end - timeline.totalFrames, totalFrames: end)
+        }()
         var segments: [URL] = []
-        var clipSounds: [SoundMix.Clip] = []
+        var notes: [String] = []
+        var clipSounds: [SoundMix.Clip] = composed.bookendSounds
         let volumes = SoundLevel.exportVolumes(clips: items.map { ($0.hasAudio, $0.sound) }, clipSound: sound.clipSound)
-        if timeline.leadFrames > 0 {
-            segments.append(try await blackSegment(frames: timeline.leadFrames, settings: settings))
+        if let opening = composed.opening {
+            segments.append(try await bookendSegment(opening, settings: settings, notes: &notes))
+        } else if composed.leadFrames > 0 {
+            segments.append(try await blackSegment(frames: composed.leadFrames, settings: settings))
         }
         for (index, item) in items.enumerated() {
             try Task.checkCancellation()
@@ -138,10 +155,13 @@ nonisolated enum ExportService {
             await progress(Double(index + 1) / Double(items.count) * 0.92)
         }
 
-        if sound.tailFrames > 0 {
-            segments.append(try await blackSegment(frames: sound.tailFrames, settings: settings))
+        if let ending = composed.ending {
+            segments.append(try await bookendSegment(ending, settings: settings, notes: &notes))
         }
-        let duration = CMTime(value: CMTimeValue(timeline.totalFrames + sound.tailFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
+        if composed.tailFrames > 0 {
+            segments.append(try await blackSegment(frames: composed.tailFrames, settings: settings))
+        }
+        let duration = CMTime(value: CMTimeValue(composed.totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
         var mixed: URL?
         if !clipSounds.isEmpty || sound.music != nil {
             do {
@@ -163,7 +183,136 @@ nonisolated enum ExportService {
         }
         if let mixed { try? FileManager.default.removeItem(at: mixed) }
         await progress(1)
-        return output
+        return Output(url: output, notes: notes)
+    }
+
+    // MARK: - Opening and Ending
+
+    /// An Opening or Ending: its background in the export's shape and framing, its text on
+    /// top, faded from or to black. Cached under its own key, apart from Days. If a chosen
+    /// photo or clip can't be read, the freeze frame is used and the user is told.
+    private static func bookendSegment(_ plan: BookendPlan, settings: ExportSettings, notes: inout [String]) async throws -> URL {
+        do {
+            return try await renderBookend(plan, background: plan.background, settings: settings)
+        } catch is CancellationError {
+            throw CancellationError()
+        } catch {
+            guard case .media = plan.background else { throw error }
+            log.error("\(plan.side.rawValue) media failed: \(error.localizedDescription)")
+            notes.append(plan.side == .opening
+                ? String(localized: "The Opening's photo or clip couldn't be read, so it uses the freeze frame.")
+                : String(localized: "The Ending's photo or clip couldn't be read, so it uses the freeze frame."))
+            return try await renderBookend(plan, background: plan.fallback, settings: settings)
+        }
+    }
+
+    private static func renderBookend(_ plan: BookendPlan, background: BookendPlan.Background, settings: ExportSettings) async throws -> URL {
+        let key = plan.cacheKey(settings: settings, background: background)
+        let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
+        if FileManager.default.fileExists(atPath: url.path) { return url }
+
+        let size = settings.ratio.renderSize
+        let target = CGRect(x: 0, y: 0, width: size.width, height: size.height)
+        let black = CIImage(color: .black).cropped(to: target)
+        let overlay = await titleImage(plan.text, settings: settings)
+        func finished(_ frame: CIImage, index: Int) -> CIImage {
+            let titled = overlay.map { $0.composited(over: frame) } ?? frame
+            return faded(titled, alpha: alpha(plan, index: index))
+        }
+
+        let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
+        try? FileManager.default.removeItem(at: partial)
+        do {
+            let writer = try SegmentWriter(url: partial, ratio: settings.ratio)
+            switch background {
+            case .black:
+                for index in 0..<plan.frames {
+                    try await writer.append(try writer.render(finished(black, index: index)), frame: index)
+                }
+            case .freezeFrame(let item, let clipFrames, let last):
+                let still = await FreezeFrame.image(of: item, clipFrames: clipFrames, last: last)?
+                    .oriented(Compositor.orientation(forQuarterTurns: item.quarterTurns))
+                let base = still.map { Compositor.compose($0, ratio: settings.ratio, framing: settings.framing) } ?? black
+                for index in 0..<plan.frames {
+                    try await writer.append(try writer.render(finished(base, index: index)), frame: index)
+                }
+            case .media(let item):
+                let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
+                let movie: URL? = switch item.kind {
+                case .video: item.mediaURL
+                case .livePhoto: item.pairedVideoURL
+                case .photo: nil
+                }
+                if let movie {
+                    await MediaStore.download([movie])
+                    // From its start, holding the last frame if it's short; trimmed at the end.
+                    var frames = try MovieFrames(url: movie)
+                    try await frames.start()
+                    for index in 0..<plan.frames {
+                        try Task.checkCancellation()
+                        guard let image = frames.image(at: Double(index) / Double(ExportSettings.framesPerSecond)) else {
+                            throw ExportError.writerFailed("Unreadable clip.")
+                        }
+                        let base = Compositor.compose(image.oriented(turn), ratio: settings.ratio, framing: settings.framing)
+                        try await writer.append(try writer.render(finished(base, index: index)), frame: index)
+                    }
+                } else {
+                    await MediaStore.download([item.mediaURL])
+                    guard let image = CIImage(contentsOf: item.mediaURL, options: [.applyOrientationProperty: true]) else {
+                        throw ExportError.writerFailed("Unreadable photo.")
+                    }
+                    let base = Compositor.compose(image.oriented(turn), ratio: settings.ratio, framing: settings.framing)
+                    for index in 0..<plan.frames {
+                        try await writer.append(try writer.render(finished(base, index: index)), frame: index)
+                    }
+                }
+            }
+            try await writer.finish(frameCount: plan.frames)
+        } catch {
+            try? FileManager.default.removeItem(at: partial)
+            throw error
+        }
+        try FileManager.default.moveItem(at: partial, to: url)
+        return url
+    }
+
+    /// How much of the picture shows at a frame: rising from black over the Opening's fade,
+    /// falling to black over the Ending's.
+    static func alpha(_ plan: BookendPlan, index: Int) -> Double {
+        guard plan.fadeFrames > 0 else { return 1 }
+        let fade = Double(plan.fadeFrames)
+        switch plan.side {
+        case .opening: return min(1, Double(index) / fade)
+        case .ending: return min(1, Double(plan.frames - 1 - index) / fade)
+        }
+    }
+
+    private static func faded(_ image: CIImage, alpha: Double) -> CIImage {
+        guard alpha < 1 else { return image }
+        let a = CGFloat(max(0, alpha))
+        return image.applyingFilter("CIColorMatrix", parameters: [
+            "inputRVector": CIVector(x: a, y: 0, z: 0, w: 0),
+            "inputGVector": CIVector(x: 0, y: a, z: 0, w: 0),
+            "inputBVector": CIVector(x: 0, y: 0, z: a, w: 0),
+        ])
+    }
+
+    /// The Opening's or Ending's text as a transparent image the size of a segment, drawn
+    /// by the same view as the preview.
+    private static func titleImage(_ text: String?, settings: ExportSettings) async -> CIImage? {
+        guard let text else { return nil }
+        let size = settings.ratio.renderSize
+        let image = await MainActor.run { () -> CGImage? in
+            let renderer = ImageRenderer(
+                content: BookendTitleView(text: text)
+                    .frame(width: CGFloat(size.width), height: CGFloat(size.height))
+            )
+            renderer.scale = 1
+            renderer.isOpaque = false
+            return renderer.cgImage
+        }
+        return image.map { CIImage(cgImage: $0) }
     }
 
     /// The clip's sound for its segment, full volume, from the same middle stretch as its
@@ -513,5 +662,50 @@ private nonisolated final class SegmentWriter {
         if writer.status != .completed {
             throw ExportService.ExportError.writerFailed(writer.error?.localizedDescription ?? "")
         }
+    }
+}
+
+/// Reads a movie's frames in order from its start, oriented by the track's transform, for
+/// an Opening or Ending's custom clip. Past the end it keeps returning the last frame.
+private nonisolated struct MovieFrames {
+    private let asset: AVURLAsset
+    private var output: AVAssetReaderTrackOutput?
+    private var reader: AVAssetReader?
+    private var orientation: CGImagePropertyOrientation = .up
+    private var current: CMSampleBuffer?
+    private var pending: CMSampleBuffer?
+
+    init(url: URL) throws {
+        asset = AVURLAsset(url: url)
+    }
+
+    mutating func start() async throws {
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else {
+            throw ExportService.ExportError.writerFailed("No video track.")
+        }
+        orientation = Compositor.orientation(for: try await track.load(.preferredTransform))
+        let reader = try AVAssetReader(asset: asset)
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            AVVideoColorPropertiesKey: Compositor.rec709,
+        ])
+        output.alwaysCopiesSampleData = false
+        reader.add(output)
+        guard reader.startReading() else {
+            throw ExportService.ExportError.writerFailed(reader.error?.localizedDescription ?? "Couldn't read the clip.")
+        }
+        self.reader = reader
+        self.output = output
+        pending = output.copyNextSampleBuffer()
+    }
+
+    /// The latest frame at or before `time` seconds from the start.
+    mutating func image(at time: Double) -> CIImage? {
+        while let next = pending, next.presentationTimeStamp.seconds <= time + 0.0001 {
+            current = next
+            pending = output?.copyNextSampleBuffer()
+        }
+        guard let buffer = (current ?? pending)?.imageBuffer else { return nil }
+        return CIImage(cvPixelBuffer: buffer).oriented(orientation)
     }
 }

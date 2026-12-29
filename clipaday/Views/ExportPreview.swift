@@ -2,9 +2,33 @@ import AVFoundation
 import ClipCore
 import SwiftUI
 
-/// Plays an export's clips in turn, as close to the finished video as possible: each from
-/// the middle of the clip for the chosen length, holding its last frame if it's shorter.
-/// The next clip is made ready while the current one plays.
+/// What the preview plays around Days: the Opening and Ending (or black where there are
+/// none), from the same plans the export renders.
+struct PreviewBookends: Sendable {
+    var opening: BookendPlan?
+    var ending: BookendPlan?
+    /// Seconds of black before Days with no Opening, and after them to the End line.
+    var lead: Double = 0
+    var tail: Double = 0
+    /// Volumes for custom Opening and Ending clips with sound, by side.
+    var volumes: [BookendSide: Double] = [:]
+
+    init() {}
+
+    init(_ composed: ExportComposer.Result, volumes: [BookendSide: Double]) {
+        let fps = Double(ExportSettings.framesPerSecond)
+        opening = composed.opening
+        ending = composed.ending
+        lead = Double(composed.leadFrames) / fps
+        tail = Double(composed.tailFrames) / fps
+        self.volumes = volumes
+    }
+}
+
+/// Plays an export in turn, as close to the finished video as possible: the Opening, each
+/// day's clip from its middle for the chosen length (holding its last frame if it's
+/// shorter), the Ending, then black to the End line. The next clip is made ready while
+/// the current one plays.
 @Observable final class PreviewPlayback {
     struct Shown {
         let item: ExportItem
@@ -14,34 +38,81 @@ import SwiftUI
         let player: AVPlayer?
     }
 
-    private(set) var shown: Shown?
+    /// An Opening, Ending or black stretch on screen.
+    struct Card {
+        let side: BookendSide?
+        let image: UIImage?
+        let player: AVPlayer?
+        let quarterTurns: Int
+        let text: String?
+        let length: Double
+        let fade: Double
+        let startedAt: Date
 
-    /// Runs until the calling task is cancelled (`.task(id:)` does this when the range or
-    /// length changes, or the screen closes). With `isAnimated` false (Reduce Motion), it
-    /// stops on the first clip.
-    /// `clipSound` is the export's level for clips' own sound, times each clip's.
-    func run(_ items: [ExportItem], clipLength: Double, isAnimated: Bool, clipSound: SoundLevel = .full) async {
-        defer { shown?.player?.pause() }
+        /// How black it is `elapsed` seconds in: fading up from black for an Opening, down
+        /// to it for an Ending.
+        func blackness(at elapsed: Double) -> Double {
+            guard fade > 0, let side else { return 0 }
+            switch side {
+            case .opening: return max(0, 1 - elapsed / fade)
+            case .ending: return min(1, max(0, (elapsed - (length - fade)) / fade))
+            }
+        }
+    }
+
+    private(set) var shown: Shown?
+    private(set) var card: Card?
+
+    /// Runs until the calling task is cancelled (`.task(id:)` does this when anything it
+    /// plays changes, or the screen closes). With `isAnimated` false (Reduce Motion), it
+    /// stops on the first clip. `clipSound` is the export's level for clips' own sound,
+    /// times each clip's.
+    func run(_ items: [ExportItem], clipLength: Double, isAnimated: Bool, clipSound: SoundLevel = .full, bookends: PreviewBookends = PreviewBookends()) async {
+        defer {
+            shown?.player?.pause()
+            card?.player?.pause()
+        }
         guard let first = items.first else {
             shown = nil
+            card = nil
             return
         }
         // While loading: the first frame of the first clip.
         if shown?.item.mediaPath != first.mediaPath {
             shown = Shown(item: first, poster: await Self.firstFrame(of: first), player: nil)
         }
-
         AudioSessionService.useForAutoplay()
-        var index = 0
-        var ready = await Self.prepare(first, clipLength: clipLength, clipSound: clipSound)
+        guard isAnimated else {
+            card = nil
+            show(await Self.prepare(first, clipLength: clipLength, clipSound: clipSound))
+            return
+        }
+
         while !Task.isCancelled {
-            show(ready)
-            guard isAnimated else { return }
-            let upcoming = (index + 1) % items.count
-            async let next = Self.prepare(items[upcoming], clipLength: clipLength, clipSound: clipSound)
-            try? await Task.sleep(for: .seconds(clipLength))
-            ready = await next
-            index = upcoming
+            // The first clip gets ready while the Opening plays.
+            let firstClip = Task { await Self.prepare(first, clipLength: clipLength, clipSound: clipSound) }
+            if let opening = bookends.opening {
+                await play(opening, volume: bookends.volumes[.opening] ?? 0)
+            } else if bookends.lead > 0 {
+                await playBlack(bookends.lead)
+            }
+            var ready = await firstClip.value
+            for index in items.indices {
+                guard !Task.isCancelled else { return }
+                clearCard()
+                show(ready)
+                let upcoming = index + 1 < items.count ? index + 1 : 0
+                let next = Task { await Self.prepare(items[upcoming], clipLength: clipLength, clipSound: clipSound) }
+                try? await Task.sleep(for: .seconds(clipLength))
+                ready = await next.value
+            }
+            guard !Task.isCancelled else { return }
+            if let ending = bookends.ending {
+                await play(ending, volume: bookends.volumes[.ending] ?? 0)
+            }
+            if bookends.tail > 0 {
+                await playBlack(bookends.tail)
+            }
         }
     }
 
@@ -49,6 +120,54 @@ import SwiftUI
         shown?.player?.pause()
         shown = next
         next.player?.play()
+    }
+
+    private func clearCard() {
+        card?.player?.pause()
+        card = nil
+    }
+
+    private func play(_ plan: BookendPlan, volume: Double) async {
+        let fps = Double(ExportSettings.framesPerSecond)
+        let length = Double(plan.frames) / fps
+        var image: UIImage?
+        var player: AVPlayer?
+        var turns = 0
+        switch plan.background {
+        case .black:
+            break
+        case .freezeFrame(let item, _, _):
+            image = await BookendStills.load(plan.background)
+            turns = item.quarterTurns
+        case .media(let item):
+            turns = item.quarterTurns
+            image = await BookendStills.load(plan.background)
+            if image == nil {
+                // Unreadable: the export uses the freeze frame, so the preview does too.
+                image = await BookendStills.load(plan.fallback)
+                if case .freezeFrame(let fallbackItem, _, _) = plan.fallback { turns = fallbackItem.quarterTurns }
+            } else if let movie = item.kind == .video ? item.mediaURL : (item.kind == .livePhoto ? item.pairedVideoURL : nil) {
+                let moviePlayer = AVPlayer(url: movie)
+                moviePlayer.volume = Float(volume)
+                moviePlayer.isMuted = volume == 0
+                // Holds the last frame if it's shorter than the Opening or Ending.
+                moviePlayer.actionAtItemEnd = .pause
+                player = moviePlayer
+            }
+        }
+        guard !Task.isCancelled else { return }
+        shown?.player?.pause()
+        card?.player?.pause()
+        card = Card(side: plan.side, image: image, player: player, quarterTurns: turns, text: plan.text, length: length, fade: Double(plan.fadeFrames) / fps, startedAt: .now)
+        player?.play()
+        try? await Task.sleep(for: .seconds(length))
+    }
+
+    private func playBlack(_ length: Double) async {
+        shown?.player?.pause()
+        card?.player?.pause()
+        card = Card(side: nil, image: nil, player: nil, quarterTurns: 0, text: nil, length: length, fade: 0, startedAt: .now)
+        try? await Task.sleep(for: .seconds(length))
     }
 
     /// Downloads if needed, then makes a player sitting at the start of the clip's middle
@@ -104,8 +223,7 @@ import SwiftUI
 }
 
 /// The preview card: the playing clip in the chosen shape and framing, turned by the
-/// clip's rotation, with the date on top. Mirrors the renderer: Fill crops; Fit shows the
-/// whole picture over a blurred, darkened copy.
+/// clip's rotation, with the date on top; or the Opening or Ending, fading as it will.
 struct ExportPreview: View {
     let playback: PreviewPlayback
     let isEmpty: Bool
@@ -132,13 +250,19 @@ struct ExportPreview: View {
     private var content: some View {
         if isEmpty {
             Text("No clips in this range").font(.footnote).foregroundStyle(.white.opacity(0.7))
+        } else if let card = playback.card {
+            TimelineView(.animation(paused: card.fade == 0)) { context in
+                BookendCardView(
+                    image: card.image, player: card.player, quarterTurns: card.quarterTurns, text: card.text,
+                    blackness: card.blackness(at: context.date.timeIntervalSince(card.startedAt)),
+                    ratio: ratio, framing: framing
+                )
+            }
         } else if let shown = playback.shown {
             GeometryReader { geometry in
                 ZStack {
                     QuarterTurned(quarterTurns: shown.item.quarterTurns) {
-                        GeometryReader { inner in
-                            clip(shown, in: inner.size, outputWidth: geometry.size.width)
-                        }
+                        FramedMedia(poster: shown.poster, player: shown.player, ratio: ratio, framing: framing, outputWidth: geometry.size.width)
                     }
                     if let caption = caption(shown.item.day) {
                         TimestampOverlay(caption: caption, position: timestampPosition)
@@ -148,61 +272,5 @@ struct ExportPreview: View {
         } else {
             ProgressView().tint(.white)
         }
-    }
-
-    private func clip(_ shown: Shown, in box: CGSize, outputWidth: CGFloat) -> some View {
-        ZStack {
-            if let poster = shown.poster {
-                let source = poster.size
-                let fill = max(box.width / source.width, box.height / source.height)
-                let fit = min(box.width / source.width, box.height / source.height)
-                // The renderer blurs by 40 pixels at its own width; scaled to this card.
-                let blur = 40 * outputWidth / CGFloat(ratio.renderSize.width)
-                Image(uiImage: poster)
-                    .resizable()
-                    .frame(width: source.width * fill, height: source.height * fill)
-                    .blur(radius: framing == .fit ? blur : 0)
-                    // The renderer's -0.6 EV, as a multiply.
-                    .colorMultiply(framing == .fit ? Color(white: 0.66) : .white)
-                if framing == .fit {
-                    Image(uiImage: poster)
-                        .resizable()
-                        .frame(width: source.width * fit, height: source.height * fit)
-                }
-            }
-            if let player = shown.player {
-                PlayerLayerView(player: player, gravity: framing == .fit ? .resizeAspect : .resizeAspectFill)
-            }
-        }
-        .frame(width: box.width, height: box.height)
-        .clipped()
-    }
-
-    private typealias Shown = PreviewPlayback.Shown
-}
-
-/// An `AVPlayerLayer` with a clear background, so in Fit the blurred poster shows around
-/// the video, and the poster shows through until the first frame is ready.
-private struct PlayerLayerView: UIViewRepresentable {
-    let player: AVPlayer
-    let gravity: AVLayerVideoGravity
-
-    func makeUIView(context: Context) -> PlayerUIView {
-        let view = PlayerUIView()
-        view.backgroundColor = .clear
-        view.playerLayer.player = player
-        view.playerLayer.videoGravity = gravity
-        return view
-    }
-
-    func updateUIView(_ view: PlayerUIView, context: Context) {
-        if view.playerLayer.player !== player { view.playerLayer.player = player }
-        view.playerLayer.videoGravity = gravity
-    }
-
-    final class PlayerUIView: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-        // Safe: layerClass guarantees the backing layer's type.
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer }
     }
 }

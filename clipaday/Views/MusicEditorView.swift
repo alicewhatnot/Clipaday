@@ -182,7 +182,9 @@ struct MusicEditorView: View {
         if trimmed.isEmpty {
             bpmError = nil
             guard music.bpm != nil else { return }
+            let old = music.effectiveBPM
             music.bpm = nil
+            music.tempoChanged(from: old)
             applyTempoChange(to: music.effectiveBPM)
             return
         }
@@ -193,7 +195,9 @@ struct MusicEditorView: View {
         bpmError = nil
         bpmText = Self.bpmString(bpm)
         guard bpm != music.bpm else { return }
+        let old = music.effectiveBPM
         music.bpm = bpm
+        music.tempoChanged(from: old)
         applyTempoChange(to: bpm)
     }
 

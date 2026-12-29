@@ -56,7 +56,8 @@ final class TimelinePlayer {
         let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: clipLength, clipCount: items.count)
         let volumes = SoundLevel.exportVolumes(clips: items.map { ($0.hasAudio, $0.sound) }, clipSound: music.clipSound)
         let frameCounts = timeline.frameCounts
-        var clips: [SoundMix.Clip] = []
+        let composed = ExportComposer.compose(music: music, clipLength: clipLength, items: items, day: items.first?.day ?? .today)
+        var clips: [SoundMix.Clip] = composed.bookendSounds.filter { MediaStore.isOnDevice($0.url) }
         for (index, item) in items.enumerated() {
             guard let volume = volumes[index], let url = item.soundURL, MediaStore.isOnDevice(url) else { continue }
             let length = Double(frameCounts[index]) / Double(ExportSettings.framesPerSecond)
@@ -69,10 +70,12 @@ final class TimelinePlayer {
         }
         var placement: MusicPlacement?
         if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            placement = MusicPlacement(url: url, offset: music.songOffset, volume: Float(music.musicSound.effective))
+            placement = MusicPlacement(
+                url: url, offset: music.songOffset, volume: Float(music.musicSound.effective),
+                fadeIn: composed.musicFadeIn, fadeOut: composed.musicFadeOut
+            )
         }
-        let tailFrames = Int((music.endPadding * Double(ExportSettings.framesPerSecond)).rounded())
-        let totalFrames = timeline.totalFrames + tailFrames
+        let totalFrames = composed.totalFrames
         let total = CMTime(value: CMTimeValue(totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
         guard let (composition, mix) = try? await SoundMix.build(clips: clips, music: placement, duration: total),
               id == buildID else { return }

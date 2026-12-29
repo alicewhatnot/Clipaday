@@ -54,6 +54,12 @@ public struct ClipTimeline: Hashable, Sendable {
     public var totalFrames: Int { cutFrame(clipCount) }
     public var duration: Double { Double(totalFrames) / Double(framesPerSecond) }
 
+    /// The frame `seconds` after the end of the last clip, placed from the exact end and only
+    /// then rounded, like the cuts.
+    public func frame(afterClips seconds: Double) -> Int {
+        Int(((cutTime(clipCount) + max(0, seconds)) * Double(framesPerSecond)).rounded())
+    }
+
     /// The clip showing at `time`, or nil before the clips start or after they end.
     public func clipIndex(at time: Double) -> Int? {
         guard clipCount > 0, clipLength > 0, time >= cutTime(0) else { return nil }

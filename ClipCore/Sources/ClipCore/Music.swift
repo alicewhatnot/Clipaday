@@ -49,7 +49,8 @@ public struct Song: Hashable, Codable, Sendable {
     }
 }
 
-/// The music for an export, kept between visits to the export screen.
+/// Everything about an export's timeline: the song and its tempo, where Days and the song
+/// sit, the Opening and Ending, the End line and the sound levels. Fresh for each export.
 public struct MusicSettings: Hashable, Codable, Sendable {
     public var song: Song?
     /// Entered by the user. Saved with the song and cleared when it's removed or replaced.
@@ -57,23 +58,42 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// Where the song's start sits in the video, in seconds. Negative cuts off its
     /// beginning; positive starts it later. The file is never changed.
     public var songOffset: Double = 0
-    /// When the first clip starts, in seconds. Black until then.
+    /// When Days start, in seconds. The Opening fills the time before, or black.
     public var clipsStart: Double = 0
     /// The level of every clip's own sound in this video, times each clip's own volume.
     public var clipSound: SoundLevel = .full
     /// The song's level.
     public var musicSound: SoundLevel = .full
-    /// Seconds the video runs on after the last clip, in black, with the music carrying
-    /// on. 0 ends it as the last clip ends.
+    /// Where the End line sits after the last clip, in seconds. The Ending, then black
+    /// with the music carrying on, fill it. 0 ends the video as the last clip ends.
     public var endPadding: Double = 0
+
+    public var opening = Bookend(side: .opening)
+    public var ending = Bookend(side: .ending)
     /// True while the Opening is the length it was given when turned on (4 clips), so it
     /// follows the clip length until the user moves Days.
     public var openingIsDefaultLength = false
+    /// The space turning the Opening on added before Days, taken away again when it's
+    /// turned off. 0 when it filled space that was already there.
+    public var openingAddedSpace: Double = 0
+    /// The Ending's own length, used once it's shortened away from the End line.
+    public var endingLength: Double = 0
+    /// While true the Ending reaches the End line, and moving the line resizes it.
+    public var isEndingJoined = true
+    /// True while the Ending is its default length (6 beats or 3 s) and joined, so a new
+    /// tempo can convert it.
+    public var endingIsDefaultLength = false
+    /// The space turning the Ending on added after Days, as for the Opening.
+    public var endingAddedSpace: Double = 0
+
+    /// The Opening's length when it's turned on: four clips.
+    public static let openingClips = 4.0
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
+        case opening, ending, openingIsDefaultLength, openingAddedSpace, endingLength, isEndingJoined, endingIsDefaultLength, endingAddedSpace
     }
 
     /// What the timeline preview's sound depends on, apart from track positions (which
@@ -82,10 +102,12 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         let song: String?
         let clipSound: SoundLevel
         let musicSound: SoundLevel
+        let opening: Bookend
+        let ending: Bookend
     }
 
     public var playerKey: PlayerKey {
-        PlayerKey(song: song?.path, clipSound: clipSound, musicSound: musicSound)
+        PlayerKey(song: song?.path, clipSound: clipSound, musicSound: musicSound, opening: opening, ending: ending)
     }
 
     /// Settings saved by an earlier version lack newer keys; those take their defaults
@@ -99,6 +121,14 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         clipSound = try container.decodeIfPresent(SoundLevel.self, forKey: .clipSound) ?? .full
         musicSound = try container.decodeIfPresent(SoundLevel.self, forKey: .musicSound) ?? .full
         endPadding = try container.decodeIfPresent(Double.self, forKey: .endPadding) ?? 0
+        opening = try container.decodeIfPresent(Bookend.self, forKey: .opening) ?? Bookend(side: .opening)
+        ending = try container.decodeIfPresent(Bookend.self, forKey: .ending) ?? Bookend(side: .ending)
+        openingIsDefaultLength = try container.decodeIfPresent(Bool.self, forKey: .openingIsDefaultLength) ?? false
+        openingAddedSpace = try container.decodeIfPresent(Double.self, forKey: .openingAddedSpace) ?? 0
+        endingLength = try container.decodeIfPresent(Double.self, forKey: .endingLength) ?? 0
+        isEndingJoined = try container.decodeIfPresent(Bool.self, forKey: .isEndingJoined) ?? true
+        endingIsDefaultLength = try container.decodeIfPresent(Bool.self, forKey: .endingIsDefaultLength) ?? false
+        endingAddedSpace = try container.decodeIfPresent(Double.self, forKey: .endingAddedSpace) ?? 0
     }
 
     /// The default level for clips' sound when there's music: quiet enough to hear the song.
@@ -107,27 +137,117 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// The user's tempo, or a built-in song's.
     public var effectiveBPM: Double? { bpm ?? song?.knownBPM }
 
-    /// A new song: its own tempo (if built in), the tracks back at the start, and clips
-    /// quieter so the music can be heard. Replacing a song keeps the clip sound level the
-    /// user chose.
+    /// A new song: its own tempo (if built in), starting at 0:00, and clips quieter so the
+    /// music can be heard. Replacing a song keeps the clip sound level the user chose.
+    /// Days, the Opening and the End line stay where they are; the song at 0:00 keeps the
+    /// rule that something starts there.
     public mutating func setSong(_ new: Song) {
+        let oldBPM = effectiveBPM
         if song == nil { clipSound = Self.clipSoundWithMusic }
         song = new
         bpm = nil
         songOffset = 0
-        clipsStart = 0
-        endPadding = 0
+        tempoChanged(from: oldBPM)
     }
 
-    /// No music: clips back at full sound and starting at the beginning.
+    /// No music: clips back at full sound. Without the Opening, Days go back to 0:00.
     public mutating func removeSong() {
+        let oldBPM = effectiveBPM
         song = nil
         bpm = nil
         songOffset = 0
-        clipsStart = 0
-        endPadding = 0
+        if !opening.isOn { clipsStart = 0 }
         clipSound = .full
         musicSound = .full
+        tempoChanged(from: oldBPM)
+    }
+
+    // MARK: - Opening and Ending
+
+    /// The Ending's length when it's turned on: 6 beats with a tempo, 3 s without.
+    public static func defaultEndingLength(bpm: Double?) -> Double {
+        bpm.map { 6 * Tempo.beatLength(bpm: $0) } ?? 3
+    }
+
+    /// Turns the Opening on or off.
+    ///
+    /// On: if Days start at 0:00, Days and the song move right together by four clips to
+    /// make room, so they stay lined up (and any cut-off start of the song that now fits
+    /// comes back). If there's already space before Days, it's filled and nothing moves.
+    /// Off: the space it added is taken away again, Days and the song moving back
+    /// together; space that was already there stays, black.
+    public mutating func setOpening(_ isOn: Bool, clipLength: Double) {
+        guard isOn != opening.isOn else { return }
+        opening.isOn = isOn
+        if isOn {
+            if clipsStart < 0.0005 {
+                let space = Self.openingClips * clipLength
+                clipsStart += space
+                songOffset += space
+                openingAddedSpace = space
+                openingIsDefaultLength = true
+            } else {
+                openingAddedSpace = 0
+                openingIsDefaultLength = false
+            }
+        } else {
+            let space = min(openingAddedSpace, clipsStart)
+            clipsStart -= space
+            songOffset -= space
+            openingAddedSpace = 0
+            openingIsDefaultLength = false
+        }
+    }
+
+    /// Turns the Ending on or off, in the same way: on, it reaches the End line, which
+    /// moves out to its default length if it was at the end of Days; off, any space it
+    /// added goes again.
+    public mutating func setEnding(_ isOn: Bool) {
+        guard isOn != ending.isOn else { return }
+        ending.isOn = isOn
+        if isOn {
+            isEndingJoined = true
+            if endPadding < 0.0005 {
+                let length = Self.defaultEndingLength(bpm: effectiveBPM)
+                endPadding = length
+                endingAddedSpace = length
+                endingIsDefaultLength = true
+            } else {
+                endingAddedSpace = 0
+                endingIsDefaultLength = false
+            }
+            endingLength = endPadding
+        } else {
+            endPadding -= min(endingAddedSpace, endPadding)
+            endingAddedSpace = 0
+            endingIsDefaultLength = false
+        }
+    }
+
+    /// Keeps a default-length Opening at four clips when the clip length changes, moving
+    /// Days and the song together.
+    public mutating func clipLengthChanged(from old: Double, to new: Double) {
+        guard opening.isOn, openingIsDefaultLength, abs(new - old) > 0.000_001 else { return }
+        let delta = Self.openingClips * (new - old)
+        let moved = max(-clipsStart, delta)
+        clipsStart += moved
+        songOffset += moved
+        openingAddedSpace = max(0, openingAddedSpace + moved)
+    }
+
+    /// After a tempo is added, removed or changed: fades move to the nearest choice in the
+    /// new unit, and an untouched default Ending takes its new default length.
+    public mutating func tempoChanged(from oldBPM: Double?) {
+        let newBPM = effectiveBPM
+        guard oldBPM != newBPM else { return }
+        opening.fade = opening.fade.converted(from: oldBPM, to: newBPM)
+        ending.fade = ending.fade.converted(from: oldBPM, to: newBPM)
+        if ending.isOn, endingIsDefaultLength, isEndingJoined {
+            let length = Self.defaultEndingLength(bpm: newBPM)
+            endingAddedSpace = max(0, endingAddedSpace + length - endPadding)
+            endPadding = length
+            endingLength = length
+        }
     }
 }
 
