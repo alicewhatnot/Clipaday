@@ -218,10 +218,14 @@ struct ExportView: View {
                         .onTapGesture { withAnimation(.snappy) { isPreviewLarge = true } }
                         .accessibilityAddTraits(.isButton)
                         .accessibilityHint("Makes the preview larger.")
-                    PreviewSizeButton(isLarge: $isPreviewLarge)
+                    // The two buttons stacked, leaving the details centred in the rest.
+                    VStack(spacing: 10) {
+                        PreviewSizeButton(isLarge: $isPreviewLarge)
+                        muteButton
+                    }
                     previewDetails
-                    Spacer(minLength: 0)
-                    muteButton
+                        .frame(maxWidth: .infinity)
+                        .multilineTextAlignment(.center)
                 }
             }
         }
@@ -245,7 +249,7 @@ struct ExportView: View {
     }
 
     private var previewDetails: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: isPreviewLarge ? .leading : .center, spacing: 2) {
             Text("\(Self.durationText(videoDuration)) · \(items.count) clips")
                 .font(.subheadline)
                 .monospacedDigit()
@@ -267,8 +271,13 @@ struct ExportView: View {
             if !playback.isMuted { AudioSessionService.useForPlayback() }
         }
         .labelStyle(.iconOnly)
-        .font(.title3)
-        .frame(width: 44, height: 44)
+        .font(.footnote.weight(.semibold))
+        .foregroundStyle(.tint)
+        .frame(width: 32, height: 32)
+        // The same round button as the size button beside the small preview.
+        .background(.tint.opacity(0.15), in: .circle)
+        .contentShape(.circle)
+        .buttonStyle(.plain)
         .contentTransition(.symbolEffect(.replace))
         .sensoryFeedback(.selection, trigger: playback.isMuted)
         .disabled(items.isEmpty)
