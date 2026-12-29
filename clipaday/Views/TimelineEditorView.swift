@@ -21,8 +21,6 @@ struct TimelineEditorView: View {
     @State private var waveform: Waveform?
     @State private var viewport = TimelineViewport(total: 1)
     @State private var isFollowing = true
-    /// Set by "Start Clips at Playhead" while playing: zooms in on the new start once it stops.
-    @State private var zoomsWhenStopped = false
     @State private var snapCount = 0
     @State private var clipSoundAtDragStart: Double?
     @State private var musicSoundAtDragStart: Double?
@@ -72,16 +70,10 @@ struct TimelineEditorView: View {
         .onChange(of: layout.projectRange) { updateViewportBounds() }
         .onChange(of: music.opening.isOn) { updateViewportBounds() }
         .onChange(of: music.ending.isOn) { updateViewportBounds() }
-        .onChange(of: player.isPlaying) { _, playing in
-            if !playing, zoomsWhenStopped {
-                zoomsWhenStopped = false
-                withAnimation(.snappy) { viewport.show(music.clipsStart, visible: 3) }
-            }
-        }
         .sensoryFeedback(.impact(weight: .light), trigger: snapCount)
         #if DEBUG
         // Testing aids: `-musicPlay YES` plays once loaded; `-musicStartClipsAfter 1.3`
-        // presses Start Clips at Playhead 1.3 s into playback; `-musicZoom 4` zooms in;
+        // presses Start at Playhead 1.3 s into playback; `-musicZoom 4` zooms in;
         // `-songOffset " -2.5"` places the song (the space stops it reading as a flag);
         // `-endPadding 2` moves the End line 2 s after the last clip; `-smallPreview YES`.
         .task {
@@ -164,29 +156,30 @@ struct TimelineEditorView: View {
                 zoom(by: factor)
             }
 
-            // The button with its tips beside it, so the settings below keep their room.
-            HStack(alignment: .center, spacing: 12) {
-                Button {
-                    startClipsHere()
-                } label: {
-                    Label("Start Days at Playhead", systemImage: "arrow.right.to.line")
-                        .multilineTextAlignment(.leading)
-                }
-                .buttonStyle(.borderedProminent)
-                .font(.subheadline)
-                .frame(maxWidth: 170, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
-
+            // The tip, then the button under it, half the width so the panel stays compact.
+            VStack(spacing: 8) {
                 Text(music.song == nil
-                     ? "Drag the End line on the ruler to choose where the video finishes."
+                     ? "Moves Days to start where the playhead is. Drag the End line on the ruler to choose where the video finishes."
                      : (music.effectiveBPM == nil
-                        ? "Start on a strong beat. Drag the End line on the ruler to choose where the video finishes."
-                        : "Start on a strong beat and the rest will follow it. Drag the End line to choose where the video finishes."))
+                        ? "Start Days on a strong beat. Drag the End line on the ruler to choose where the video finishes."
+                        : "Start Days on a strong beat and the rest will follow it. Drag the End line to choose where the video finishes."))
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
+
+                Button {
+                    startClipsHere()
+                } label: {
+                    Label("Start at Playhead", systemImage: "arrow.right.to.line")
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .font(.subheadline)
+                .containerRelativeFrame(.horizontal) { width, _ in width / 2 }
+                .accessibilityLabel("Start Days at Playhead")
+                .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -262,10 +255,9 @@ struct TimelineEditorView: View {
         layout.apply(to: &music)
         music.openingIsDefaultLength = false
         reloadPlayer(shift: shift)
-        if player.isPlaying {
-            zoomsWhenStopped = true
-        } else {
-            withAnimation(.snappy) { viewport.show(music.clipsStart, visible: 3) }
+        // Keeps the user's zoom; only scrolls if the new start is off screen.
+        if !player.isPlaying, !viewport.contains(music.clipsStart) {
+            withAnimation(.snappy) { viewport.scroll(toStart: music.clipsStart - viewport.visibleDuration * 0.1) }
         }
     }
 

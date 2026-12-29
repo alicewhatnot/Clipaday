@@ -2,22 +2,11 @@ import ClipCore
 import SwiftData
 import SwiftUI
 
-/// The editors the export screen's rows open, in the order their settings affect each
-/// other. Each has Done (back to the export screen) and Next (the next one along).
+/// The editors the export screen's rows open. Each has Done, which keeps its changes and
+/// goes back to where it was opened from (the export screen, or the Timeline), and Back,
+/// which goes back without them.
 enum ExportEditor: Hashable {
     case shape, music, date, opening, ending, timeline
-
-    /// The editor "Next" leads to, in the order of the export screen's rows.
-    var next: ExportEditor? {
-        switch self {
-        case .shape: .date
-        case .date: .timeline
-        case .timeline: .music
-        case .music: .opening
-        case .opening: .ending
-        case .ending: nil
-        }
-    }
 
     var title: LocalizedStringKey {
         switch self {
@@ -42,6 +31,12 @@ struct ExportView: View {
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
     @State private var path: [ExportEditor] = []
+    /// What everything was when each open editor was opened, so Back can put it back.
+    @State private var snapshots: [EditorSnapshot] = []
+    @State private var isConfirmingDiscard = false
+    /// Set when Back restores the clip length, so the restored timeline isn't adjusted
+    /// for the change a second time.
+    @State private var isRestoringClipLength = false
     @State private var rangeKind: ExportRange.Kind = .month
     /// Where the range starts. Until the user picks a day, the start of the last full
     /// week, month or year, following the range chosen.
@@ -141,6 +136,19 @@ struct ExportView: View {
                     .navigationTitle(editor.title)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { editorToolbar(editor) }
+                    // Its own Back, so leaving this way can ask before losing changes.
+                    .navigationBarBackButtonHidden(true)
+                    // Only the editor on top shows it, as the ones under it stay alive.
+                    .alert("Discard Changes?", isPresented: Binding(
+                        get: { isConfirmingDiscard && path.last == editor },
+                        set: { isConfirmingDiscard = $0 }
+                    )) {
+                        Button("Discard", role: .destructive, action: discardEditor)
+                        Button("Keep Editing", role: .cancel) {}
+                    } message: {
+                        Text("Going back undoes the changes made here. Tap Done to keep them.")
+                    }
+
             }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
@@ -174,7 +182,12 @@ struct ExportView: View {
                 music.opening.applyOpeningDefaults(for: rangeKind, range: range)
             }
             // A default-length Opening stays four clips long.
+            .onChange(of: path.count) { syncSnapshots() }
             .onChange(of: settings.clipLength) { old, new in
+                if isRestoringClipLength {
+                    isRestoringClipLength = false
+                    return
+                }
                 music.clipLengthChanged(from: old, to: new)
                 saveDraft()
             }
@@ -448,13 +461,13 @@ struct ExportView: View {
                 side: editor == .opening ? .opening : .ending,
                 music: $music, clipLength: settings.clipLength, items: items, settings: settings,
                 rangeKind: rangeKind, range: range,
-                onOpenTimeline: { path = [.timeline] }
+                onOpenTimeline: { open(.timeline) }
             )
         case .timeline:
             TimelineEditorView(
                 music: $music, clipLength: $clipLength, items: items, settings: settings,
-                onOpenMusic: { path.append(.music) },
-                onOpenBookend: { side in path.append(side == .opening ? .opening : .ending) },
+                onOpenMusic: { open(.music) },
+                onOpenBookend: { side in open(side == .opening ? .opening : .ending) },
                 onAddBookend: { side in setBookend(side, on: true) }
             )
         }
@@ -462,19 +475,63 @@ struct ExportView: View {
 
     @ToolbarContentBuilder
     private func editorToolbar(_ editor: ExportEditor) -> some ToolbarContent {
-        ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { path = [] }
-        }
-        if let next = editor.next {
-            ToolbarItem(placement: .bottomBar) {
-                Button {
-                    // Replaces this editor, so Back and Done both return to the export screen.
-                    path = [next]
-                } label: {
-                    Text("Next: \(Text(next.title))")
+        ToolbarItem(placement: .cancellationAction) {
+            Button("Back", systemImage: "chevron.backward") {
+                if snapshots.last.map({ $0 != snapshot }) ?? false {
+                    isConfirmingDiscard = true
+                } else {
+                    path.removeLast()
                 }
             }
+            .accessibilityHint("Goes back without the changes made here.")
         }
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { path.removeLast() }
+                .accessibilityHint("Keeps the changes and goes back.")
+        }
+    }
+
+    /// Opens an editor on top of the current one, or goes back to it if it's already open
+    /// further down (keeping the changes made since).
+    private func open(_ editor: ExportEditor) {
+        if let index = path.firstIndex(of: editor) {
+            path.removeSubrange((index + 1)...)
+        } else {
+            path.append(editor)
+        }
+    }
+
+    /// One snapshot per open editor, taken as it opens.
+    private func syncSnapshots() {
+        while snapshots.count < path.count { snapshots.append(snapshot) }
+        if snapshots.count > path.count { snapshots.removeSubrange(path.count...) }
+    }
+
+    /// Back, confirmed: everything goes back to how it was when this editor opened.
+    private func discardEditor() {
+        guard let saved = snapshots.last else { return }
+        if saved.clipLength != clipLength {
+            isRestoringClipLength = true
+            clipLength = saved.clipLength
+        }
+        music = saved.music
+        ratioRaw = saved.ratioRaw
+        framingRaw = saved.framingRaw
+        showsYear = saved.showsYear
+        showsMonth = saved.showsMonth
+        showsTimestamp = saved.showsTimestamp
+        positionRaw = saved.positionRaw
+        styleRaw = saved.styleRaw
+        path.removeLast()
+    }
+
+    /// Everything an editor can change.
+    private var snapshot: EditorSnapshot {
+        EditorSnapshot(
+            music: music, clipLength: clipLength, ratioRaw: ratioRaw, framingRaw: framingRaw,
+            showsYear: showsYear, showsMonth: showsMonth, showsTimestamp: showsTimestamp,
+            positionRaw: positionRaw, styleRaw: styleRaw
+        )
     }
 
     // MARK: - State
@@ -816,9 +873,27 @@ struct ExportView: View {
         if let name = defaults.string(forKey: "openEditor"), let editor = editors[name] { path = [editor] }
         if defaults.bool(forKey: "openMusic") { path = [.timeline] }
         if defaults.bool(forKey: "largePreview") { isPreviewLarge = true }
+        // `-pressBack YES`: after opening an editor, change the clip sound and press Back.
+        if defaults.bool(forKey: "pressBack"), !path.isEmpty {
+            try? await Task.sleep(for: .seconds(1))
+            music.clipSound = SoundLevel(volume: 0.33)
+            isConfirmingDiscard = true
+        }
         if defaults.bool(forKey: "runExport") { startExport() }
     }
     #endif
+}
+
+private struct EditorSnapshot: Equatable {
+    let music: MusicSettings
+    let clipLength: Double
+    let ratioRaw: String
+    let framingRaw: String
+    let showsYear: Bool
+    let showsMonth: Bool
+    let showsTimestamp: Bool
+    let positionRaw: String
+    let styleRaw: String
 }
 
 private struct PreviewKey: Equatable {
