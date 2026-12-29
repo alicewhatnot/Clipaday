@@ -376,6 +376,8 @@ struct MusicTimelineView: View {
                     } else if snap == nil, let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: beatTolerance(pointsPerSecond)) {
                         snap = layout.clipsEnd + beat
                     }
+                    // It goes no further than 10 s past the last thing; a tick when it stops.
+                    if target >= layout.maxVideoDuration { snap = layout.maxVideoDuration }
                     target = snap ?? target
                     layout.setEnd(target, snap: tolerance)
                     noteSnap(snap)
@@ -441,6 +443,7 @@ struct MusicTimelineView: View {
                 case .clips, .song:
                     var layout = layout
                     let shift = layout.closeGap()
+                    layout.clampEnd()
                     layout.apply(to: &music)
                     if drag.mode == .clips, abs(music.clipsStart - drag.clipsStart) > 0.0001 {
                         music.openingIsDefaultLength = false

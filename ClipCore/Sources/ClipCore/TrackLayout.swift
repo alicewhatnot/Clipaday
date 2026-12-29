@@ -128,8 +128,25 @@ public struct TrackLayout: Hashable, Sendable {
     /// Moves the video's end, never before the last clip ends. Within `snap` seconds of
     /// it, it lands exactly on it.
     public mutating func setEnd(_ time: Double, snap: Double = 0) {
-        let padding = time - clipsEnd
+        let padding = min(time, maxVideoDuration) - clipsEnd
         endPadding = padding <= snap ? 0 : padding
+    }
+
+    /// How far past the last thing in the video the End line can go.
+    public static let endReach = 10.0
+
+    /// The furthest the End line can go: `endReach` after whatever finishes last, Days, a
+    /// shortened Ending or the song. (A joined Ending ends at the line, so it doesn't count.)
+    public var maxVideoDuration: Double {
+        var last = clipsEnd
+        if isEndingOn, !isEndingJoined { last = max(last, clipsEnd + endingLength) }
+        if let songDuration { last = max(last, songOffset + songDuration) }
+        return last + Self.endReach
+    }
+
+    /// Pulls the End line back within reach, after something it was measured from moved.
+    public mutating func clampEnd() {
+        endPadding = max(0, min(endPadding, maxVideoDuration - clipsEnd))
     }
 
     /// When the music is heard, in video time, or nil with no song or none of it inside

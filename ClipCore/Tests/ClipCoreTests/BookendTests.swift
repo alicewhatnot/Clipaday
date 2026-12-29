@@ -324,3 +324,35 @@ private func layout(_ music: MusicSettings, clipLength: Double = 1, count: Int =
         #expect(music.keptAfterExport(clipLength: 1).clipSound.volume == 0.5)
     }
 }
+
+@Suite struct EndLineReachTests {
+    @Test func stopsTenSecondsAfterTheLastThing() {
+        var music = MusicSettings()
+        var layout = layout(music)
+        layout.setEnd(100)
+        #expect(layout.videoDuration == 20, "10 s after Days")
+
+        music.setSong(song(30))
+        layout = TrackLayout(music: music, clipLength: 1, clipCount: 10)
+        layout.setEnd(100)
+        #expect(layout.videoDuration == 40, "10 s after the song")
+
+        music = MusicSettings()
+        music.setEnding(true)
+        music.isEndingJoined = false
+        music.endingLength = 4
+        layout = TrackLayout(music: music, clipLength: 1, clipCount: 10)
+        layout.setEnd(100)
+        #expect(layout.videoDuration == 24, "10 s after a shortened Ending")
+    }
+
+    @Test func pulledBackWhenTheSongMovesEarlier() {
+        var music = MusicSettings()
+        music.setSong(song(30))
+        var layout = TrackLayout(music: music, clipLength: 1, clipCount: 10)
+        layout.setEnd(40)
+        layout.setSongOffset(-15)
+        layout.clampEnd()
+        #expect(layout.videoDuration == 25)
+    }
+}
