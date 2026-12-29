@@ -122,13 +122,12 @@ struct MusicTimelineView: View {
         }
 
         // The empty parts of the video, before Days and after them where there's no
-        // Opening or Ending: the page's plain background (white in light mode, black in
-        // dark), so they read as empty rather than as a block.
+        // Opening or Ending: the page's background, so they read as empty.
         let blackAfterStart = layout.endingRange?.upperBound ?? layout.clipsEnd
         for range in [0...(layout.openingRange == nil ? layout.clipsStart : 0), blackAfterStart...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
             let left = x(range.lowerBound, width: width)
             let rect = CGRect(x: left, y: clipsTop, width: x(range.upperBound, width: width) - left, height: Self.clipsHeight)
-            context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(Color(.systemBackground)))
+            context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(theme.canvas))
         }
         if let opening = layout.openingRange {
             drawBookend(in: &context, range: opening, title: "Opening", top: clipsTop, width: width, hasHandle: false)
@@ -288,15 +287,13 @@ struct MusicTimelineView: View {
         let songRect = CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: Self.songHeight)
         context.fill(Path(roundedRect: songRect, cornerRadius: 6), with: .color(.secondary.opacity(0.18)))
 
-        // The parts of the video without music.
+        // The parts of the video without music: the page's background, as empty parts of
+        // Days are.
         for range in layout.silentRanges {
             let left = max(0, x(range.lowerBound, width: width))
             let right = min(width, x(range.upperBound, width: width))
             guard right > left else { continue }
-            context.fill(Path(roundedRect: CGRect(x: left, y: top, width: right - left, height: Self.songHeight), cornerRadius: 6), with: .color(.secondary.opacity(0.14)))
-            if right - left > 70 {
-                context.draw(Text("No music").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: (left + right) / 2, y: top + Self.songHeight / 2))
-            }
+            context.fill(Path(roundedRect: CGRect(x: left, y: top, width: right - left, height: Self.songHeight), cornerRadius: 6), with: .color(theme.canvas))
         }
 
         guard let waveform else {
@@ -718,8 +715,8 @@ struct TimelineOverview: View {
         // Outside the video, shaded as on the timeline.
         context.fill(Path(CGRect(x: 0, y: 0, width: x(0), height: bar.height)), with: .color(.secondary.opacity(0.16)))
         context.fill(Path(CGRect(x: x(layout.videoDuration), y: 0, width: size.width - x(layout.videoDuration), height: bar.height)), with: .color(.secondary.opacity(0.16)))
-        // Clips on top, the plain background around them, as on the timeline.
-        context.fill(Path(CGRect(x: x(0), y: 4, width: x(layout.videoDuration) - x(0), height: half - 6)), with: .color(Color(.systemBackground)))
+        // Clips on top, the page's background around them, as on the timeline.
+        context.fill(Path(CGRect(x: x(0), y: 4, width: x(layout.videoDuration) - x(0), height: half - 6)), with: .color(theme.canvas))
         context.fill(Path(CGRect(x: x(layout.clipsStart), y: 4, width: x(layout.clipsEnd) - x(layout.clipsStart), height: half - 6)), with: .color(theme.accentColor))
         // The Opening and Ending, lighter and outlined, as on the timeline.
         for range in [layout.openingRange, layout.endingRange].compactMap(\.self) {
