@@ -96,6 +96,7 @@ struct ExportView: View {
                 }
                 Section {
                     bookendRow(.opening)
+                    bookendRow(.ending)
                     timelineRow
                 } footer: {
                     Text("Line up Days with the music, and choose where the video starts and ends.")
@@ -657,6 +658,20 @@ struct ExportView: View {
         }
         if let fade = defaults.string(forKey: "openingFade") { music.opening.fade = fade == "full" ? .fullLength : .seconds(Double(fade) ?? 1) }
         if defaults.bool(forKey: "openingBlack") { music.opening.background = .black }
+        // `-endingText "Bye"`, `-endPadding 5` (the End line, after the Ending is on),
+        // `-endingLength 2` (shortens it away from the End line).
+        if let text = defaults.string(forKey: "endingText") {
+            music.ending.showsText = true
+            music.ending.text = text
+        }
+        if defaults.double(forKey: "endPadding") > 0 {
+            music.endPadding = defaults.double(forKey: "endPadding")
+            if music.isEndingJoined { music.endingLength = music.endPadding }
+        }
+        if defaults.double(forKey: "endingLength") > 0 {
+            music.endingLength = defaults.double(forKey: "endingLength")
+            music.isEndingJoined = false
+        }
         let editors: [String: ExportEditor] = [
             "shape": .shape, "music": .music, "date": .date, "opening": .opening, "ending": .ending, "timeline": .timeline,
         ]

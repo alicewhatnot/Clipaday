@@ -167,7 +167,9 @@ struct TimelineEditorView: View {
                          : "Tip: starting on a strong beat works best. The rest of your clips will then follow the beat.")
                 }
                 Text("Drag the End line on the ruler to choose where the video finishes.")
-                if let end = layout.musicEndsEarly {
+                // Only when it reads differently: a song a fraction of a second short of
+                // the video isn't worth a note.
+                if let end = layout.musicEndsEarly, RulerScale.label(end, step: 1) != RulerScale.label(layout.videoDuration, step: 1) {
                     if end < layout.clipsEnd {
                         Text("Music ends at \(RulerScale.label(end, step: 1)). Your video is \(RulerScale.label(layout.videoDuration, step: 1)) long, so the clips will carry on without it.")
                     } else {
@@ -219,8 +221,8 @@ struct TimelineEditorView: View {
     /// end so the video's edges are easy to see and the End line can be dragged later.
     private func updateViewportBounds() {
         let project = layout.projectRange
-        // About 8% each side: room for the End line's handle when everything is shown.
-        let margin = max(0.3, (project.upperBound - project.lowerBound) * 0.08)
+        // About 12% each side: room for the End line's flag when everything is shown.
+        let margin = max(0.4, (project.upperBound - project.lowerBound) * 0.12)
         viewport.setTotal(project.upperBound + margin, lowerBound: project.lowerBound - margin)
     }
 
