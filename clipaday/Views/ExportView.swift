@@ -46,6 +46,8 @@ struct ExportView: View {
     // exported, the song and timeline.
     @AppStorage(AppSettings.exportPeriod) private var periodRaw = ExportRange.Kind.month.rawValue
     @AppStorage(AppSettings.exportDraft) private var draftData = Data()
+    @AppStorage(AppSettings.exportStartDay) private var startDayRaw = ""
+    @AppStorage(AppSettings.exportCustomEndDay) private var customEndDayRaw = ""
     /// Exact, and shared with the Timeline editor's slider.
     @AppStorage(AppSettings.exportClipLength) private var clipLength = ExportSettings.defaultClipLength
     /// Empty until the user picks one, so the default follows the filming preference.
@@ -197,6 +199,8 @@ struct ExportView: View {
                 saveDraft()
             }
             .onChange(of: rangeKind) { _, kind in periodRaw = kind.rawValue }
+            .onChange(of: anchorDate) { saveDates() }
+            .onChange(of: customEndDate) { saveDates() }
             // A light tick for each choice. The slider ticks once per step, as its value
             // only changes in whole steps.
             .sensoryFeedback(.selection, trigger: rangeKind)
@@ -314,6 +318,10 @@ struct ExportView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(items.isEmpty)
+                Text("Everything here is saved as you go, so you can leave and finish later.")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             case .exporting(let progress):
                 ProgressView(value: progress) {
                     Text("Exporting \(items.count) clips…")
@@ -354,16 +362,21 @@ struct ExportView: View {
 
     private var periodSection: some View {
         Section {
-            Picker("Period", selection: $rangeKind) {
+            // A new period starts at its default day. Set here rather than on change, so
+            // restoring a saved period and day doesn't reset the day.
+            Picker("Period", selection: Binding(
+                get: { rangeKind },
+                set: { kind in
+                    rangeKind = kind
+                    if let start = Self.defaultStart(for: kind) { anchorDate = start }
+                }
+            )) {
                 Text("Week").tag(ExportRange.Kind.week)
                 Text("Month").tag(ExportRange.Kind.month)
                 Text("Year").tag(ExportRange.Kind.year)
                 Text("Custom").tag(ExportRange.Kind.custom)
             }
             .pickerStyle(.segmented)
-            .onChange(of: rangeKind) { _, kind in
-                if let start = Self.defaultStart(for: kind) { anchorDate = start }
-            }
 
             if rangeKind == .custom {
                 DatePicker("From", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
@@ -724,9 +737,18 @@ struct ExportView: View {
             media.flatMap { $0.source == .library ? $0.mediaPath : nil }
         }))
         music = draft
-        if let kind = ExportRange.Kind(rawValue: periodRaw), kind != rangeKind {
+        // The period and its days as they were left; the start goes back to its default
+        // once an export has been made.
+        if let kind = ExportRange.Kind(rawValue: periodRaw) {
             rangeKind = kind
             anchorDate = Self.defaultStart(for: kind) ?? .now
+        }
+        let today = DayKey.today
+        if let start = DayKey(startDayRaw), start <= today {
+            anchorDate = start.startDate(in: .current)
+        }
+        if let end = DayKey(customEndDayRaw), end <= today {
+            customEndDate = end.startDate(in: .current)
         }
         music.opening.applyOpeningDefaults(for: rangeKind, range: range)
         // A length saved before a tempo was set, or from an older version, lands on the
@@ -740,6 +762,13 @@ struct ExportView: View {
 
     /// Saves the export being set up. After it's been exported, without its song and
     /// timeline, which belong to that video.
+    /// Saves the period's days until a video is made from them.
+    private func saveDates() {
+        guard hasLoadedDraft, !hasExported else { return }
+        startDayRaw = DayKey(date: anchorDate, timeZone: .current).string
+        customEndDayRaw = DayKey(date: customEndDate, timeZone: .current).string
+    }
+
     private func saveDraft() {
         guard hasLoadedDraft else { return }
         let draft = hasExported ? music.keptAfterExport(clipLength: settings.clipLength) : music
@@ -750,6 +779,8 @@ struct ExportView: View {
         if let song = music.song { MusicLibrary.remove(song) }
         music = MusicSettings()
         draftData = Data()
+        startDayRaw = ""
+        customEndDayRaw = ""
         hasExported = false
         rangeKind = .month
         anchorDate = Self.defaultStart(for: .month) ?? .now
@@ -791,6 +822,8 @@ struct ExportView: View {
                 phase = .finished(output.url)
                 hasExported = true
                 saveDraft()
+                startDayRaw = ""
+                customEndDayRaw = ""
             } catch is CancellationError {
                 phase = .idle
             } catch {
@@ -827,6 +860,8 @@ struct ExportView: View {
     ///   (`-openMusic YES` is the same as `-openEditor timeline` with a song).
     /// - `-runExport YES` starts the export as soon as the screen opens.
     private func runDebugArguments() async {
+        // The draft loads first, so these apply on top of it and are saved.
+        startFresh()
         let defaults = UserDefaults.standard
         let length = defaults.double(forKey: "clipLength")
         if length > 0 { clipLength = ExportSettings.normalisedClipLength(length) }

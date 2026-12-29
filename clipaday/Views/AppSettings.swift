@@ -44,8 +44,12 @@ enum AppSettings {
     /// sound levels), so it's all there when Export opens again. Once it's exported, the
     /// song and timeline are dropped (`MusicSettings.keptAfterExport`).
     static let exportDraft = "exportDraft"
-    /// `ExportRange.Kind` raw value: the period last used. Its start date isn't kept.
+    /// `ExportRange.Kind` raw value: the period last used.
     static let exportPeriod = "exportPeriod"
+    /// `DayKey` strings: the period's start, and a custom period's end, while an export is
+    /// being set up. Cleared once it's exported, so the next one starts at the default.
+    static let exportStartDay = "exportStartDay"
+    static let exportCustomEndDay = "exportCustomEndDay"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.
