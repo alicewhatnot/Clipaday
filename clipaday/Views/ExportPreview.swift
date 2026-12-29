@@ -119,7 +119,7 @@ struct ExportPreview: View {
     var body: some View {
         Color.black
             .aspectRatio(CGFloat(ratio.widthUnits) / CGFloat(ratio.heightUnits), contentMode: .fit)
-            .frame(maxHeight: 280)
+            .frame(maxHeight: 220)
             .overlay { content }
             .clipped()
             .animation(.snappy, value: ratio)

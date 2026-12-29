@@ -66,11 +66,26 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// Seconds the video runs on after the last clip, in black, with the music carrying
     /// on. 0 ends it as the last clip ends.
     public var endPadding: Double = 0
+    /// True while the Opening is the length it was given when turned on (4 clips), so it
+    /// follows the clip length until the user moves Days.
+    public var openingIsDefaultLength = false
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
+    }
+
+    /// What the timeline preview's sound depends on, apart from track positions (which
+    /// reload it when a drag ends).
+    public struct PlayerKey: Hashable, Sendable {
+        let song: String?
+        let clipSound: SoundLevel
+        let musicSound: SoundLevel
+    }
+
+    public var playerKey: PlayerKey {
+        PlayerKey(song: song?.path, clipSound: clipSound, musicSound: musicSound)
     }
 
     /// Settings saved by an earlier version lack newer keys; those take their defaults

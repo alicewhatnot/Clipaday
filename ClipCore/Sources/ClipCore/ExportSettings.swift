@@ -151,6 +151,7 @@ public struct ExportRange: Hashable, Sendable {
 public struct ExportSettings: Hashable, Codable, Sendable {
     /// The lengths a clip can be, in steps of `clipLengthStep`.
     public static let clipLengthRange: ClosedRange<Double> = 0.1...3
+    public static let defaultClipLength = 1.0
     public static let clipLengthStep = 0.1
     public static let framesPerSecond = 30
 

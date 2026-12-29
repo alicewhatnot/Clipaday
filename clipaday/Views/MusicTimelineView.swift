@@ -15,6 +15,10 @@ struct MusicTimelineView: View {
     let player: TimelinePlayer
     @Binding var viewport: TimelineViewport
     @Binding var isFollowing: Bool
+    /// Tapping the empty song lane, when there's no song.
+    var onAddMusic: () -> Void = {}
+    /// Tapping the Opening or Ending bar.
+    var onOpenBookend: (BookendSide) -> Void = { _ in }
     /// A drag moved a track. `shift` is how far both moved back to leave no gap at 0:00.
     let onCommit: (_ shift: Double) -> Void
 
@@ -200,7 +204,16 @@ struct MusicTimelineView: View {
     }
 
     private func drawSong(in context: inout GraphicsContext, width: CGFloat, top: CGFloat, pointsPerSecond: Double, layout: TrackLayout) {
-        guard let songDuration = layout.songDuration else { return }
+        guard let songDuration = layout.songDuration else {
+            // No song: the lane offers to add one, centred on what's on screen.
+            let rect = CGRect(x: 8, y: top + 6, width: width - 16, height: Self.songHeight - 12)
+            context.stroke(Path(roundedRect: rect, cornerRadius: 6), with: .color(.secondary.opacity(0.5)), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            context.draw(
+                Text("\(Image(systemName: "plus.circle.fill")) Add Music").font(.subheadline.weight(.medium)).foregroundStyle(theme.accentColor),
+                at: CGPoint(x: rect.midX, y: rect.midY)
+            )
+            return
+        }
         let songStart = x(layout.songOffset, width: width)
         let songEnd = x(layout.songOffset + songDuration, width: width)
         let songRect = CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: Self.songHeight)
@@ -308,9 +321,13 @@ struct MusicTimelineView: View {
                 guard let drag else { return }
                 switch drag.mode {
                 case .scroll:
-                    // A tap on the ruler moves the playhead there.
-                    if abs(value.translation.width) <= 3, value.startLocation.y <= Self.rulerHeight {
+                    let isTap = abs(value.translation.width) <= 3
+                    // A tap on the ruler moves the playhead there; on the empty song lane,
+                    // it adds music.
+                    if isTap, value.startLocation.y <= Self.rulerHeight {
                         player.seek(to: time(atX: value.location.x, width: width))
+                    } else if isTap, music.song == nil, value.startLocation.y >= Self.tracksTop + Self.clipsHeight + Self.gap, value.startLocation.y <= Self.tracksBottom {
+                        onAddMusic()
                     }
                 case .end:
                     onCommit(0)

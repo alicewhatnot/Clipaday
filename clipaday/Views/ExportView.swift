@@ -2,7 +2,38 @@ import ClipCore
 import SwiftData
 import SwiftUI
 
-/// Pick a range, clip length, shape and framing, then render one video.
+/// The editors the export screen's rows open, in the order their settings affect each
+/// other. Each has Done (back to the export screen) and Next (the next one along).
+enum ExportEditor: Hashable {
+    case shape, music, date, opening, ending, timeline
+
+    /// The editor "Next" leads to. The Timeline is last.
+    var next: ExportEditor? {
+        switch self {
+        case .shape: .date
+        case .date: .music
+        case .music: .opening
+        case .opening: .ending
+        case .ending: .timeline
+        case .timeline: nil
+        }
+    }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .shape: "Shape"
+        case .music: "Music"
+        case .date: "Date on Clips"
+        case .opening: "Opening"
+        case .ending: "Ending"
+        case .timeline: "Timeline"
+        }
+    }
+}
+
+/// One screen to export a period of clips as a video. Every row shows its current value;
+/// the ones that need room open an editor. The Export button is always on screen and works
+/// straight away with the defaults.
 struct ExportView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appTheme) private var theme
@@ -10,17 +41,21 @@ struct ExportView: View {
     @Query(sort: \Entry.day) private var entries: [Entry]
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
+    @State private var path: [ExportEditor] = []
     @State private var rangeKind: ExportRange.Kind = .month
     /// Where the range starts. Until the user picks a day, the start of the last full
     /// week, month or year, following the range chosen.
     @State private var anchorDate = Self.defaultStart(for: .month) ?? .now
     @State private var customEndDate = Date.now
-    /// Exact, and shared with the music screen's slider.
-    @AppStorage(AppSettings.exportClipLength) private var clipLength = 1.0
-    @AppStorage(AppSettings.musicSettings) private var musicData = Data()
-    /// Nil until the user picks one, so the default follows the filming preference.
-    @State private var chosenRatio: ExportRatio?
-    @State private var framing: Framing = .fill
+    // Remembered for the next export: shape, framing, clip length and clip sound.
+    /// Exact, and shared with the Timeline editor's slider.
+    @AppStorage(AppSettings.exportClipLength) private var clipLength = ExportSettings.defaultClipLength
+    /// Empty until the user picks one, so the default follows the filming preference.
+    @AppStorage(AppSettings.exportRatio) private var ratioRaw = ""
+    @AppStorage(AppSettings.exportFraming) private var framingRaw = Framing.fill.rawValue
+    @AppStorage(AppSettings.exportClipSound) private var clipSoundData = Data()
+    /// The song, tempo, track positions, Opening and Ending: fresh for each export.
+    @State private var music = MusicSettings()
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
     @State private var playback = PreviewPlayback()
@@ -33,7 +68,7 @@ struct ExportView: View {
     /// the chosen length is longer.
     @State private var shortestDuration: Double?
     @State private var savedToPhotos = false
-    @State private var isShowingMusic = false
+    @State private var isConfirmingReset = false
 
     private enum Phase: Equatable {
         case idle
@@ -43,43 +78,37 @@ struct ExportView: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavigationStack(path: $path) {
             Form {
-                exportSection
-                rangeSection
-                musicSection
-                clipLengthSection
-                shapeSections
-                framingSection
-                timestampSection
+                periodSection
+                Section {
+                    shapeRow
+                    dateRow
+                }
+                // Clip length follows Music, because a tempo turns its steps into beats.
+                Section {
+                    musicRow
+                    ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM)
+                } footer: {
+                    clipLengthFooter
+                }
+                Section {
+                    timelineRow
+                } footer: {
+                    Text("Line up Days with the music, and choose where the video starts and ends.")
+                }
+                resetSection
             }
             // Pinned above the form, so every change can be seen while scrolling the options.
-            .safeAreaInset(edge: .top, spacing: 0) {
-                ExportPreview(
-                    playback: playback,
-                    isEmpty: items.isEmpty,
-                    ratio: ratio,
-                    framing: framing,
-                    timestampPosition: timestamp.position
-                ) { day in
-                    Caption(day: day, settings: timestamp)
-                }
-                .frame(maxWidth: .infinity)
-                .overlay(alignment: .bottomLeading) {
-                    // The player loads each clip as it goes, which the export doesn't.
-                    Text("Preview only: buffering won't appear in the export.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .alignmentGuide(.bottom) { $0[.top] - 4 }
-                }
-                .padding(.bottom, 18)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-                .background(theme.canvas)
-            }
+            .safeAreaInset(edge: .top, spacing: 0) { previewPanel }
+            // Always on screen, so the defaults are one tap away.
+            .safeAreaInset(edge: .bottom, spacing: 0) { exportBar }
             .canvasFormBackground()
-            .navigationDestination(isPresented: $isShowingMusic) {
-                AddMusicView(music: musicBinding, clipLength: $clipLength, items: items, settings: settings)
+            .navigationDestination(for: ExportEditor.self) { editor in
+                editorView(editor)
+                    .navigationTitle(editor.title)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { editorToolbar(editor) }
             }
             .navigationTitle("Export")
             .navigationBarTitleDisplayMode(.inline)
@@ -91,58 +120,122 @@ struct ExportView: View {
                     }
                 }
             }
+            .alert("Reset Export Settings?", isPresented: $isConfirmingReset) {
+                Button("Reset", role: .destructive, action: resetToDefaults)
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("The period, shape, clip length and sound go back to their defaults, and music is removed.")
+            }
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
             .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound)) {
                 await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound)
             }
             .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
-            // A length saved before a tempo was set, or from an older version, lands on
-            // the slider's steps.
-            .onAppear { clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM) }
+            .onAppear(perform: startFresh)
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) { resetResult() }
             .onChange(of: timestamp) { resetResult() }
-            // A light tick for each choice. The slider ticks once per tenth of a second,
-            // as its value only changes in whole steps.
+            .onChange(of: music) { resetResult() }
+            .onChange(of: music.clipSound) { _, level in clipSoundData = (try? JSONEncoder().encode(level)) ?? Data() }
+            // A light tick for each choice. The slider ticks once per step, as its value
+            // only changes in whole steps.
             .sensoryFeedback(.selection, trigger: rangeKind)
             .sensoryFeedback(.selection, trigger: ratio)
             .sensoryFeedback(.selection, trigger: framing)
             .sensoryFeedback(.selection, trigger: timestamp)
             #if DEBUG
-            // Testing aids: `-runExport YES` starts the export as soon as the screen opens.
-            .task {
-                // `-clipLength 2.5` sets the slider.
-                let length = UserDefaults.standard.double(forKey: "clipLength")
-                if length > 0 { clipLength = ExportSettings.normalisedClipLength(length) }
-                // `-exportStart yyyy-MM-dd` starts the range there.
-                if let start = UserDefaults.standard.string(forKey: "exportStart").flatMap(DayKey.init) {
-                    anchorDate = start.startDate(in: .current)
-                }
-                // `-importSong /path/to/file` adds that song; `-songBPM 120` sets its tempo;
-                // `-openMusic YES` opens the music screen.
-                if let path = UserDefaults.standard.string(forKey: "importSong"),
-                   let song = try? await MusicLibrary.importSong(from: URL(fileURLWithPath: path)) {
-                    var updated = music
-                    if let old = updated.song { MusicLibrary.remove(old) }
-                    updated.setSong(song)
-                    let bpm = UserDefaults.standard.double(forKey: "songBPM")
-                    if bpm > 0 { updated.bpm = bpm }
-                    musicBinding.wrappedValue = updated
-                    clipLength = Tempo.snapped(clipLength, bpm: updated.effectiveBPM)
-                }
-                if UserDefaults.standard.bool(forKey: "openMusic") { isShowingMusic = true }
-                if UserDefaults.standard.bool(forKey: "runExport") { startExport() }
-            }
+            .task { await runDebugArguments() }
             #endif
         }
     }
 
-    // MARK: - Sections
+    // MARK: - Preview and Export
 
-    private var rangeSection: some View {
+    private var previewPanel: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ExportPreview(
+                playback: playback,
+                isEmpty: items.isEmpty,
+                ratio: ratio,
+                framing: framing,
+                timestampPosition: timestamp.position
+            ) { day in
+                Caption(day: day, settings: timestamp)
+            }
+            .frame(maxWidth: .infinity)
+            HStack {
+                Text("\(Self.durationText(videoDuration)) · \(items.count) clips")
+                    .monospacedDigit()
+                    .accessibilityLabel("Video length \(Self.durationText(videoDuration)), \(items.count) clips")
+                Spacer()
+                // The player loads each clip as it goes, which the export doesn't.
+                Text("Buffering won't appear in the export.")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.caption)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
+        .background(theme.canvas)
+    }
+
+    @ViewBuilder
+    private var exportBar: some View {
+        VStack(spacing: 8) {
+            switch phase {
+            case .idle, .failed:
+                if case .failed(let message) = phase {
+                    Text(message).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Button {
+                    startExport()
+                } label: {
+                    Label("Export Video", systemImage: "film.stack")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 6)
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled(items.isEmpty)
+            case .exporting(let progress):
+                ProgressView(value: progress) {
+                    Text("Exporting \(items.count) clips…")
+                }
+                HStack {
+                    BackgroundWorkHint().font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Cancel", role: .cancel) { exportTask?.cancel() }
+                }
+            case .finished(let url):
+                HStack(spacing: 12) {
+                    ShareLink(item: url) {
+                        Label("Share", systemImage: "square.and.arrow.up").frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    Button {
+                        Task { await save(url) }
+                    } label: {
+                        Label(savedToPhotos ? "Saved" : "Save to Photos",
+                              systemImage: savedToPhotos ? "checkmark.circle.fill" : "square.and.arrow.down")
+                            .frame(maxWidth: .infinity).padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(savedToPhotos)
+                }
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .background(theme.canvas)
+    }
+
+    // MARK: - Rows
+
+    private var periodSection: some View {
         Section {
-            Picker("Range", selection: $rangeKind) {
+            Picker("Period", selection: $rangeKind) {
                 Text("Week").tag(ExportRange.Kind.week)
                 Text("Month").tag(ExportRange.Kind.month)
                 Text("Year").tag(ExportRange.Kind.year)
@@ -160,208 +253,114 @@ struct ExportView: View {
                 DatePicker("Starting", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
             }
         } header: {
-            Text("Range")
+            Text("Period")
         } footer: {
-            Text(summary)
+            Text(rangeText)
         }
     }
 
-    private var musicSection: some View {
-        Section {
-            Button {
-                isShowingMusic = true
+    private var shapeRow: some View {
+        NavigationLink(value: ExportEditor.shape) {
+            LabeledContent {
+                Text("\(ratio.rawValue) · \(framing == .fit ? String(localized: "Fit") : String(localized: "Fill"))")
             } label: {
-                if let song = music.song {
-                    LabeledContent {
-                        if let bpm = music.effectiveBPM {
-                            Text("\(bpm.formatted(.number.precision(.fractionLength(0...1)))) BPM")
-                        }
-                    } label: {
-                        Label(song.displayTitle, systemImage: "music.note")
+                Label("Shape", systemImage: "aspectratio")
+            }
+        }
+    }
+
+    private var musicRow: some View {
+        Group {
+            NavigationLink(value: ExportEditor.music) {
+                LabeledContent {
+                    if let song = music.song {
+                        Text(music.effectiveBPM.map { "\(song.displayTitle) · \($0.formatted(.number.precision(.fractionLength(0...1)))) BPM" } ?? song.displayTitle)
+                            .lineLimit(1)
+                    } else {
+                        Text("None")
                     }
-                } else {
-                    Label("Add Music", systemImage: "music.note")
+                } label: {
+                    Label("Music", systemImage: "music.note")
                 }
             }
-            .foregroundStyle(.primary)
-        } header: {
-            Text("Music")
         }
     }
 
-    private var clipLengthSection: some View {
-        Section {
-            ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM)
-        } header: {
-            Text("Length of Each Clip")
-        } footer: {
+    @ViewBuilder
+    private var clipLengthFooter: some View {
             if let shortestDuration,
                ExportTiming.freezesAtEnd(clipLength: settings.clipLength, sourceDuration: shortestDuration) {
                 Label(
-                    "Some clips are shorter than this, so they'll freeze on their last frame until it's time for the next. The shortest is \(Self.lengthText(shortestDuration)).",
+                    "Some clips are shorter than this, so they'll freeze on their last frame until it's time for the next. The shortest is \(ClipLengthControl.seconds(shortestDuration, digits: 1)).",
                     systemImage: "exclamationmark.triangle"
                 )
             } else {
                 Text("Each clip uses its middle part.")
             }
+    }
+
+    private var dateRow: some View {
+        NavigationLink(value: ExportEditor.date) {
+            LabeledContent {
+                Text(showsTimestamp ? timestamp.position.title : String(localized: "Off"))
+            } label: {
+                Label("Date on Clips", systemImage: "calendar")
+            }
         }
     }
 
-    private static func lengthText(_ seconds: Double) -> String {
-        ClipLengthControl.seconds(seconds, digits: 1)
-    }
-
-    /// Saved as JSON, so the song, tempo and track positions are kept between visits.
-    private var music: MusicSettings {
-        (try? JSONDecoder().decode(MusicSettings.self, from: musicData)) ?? MusicSettings()
-    }
-
-    private var musicBinding: Binding<MusicSettings> {
-        Binding { music } set: { musicData = (try? JSONEncoder().encode($0)) ?? Data() }
-    }
-
-    /// The sound and timing the export uses, from the music settings.
-    private var soundPlan: SoundPlan {
-        let music = music
-        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound, endPadding: music.endPadding)
-        if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            plan.music = MusicPlacement(url: url, offset: music.songOffset, volume: Float(music.musicSound.effective))
+    private var timelineRow: some View {
+        NavigationLink(value: ExportEditor.timeline) {
+            LabeledContent {
+                Text(Self.durationText(videoDuration)).monospacedDigit()
+            } label: {
+                Label("Timeline", systemImage: "timeline.selection")
+            }
         }
-        return plan
     }
+
+    private var resetSection: some View {
+        Section {
+            Button("Reset to Defaults", role: .destructive) { isConfirmingReset = true }
+                .frame(maxWidth: .infinity)
+        }
+    }
+
+    // MARK: - Editors
 
     @ViewBuilder
-    private var shapeSections: some View {
-        Section("Recommended") {
-            ForEach(ExportRatio.recommended(for: preference), id: \.self) { option in
-                ratioRow(option, note: nil)
-            }
-        }
-        Section("Other Shapes") {
-            ForEach(ExportRatio.others(for: preference), id: \.self) { option in
-                ratioRow(option, note: String(localized: "Crops a lot"))
-            }
-        }
-    }
-
-    private func ratioRow(_ option: ExportRatio, note: String?) -> some View {
-        Button {
-            chosenRatio = option
-        } label: {
-            HStack(spacing: 12) {
-                RoundedRectangle(cornerRadius: 3)
-                    .strokeBorder(.secondary, lineWidth: 1.5)
-                    .aspectRatio(CGFloat(option.widthUnits) / CGFloat(option.heightUnits), contentMode: .fit)
-                    .frame(width: 28, height: 28)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(option.rawValue).foregroundStyle(.primary)
-                    if let note {
-                        Text(note).font(.caption).foregroundStyle(.secondary)
-                    }
-                }
-                Spacer()
-                if option == ratio {
-                    Image(systemName: "checkmark").foregroundStyle(.tint).fontWeight(.semibold)
-                }
-            }
-        }
-        .accessibilityAddTraits(option == ratio ? .isSelected : [])
-    }
-
-    private var framingSection: some View {
-        Section {
-            Picker("Framing", selection: $framing) {
-                Text("Fit").tag(Framing.fit)
-                Text("Fill").tag(Framing.fill)
-            }
-            .pickerStyle(.segmented)
-        } header: {
-            Text("Framing")
-        } footer: {
-            switch framing {
-            case .fit: Text("Shows each whole clip, with a blurred background where it doesn't fill the shape.")
-            case .fill: Text("Fills the shape, cropping the edges of clips that don't match it.")
-            }
+    private func editorView(_ editor: ExportEditor) -> some View {
+        switch editor {
+        case .shape:
+            ShapeEditorView(ratioRaw: $ratioRaw, framingRaw: $framingRaw, preference: preference)
+        case .music:
+            MusicEditorView(music: $music, clipLength: $clipLength)
+        case .date:
+            DateEditorView(firstDay: range.start)
+        case .opening, .ending:
+            EmptyView()
+        case .timeline:
+            TimelineEditorView(
+                music: $music, clipLength: $clipLength, items: items, settings: settings,
+                onAddMusic: { path = [.music] },
+                onOpenBookend: { side in path.append(side == .opening ? .opening : .ending) }
+            )
         }
     }
 
-    private var timestampSection: some View {
-        Section {
-            Toggle("Show Timestamp", isOn: $showsTimestamp)
-            Group {
-                Toggle("Month", isOn: $showsMonth)
-                // The year needs the month: a year over a bare day number reads oddly.
-                Toggle("Year", isOn: Binding(get: { timestamp.includesYear }, set: { showsYear = $0 }))
-                    .disabled(!showsMonth)
-                Picker("Date Style", selection: $styleRaw) {
-                    ForEach(TimestampSettings.DateStyle.allCases, id: \.self) { style in
-                        Text(dateExample(style)).tag(style.rawValue)
-                    }
-                }
-                .pickerStyle(.segmented)
-                Picker("Position", selection: $positionRaw) {
-                Text("Top Left").tag(TimestampSettings.Position.topLeft.rawValue)
-                Text("Top Right").tag(TimestampSettings.Position.topRight.rawValue)
-                Text("Bottom Left").tag(TimestampSettings.Position.bottomLeft.rawValue)
-                Text("Bottom Right").tag(TimestampSettings.Position.bottomRight.rawValue)
-                }
-            }
-            .disabled(!showsTimestamp)
-        } header: {
-            Text("Timestamp")
-        } footer: {
-            if !showsTimestamp {
-                Text("No date is shown on the clips.")
-            } else if timestamp.includesYear {
-                Text("The year goes on top, with the date underneath.")
-            }
+    @ToolbarContentBuilder
+    private func editorToolbar(_ editor: ExportEditor) -> some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) {
+            Button("Done") { path = [] }
         }
-    }
-
-    /// The date as each style would write it, for the first day in the range.
-    private func dateExample(_ style: TimestampSettings.DateStyle) -> String {
-        var example = timestamp
-        example.style = style
-        example.isShown = true
-        return example.dateLine(for: range.start) ?? ""
-    }
-
-    @ViewBuilder
-    private var exportSection: some View {
-        Section {
-            switch phase {
-            case .idle, .failed:
+        if let next = editor.next {
+            ToolbarItem(placement: .bottomBar) {
                 Button {
-                    startExport()
+                    // Replaces this editor, so Back and Done both return to the export screen.
+                    path = [next]
                 } label: {
-                    Label("Export Video", systemImage: "film.stack")
-                        .frame(maxWidth: .infinity)
+                    Text("Next: \(Text(next.title))")
                 }
-                .disabled(items.isEmpty)
-            case .exporting(let progress):
-                VStack(alignment: .leading, spacing: 8) {
-                    ProgressView(value: progress) {
-                        Text("Exporting \(items.count) clips…")
-                    }
-                    Button("Cancel", role: .cancel) { exportTask?.cancel() }
-                }
-            case .finished(let url):
-                ShareLink(item: url) {
-                    Label("Share", systemImage: "square.and.arrow.up")
-                }
-                Button {
-                    Task { await save(url) }
-                } label: {
-                    Label(savedToPhotos ? "Saved to Photos" : "Save to Photos",
-                          systemImage: savedToPhotos ? "checkmark.circle.fill" : "square.and.arrow.down")
-                }
-                .disabled(savedToPhotos)
-            }
-        } footer: {
-            switch phase {
-            case .failed(let message): Text(message)
-            case .exporting: BackgroundWorkHint()
-            case .idle, .finished: EmptyView()
             }
         }
     }
@@ -369,8 +368,10 @@ struct ExportView: View {
     // MARK: - State
 
     private var preference: FilmingPreference { FilmingPreference(rawValue: preferenceRaw) ?? .horizontal }
-    private var ratio: ExportRatio { chosenRatio ?? ExportRatio.defaultRatio(for: preference) }
-    /// Built from the slider's value, which `ExportSettings` snaps to a tenth of a second.
+    private var ratio: ExportRatio { ExportRatio(rawValue: ratioRaw) ?? ExportRatio.defaultRatio(for: preference) }
+    private var framing: Framing { Framing(rawValue: framingRaw) ?? .fill }
+
+    /// Built from the slider's value, exact (whole beats with a tempo).
     private var settings: ExportSettings {
         var settings = ExportSettings(clipLength: clipLength, ratio: ratio, framing: framing)
         settings.timestampPosition = timestamp.position
@@ -382,7 +383,6 @@ struct ExportView: View {
             isShown: showsTimestamp,
             showsYear: showsYear,
             showsMonth: showsMonth,
-
             position: TimestampSettings.Position(rawValue: positionRaw) ?? .bottomLeft,
             style: TimestampSettings.DateStyle(rawValue: styleRaw) ?? .short
         )
@@ -421,15 +421,57 @@ struct ExportView: View {
         }
     }
 
-    private var summary: String {
-        let range = range
-        let dates = "\(range.start.startDate(in: .current).formatted(date: .abbreviated, time: .omitted)) – \(range.end.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))"
+    private var layout: TrackLayout {
+        TrackLayout(music: music, clipLength: settings.clipLength, clipCount: items.count)
+    }
+
+    /// The whole video, to the End line. Exact: cuts are placed by `ClipTimeline`.
+    private var videoDuration: Double {
         let count = items.count
-        // Exact: every clip takes the chosen length, short ones holding their last frame,
-        // after any black before the clips start.
+        guard count > 0 else { return 0 }
         let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: settings.clipLength, clipCount: count)
-        let seconds = Duration.seconds(count == 0 ? 0 : timeline.duration + music.endPadding)
-        return String(localized: "\(dates). \(count) clips, \(seconds.formatted(.time(pattern: .minuteSecond))).")
+        return timeline.duration + music.endPadding
+    }
+
+    private var rangeText: String {
+        let range = range
+        return "\(range.start.startDate(in: .current).formatted(date: .abbreviated, time: .omitted)) – \(range.end.startDate(in: .current).formatted(date: .abbreviated, time: .omitted))"
+    }
+
+    static func durationText(_ seconds: Double) -> String {
+        Duration.seconds(seconds).formatted(.time(pattern: .minuteSecond))
+    }
+
+    /// The sound and timing the export uses.
+    private var soundPlan: SoundPlan {
+        var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound, endPadding: music.endPadding)
+        if let song = music.song, let url = try? MusicLibrary.url(for: song) {
+            plan.music = MusicPlacement(url: url, offset: music.songOffset, volume: Float(music.musicSound.effective))
+        }
+        return plan
+    }
+
+    /// Each export starts without music, an Opening or an Ending, with the remembered
+    /// clip sound. Copies of songs from earlier exports are cleared away.
+    private func startFresh() {
+        guard music == MusicSettings() else { return }
+        MusicLibrary.removeAll()
+        music.clipSound = (try? JSONDecoder().decode(SoundLevel.self, from: clipSoundData)) ?? .full
+        // A length saved before a tempo was set, or from an older version, lands on the
+        // slider's steps.
+        clipLength = Tempo.snapped(clipLength, bpm: nil)
+    }
+
+    private func resetToDefaults() {
+        if let song = music.song { MusicLibrary.remove(song) }
+        music = MusicSettings()
+        rangeKind = .month
+        anchorDate = Self.defaultStart(for: .month) ?? .now
+        customEndDate = .now
+        clipLength = ExportSettings.defaultClipLength
+        ratioRaw = ""
+        framingRaw = Framing.fill.rawValue
+        clipSoundData = Data()
     }
 
     private func resetResult() {
@@ -487,6 +529,36 @@ struct ExportView: View {
         }
         shortestDuration = shortest
     }
+
+    #if DEBUG
+    /// Testing aids:
+    /// - `-clipLength 2.5` sets the slider; `-exportStart yyyy-MM-dd` starts the period there.
+    /// - `-importSong /path/to/file` adds that song; `-songBPM 120` sets its tempo.
+    /// - `-openEditor music|shape|date|opening|ending|timeline` opens an editor
+    ///   (`-openMusic YES` is the same as `-openEditor timeline` with a song).
+    /// - `-runExport YES` starts the export as soon as the screen opens.
+    private func runDebugArguments() async {
+        let defaults = UserDefaults.standard
+        let length = defaults.double(forKey: "clipLength")
+        if length > 0 { clipLength = ExportSettings.normalisedClipLength(length) }
+        if let start = defaults.string(forKey: "exportStart").flatMap(DayKey.init) {
+            anchorDate = start.startDate(in: .current)
+        }
+        if let path = defaults.string(forKey: "importSong"),
+           let song = try? await MusicLibrary.importSong(from: URL(fileURLWithPath: path)) {
+            music.setSong(song)
+            let bpm = defaults.double(forKey: "songBPM")
+            if bpm > 0 { music.bpm = bpm }
+            clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+        }
+        let editors: [String: ExportEditor] = [
+            "shape": .shape, "music": .music, "date": .date, "opening": .opening, "ending": .ending, "timeline": .timeline,
+        ]
+        if let name = defaults.string(forKey: "openEditor"), let editor = editors[name] { path = [editor] }
+        if defaults.bool(forKey: "openMusic") { path = [.timeline] }
+        if defaults.bool(forKey: "runExport") { startExport() }
+    }
+    #endif
 }
 
 private struct PreviewKey: Equatable {

@@ -32,8 +32,13 @@ enum AppSettings {
     /// The export's clip length in seconds, exact (a whole number of beats with a tempo).
     /// Shared by the export and music screens' sliders.
     static let exportClipLength = "exportClipLength"
-    /// `MusicSettings` as JSON: the song, its tempo and where the tracks sit.
-    static let musicSettings = "musicSettings"
+    /// The export's shape (`ExportRatio` raw value), empty to follow the filming
+    /// preference. Remembered for the next export, as are framing and clip sound.
+    static let exportRatio = "exportRatio"
+    /// `Framing` raw value.
+    static let exportFraming = "exportFraming"
+    /// `SoundLevel` as JSON: the level for the clips' own sound in an export.
+    static let exportClipSound = "exportClipSound"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.

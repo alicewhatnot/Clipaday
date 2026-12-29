@@ -76,6 +76,14 @@ nonisolated enum MusicLibrary {
         }
     }
 
+    /// Clears every copied song. Each export starts without music, so copies from earlier
+    /// ones aren't needed; the user's own files are never touched.
+    static func removeAll() {
+        guard let folder = try? folder(),
+              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
+        for file in files { try? FileManager.default.removeItem(at: file) }
+    }
+
     static func remove(_ song: Song) {
         guard let url = try? url(for: song) else { return }
         try? FileManager.default.removeItem(at: url)
