@@ -179,3 +179,23 @@ private func day(_ string: String) -> DayKey { DayKey(string)! }
         #expect(ImportPlanner.isPreferred(evening, over: lateNight, priority: .default, preferredMinute: 14 * 60))
     }
 }
+
+@Suite struct ImportStartTests {
+    private func day(_ s: String) -> DayKey { DayKey(s)! }
+
+    @Test func startsAtTheCurrentPeriodNotTheLastFullOne() {
+        let today = day("2027-03-17") // a Wednesday
+        #expect(ExportRange.importStart(for: .week, today: today, firstWeekday: 2) == day("2027-03-15"))
+        #expect(ExportRange.importStart(for: .month, today: today, firstWeekday: 2) == day("2027-03-01"))
+        #expect(ExportRange.importStart(for: .year, today: today, firstWeekday: 2) == day("2027-01-01"))
+        #expect(ExportRange.importStart(for: .custom, today: today, firstWeekday: 2) == nil)
+    }
+
+    @Test func aChosenStartRunsAWholePeriodButNotPastToday() {
+        let today = day("2027-03-17")
+        let earlier = ExportRange.make(.month, starting: day("2027-01-10"), customEnd: today, today: today)
+        #expect(earlier.start == day("2027-01-10") && earlier.end == day("2027-02-09"))
+        let current = ExportRange.make(.month, starting: day("2027-03-01"), customEnd: today, today: today)
+        #expect(current.end == today)
+    }
+}

@@ -14,6 +14,8 @@ struct ImportView: View {
 
     @State private var rangeKind: ExportRange.Kind = .month
     @State private var customStart = DayKey.today.adding(days: -6).startDate(in: .current)
+    /// Where the week, month or year starts: the current one's first day until chosen.
+    @State private var periodStart = Self.defaultStart(for: .month)
     @State private var customEnd = Date.now
 
     @State private var chosenItems: [PhotosPickerItem] = []
@@ -146,6 +148,7 @@ struct ImportView: View {
                 guard DebugLaunch.once("import") else { return }
                 if let raw = UserDefaults.standard.string(forKey: "autoImport"), let kind = ExportRange.Kind(rawValue: raw), work == nil {
                     rangeKind = kind
+                    periodStart = Self.defaultStart(for: kind)
                     importFromLibrary(source: LibrarySource(storageString: sourceRaw))
                 }
             }
@@ -157,7 +160,13 @@ struct ImportView: View {
 
     private var autoImportSection: some View {
         Section {
-            Picker("Range", selection: $rangeKind) {
+            Picker("Range", selection: Binding(
+                get: { rangeKind },
+                set: { kind in
+                    rangeKind = kind
+                    periodStart = Self.defaultStart(for: kind)
+                }
+            )) {
                 Text("Week").tag(ExportRange.Kind.week)
                 Text("Month").tag(ExportRange.Kind.month)
                 Text("Year").tag(ExportRange.Kind.year)
@@ -169,6 +178,8 @@ struct ImportView: View {
             if rangeKind == .custom {
                 DatePicker("From", selection: $customStart, in: ...Date.now, displayedComponents: .date)
                 DatePicker("To", selection: $customEnd, in: customStart...Date.now, displayedComponents: .date)
+            } else {
+                DatePicker("Starting", selection: $periodStart, in: ...Date.now, displayedComponents: .date)
             }
 
             LabeledContent(rangeDescription, value: dayCountText(autoRange.dayCount))
@@ -378,11 +389,19 @@ struct ImportView: View {
     private var autoRange: ExportRange {
         let today = DayKey.today
         guard rangeKind == .custom else {
-            return .soFar(rangeKind, today: today, firstWeekday: Calendar.current.firstWeekday)
+            // Like Export: a week, month or year from the chosen day, never past today.
+            let start = min(DayKey(date: periodStart, timeZone: .current), today)
+            return .make(rangeKind, starting: start, customEnd: today, today: today)
         }
         let start = min(DayKey(date: customStart, timeZone: .current), today)
         let end = min(DayKey(date: customEnd, timeZone: .current), today)
         return ExportRange(from: start, to: end)
+    }
+
+    private static func defaultStart(for kind: ExportRange.Kind) -> Date {
+        let today = DayKey.today
+        let start = ExportRange.importStart(for: kind, today: today, firstWeekday: Calendar.current.firstWeekday) ?? today
+        return start.startDate(in: .current)
     }
 
     private var rangeDescription: String {

@@ -86,6 +86,13 @@ public enum ImportPlanner {
 }
 
 extension ExportRange {
+    /// Where Auto Import's week, month or year starts until the user picks a day: the
+    /// start of the current one (unlike Export, which starts at the last full one). Nil
+    /// for a custom range.
+    public static func importStart(for kind: Kind, today: DayKey, firstWeekday: Int) -> DayKey? {
+        kind == .custom ? nil : soFar(kind, today: today, firstWeekday: firstWeekday).start
+    }
+
     /// The start of this week, month or year up to `today`, never a whole period, so no
     /// future days are included. `custom` gives just today; the caller sets its ends.
     public static func soFar(_ kind: Kind, today: DayKey, firstWeekday: Int) -> ExportRange {

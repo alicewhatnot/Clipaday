@@ -184,7 +184,7 @@ Do not add third-party dependencies without asking.
   - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
 - [x] Replace, delete and backfill days
 - [x] Import screen:
-  - Auto Import for this week, month or year so far, or a custom range. Never replaces a clip. A second step chooses All Photos or one album (remembered) and confirms before anything is added.
+  - Auto Import for a week, month or year from a Starting day, or a custom range. Like Export, the range runs a whole period from that day and never past today; unlike Export, the day starts at the first day of the current week, month or year (`ExportRange.importStart`), and changing the period resets it. Never replaces a clip. A second step chooses All Photos or one album (remembered) and confirms before anything is added.
   - Choose Photos: a batch, each placed on the day it was taken, replacing filled days after confirmation.
   - Add to One Day: opens `DayPhotoPicker` on the photos taken that day (by the day start, with nearby days around it and times shown), with "Browse All Photos" falling back to the system picker. The day page's Import and Choose from Library use it too.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
