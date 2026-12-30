@@ -270,24 +270,12 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         tempoChanged(from: oldBPM)
     }
 
-    /// What's kept for the next export once this one is done: the sound levels, the
-    /// Opening and the Ending. The song (and so its tempo) and where things were placed
-    /// on the timeline aren't, so the next export starts with Days at 0:00, or after a
-    /// default Opening. Without the song, clips go back to full sound, as when it's removed.
-    public func keptAfterExport(clipLength: Double) -> MusicSettings {
-        var kept = MusicSettings()
-        kept.clipSound = song == nil ? clipSound : .full
-        kept.musicSound = musicSound
-        // A preference rather than part of the song, so the next song keeps it.
-        kept.clipsInSeconds = clipsInSeconds
-        for side in [BookendSide.opening, .ending] {
-            var bookend = side == .opening ? opening : ending
-            bookend.isOn = false
-            bookend.fade = bookend.fade.converted(from: effectiveBPM, to: nil)
-            if side == .opening { kept.opening = bookend } else { kept.ending = bookend }
-        }
-        kept.setOpening(opening.isOn, clipLength: clipLength)
-        kept.setEnding(ending.isOn)
+    /// The draft as saved, when its song's copy can't be found: only the song goes. The
+    /// tempo, fades, looping, timeline and sound levels stay, ready for when a song is
+    /// chosen again.
+    public func withoutMissingSong() -> MusicSettings {
+        var kept = self
+        kept.song = nil
         return kept
     }
 

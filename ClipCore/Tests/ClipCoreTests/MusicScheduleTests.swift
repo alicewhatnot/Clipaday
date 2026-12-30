@@ -105,7 +105,6 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(settings.clipBPM == nil, "steps in tenths, whatever the tempo")
         #expect(close(settings.clipLengthAfterTempoChange(1.04), 1.0))
         #expect(settings.effectiveBPM == 120, "fades and snapping keep the tempo")
-        #expect(settings.keptAfterExport(clipLength: 1).clipsInSeconds)
     }
 }
 

@@ -41,8 +41,8 @@ enum AppSettings {
     /// when there's no saved draft, from before drafts were saved.
     static let exportClipSound = "exportClipSound"
     /// `MusicSettings` as JSON: the export being set up (song, timeline, Opening, Ending,
-    /// sound levels), so it's all there when Export opens again. Once it's exported, the
-    /// song and timeline are dropped (`MusicSettings.keptAfterExport`).
+    /// sound levels), saved as it changes so it's all there when Export opens again,
+    /// exported or not. Only Reset to Defaults clears it.
     static let exportDraft = "exportDraft"
     /// `ExportRange.Kind` raw value: the period last used.
     static let exportPeriod = "exportPeriod"

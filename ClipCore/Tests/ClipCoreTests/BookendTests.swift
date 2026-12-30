@@ -290,38 +290,42 @@ private func layout(_ music: MusicSettings, clipLength: Double = 1, count: Int =
     }
 }
 
-@Suite struct KeptAfterExportTests {
-    @Test func dropsTheSongAndTimelineButKeepsTheRest() {
+@Suite struct RememberedExportTests {
+    private func fullDraft() -> MusicSettings {
         var music = MusicSettings()
         music.setSong(song())
         music.bpm = 120
         music.tempoChanged(from: nil)
+        music.loopsSong = true
         music.musicSound = SoundLevel(volume: 0.7)
+        music.clipSound = SoundLevel(volume: 0.3)
         music.setOpening(true, clipLength: 1)
         music.opening.text = "Our month"
         music.opening.isTextEdited = true
+        music.opening.font = .futura
         music.opening.fade = .beats(2)
         music.clipsStart = 7.5
         music.songOffset = -1
         music.setEnding(true)
+        music.ending.font = .didot
         music.endPadding = 9
-
-        let kept = music.keptAfterExport(clipLength: 1)
-        #expect(kept.song == nil && kept.bpm == nil)
-        #expect(kept.songOffset == kept.clipsStart, "lined up with Days for when a song is added")
-        #expect(kept.clipSound == .full, "no song, so clips are back at full sound")
-        #expect(kept.musicSound.volume == 0.7)
-        #expect(kept.opening.isOn && kept.opening.text == "Our month")
-        #expect(kept.opening.fade == .seconds(1), "two beats at 120 BPM, in seconds")
-        #expect(kept.clipsStart == 4, "a fresh default Opening")
-        #expect(kept.ending.isOn && kept.isEndingJoined)
-        #expect(kept.endPadding == 3, "the default Ending without a tempo")
+        return music
     }
 
-    @Test func keepsTheClipSoundWithoutASong() {
-        var music = MusicSettings()
-        music.clipSound = SoundLevel(volume: 0.5)
-        #expect(music.keptAfterExport(clipLength: 1).clipSound.volume == 0.5)
+    @Test func everythingSurvivesSavingAndLoading() throws {
+        let music = fullDraft()
+        let loaded = try JSONDecoder().decode(MusicSettings.self, from: JSONEncoder().encode(music))
+        #expect(loaded == music)
+    }
+
+    @Test func aMissingSongDropsOnlyTheSong() {
+        let music = fullDraft()
+        let kept = music.withoutMissingSong()
+        #expect(kept.song == nil)
+        #expect(kept.bpm == 120 && kept.loopsSong)
+        #expect(kept.clipsStart == 7.5 && kept.songOffset == -1 && kept.endPadding == 9)
+        #expect(kept.clipSound.volume == 0.3 && kept.musicSound.volume == 0.7)
+        #expect(kept.opening == music.opening && kept.ending == music.ending)
     }
 }
 

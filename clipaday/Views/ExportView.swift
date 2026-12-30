@@ -64,7 +64,8 @@ struct ExportView: View {
     @State private var music = MusicSettings()
     @State private var hasLoadedDraft = false
     /// Once a video is made, the saved draft drops its song and timeline.
-    @State private var hasExported = false
+    /// Said once when Export opens and a song or picture it used has gone.
+    @State private var missingFilesMessage: String?
     /// Small by default, to leave room for the rows; it can be made large.
     // Debug: `-exportPreviewLarge YES` opens with the preview large.
     @State private var isPreviewLarge = UserDefaults.standard.bool(forKey: "exportPreviewLarge")
@@ -212,6 +213,14 @@ struct ExportView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("\(musicEndsEarlyNote ?? "") You might want to loop the music so it covers the whole video.")
+            }
+            .alert("Some Files Are Missing", isPresented: Binding(
+                get: { missingFilesMessage != nil },
+                set: { if !$0 { missingFilesMessage = nil } }
+            )) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(missingFilesMessage ?? "")
             }
             .alert("Reset Export Settings?", isPresented: $isConfirmingReset) {
                 Button("Reset", role: .destructive, action: resetToDefaults)
@@ -791,8 +800,9 @@ struct ExportView: View {
         return plan
     }
 
-    /// Picks up where the last visit left off: the saved draft and period, with the start
-    /// date back at its default. Copies of songs and media nothing uses are cleared away.
+    /// Picks up where the last visit left off, exported or not: the saved draft, period
+    /// and days. A song or picture whose copy has gone is dropped on its own, keeping
+    /// everything else, and the user is told. Copies nothing uses are cleared away.
     private func startFresh() {
         guard !hasLoadedDraft else { return }
         hasLoadedDraft = true
@@ -801,23 +811,30 @@ struct ExportView: View {
             fresh.clipSound = (try? JSONDecoder().decode(SoundLevel.self, from: clipSoundData)) ?? .full
             return fresh
         }()
-        // A song or picture whose copy has gone can't be used.
-        if let song = draft.song, !Self.exists(try? MusicLibrary.url(for: song)) { draft.removeSong() }
+        // A song or picture whose copy has gone can't be used; the rest is kept.
+        var missing: [String] = []
+        if let song = draft.song, !song.isBuiltIn, !Self.exists(try? MusicLibrary.url(for: song)) {
+            missing.append(String(localized: "the song \u{201C}\(song.displayTitle)\u{201D}"))
+            draft = draft.withoutMissingSong()
+        }
         for side in BookendSide.allCases {
             var bookend = side == .opening ? draft.opening : draft.ending
             if let media = bookend.media, !Self.exists(try? BookendLibrary.url(for: media)) {
                 bookend.media = nil
                 if bookend.background == .custom { bookend.background = .freezeFrame }
                 if side == .opening { draft.opening = bookend } else { draft.ending = bookend }
+                missing.append(side == .opening ? String(localized: "the Opening's photo or clip") : String(localized: "the Ending's photo or clip"))
             }
+        }
+        if !missing.isEmpty {
+            missingFilesMessage = String(localized: "Couldn't find \(missing.formatted(.list(type: .and))), so it's been removed. Everything else is as you left it.")
         }
         MusicLibrary.removeAll(keeping: Set([draft.song?.path].compactMap(\.self)))
         BookendLibrary.removeAll(keeping: Set([draft.opening.media, draft.ending.media].compactMap { media in
             media.flatMap { $0.source == .library ? $0.mediaPath : nil }
         }))
         music = draft
-        // The period and its days as they were left; the start goes back to its default
-        // once an export has been made.
+        // The period and its days as they were left.
         if let kind = ExportRange.Kind(rawValue: periodRaw) {
             rangeKind = kind
             anchorDate = Self.defaultStart(for: kind) ?? .now
@@ -839,19 +856,17 @@ struct ExportView: View {
         url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
     }
 
-    /// Saves the export being set up. After it's been exported, without its song and
-    /// timeline, which belong to that video.
-    /// Saves the period's days until a video is made from them.
+    /// Saves the period's days, which are kept after exporting too.
     private func saveDates() {
-        guard hasLoadedDraft, !hasExported else { return }
+        guard hasLoadedDraft else { return }
         startDayRaw = DayKey(date: anchorDate, timeZone: .current).string
         customEndDayRaw = DayKey(date: customEndDate, timeZone: .current).string
     }
 
     private func saveDraft() {
         guard hasLoadedDraft else { return }
-        let draft = hasExported ? music.keptAfterExport(clipLength: settings.clipLength) : music
-        draftData = (try? JSONEncoder().encode(draft)) ?? Data()
+        // Everything, exported or not, so a small tweak and another export is easy.
+        draftData = (try? JSONEncoder().encode(music)) ?? Data()
     }
 
     private func resetToDefaults() {
@@ -860,7 +875,6 @@ struct ExportView: View {
         draftData = Data()
         startDayRaw = ""
         customEndDayRaw = ""
-        hasExported = false
         rangeKind = .month
         anchorDate = Self.defaultStart(for: .month) ?? .now
         customEndDate = .now
@@ -899,10 +913,6 @@ struct ExportView: View {
                 }
                 exportNotes = output.notes
                 phase = .finished(output.url)
-                hasExported = true
-                saveDraft()
-                startDayRaw = ""
-                customEndDayRaw = ""
             } catch is CancellationError {
                 phase = .idle
             } catch {
