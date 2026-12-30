@@ -200,7 +200,11 @@ struct ExportView: View {
                 music.opening.applyOpeningDefaults(for: rangeKind, range: range)
             }
             // A default-length Opening stays four clips long.
-            .onChange(of: path.count) { syncSnapshots() }
+            .onChange(of: path.count) { old, new in
+                syncSnapshots()
+                // Leaving for an editor mutes the preview, so coming back is never a surprise.
+                if old == 0, new > 0 { playback.isMuted = true }
+            }
             .onChange(of: settings.clipLength) { old, new in
                 if isRestoringClipLength {
                     isRestoringClipLength = false

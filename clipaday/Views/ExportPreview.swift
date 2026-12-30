@@ -63,8 +63,9 @@ struct PreviewBookends: Sendable {
 
     private(set) var shown: Shown?
     private(set) var card: Card?
-    /// Silences the preview: the clips and the song.
-    var isMuted = false {
+    /// Silences the preview: the clips and the song. Muted to start with, so opening
+    /// Export never plays sound by surprise.
+    var isMuted = true {
         didSet { applyMute() }
     }
 
