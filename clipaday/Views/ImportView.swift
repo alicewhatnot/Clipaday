@@ -281,11 +281,9 @@ struct ImportView: View {
                 DatePicker("Time", selection: preferredTime, displayedComponents: .hourAndMinute)
             }
         } header: {
-            Text("When a Day Has More Than One")
+            Text("Prioritise Media Type & Time of Day")
         } footer: {
-            Text(closestToTime.wrappedValue
-                 ? "Drag to choose which kind is used first. Among those, the one taken closest to this time is used, say a lunchtime clip over a late-night one. Applies to Auto Import and Choose Photos."
-                 : "Drag to choose which kind is used first. Among those, the first one taken that day is used. Applies to Auto Import and Choose Photos.")
+            Text("Drag to choose media type priority. Closest to a Time chooses the clip of the top priority found closest to the given time.")
         }
     }
 
