@@ -300,7 +300,6 @@ private struct EntryView: View {
     @State private var volumeAtDragStart: Double?
     /// The movie's length, for choosing the moment. Nil for photos and until read.
     @State private var clipDuration: Double?
-    @AppStorage(AppSettings.exportClipLength) private var clipLength = ExportSettings.defaultClipLength
 
     var body: some View {
         VStack(spacing: 20) {
@@ -460,7 +459,6 @@ private struct EntryView: View {
             if entry.momentStart != nil {
                 MomentPicker(
                     duration: duration,
-                    clipLength: clipLength,
                     start: Binding(get: { entry.momentStart ?? 0 }, set: { entry.momentStart = $0 }),
                     onScrub: { time in
                         player?.pause()
@@ -471,10 +469,7 @@ private struct EntryView: View {
                         player?.play()
                     }
                 )
-                // A clip no longer than the clip length is used whole, so there's nothing to move.
-                Text(duration <= clipLength + 0.0005
-                     ? "This clip is no longer than your clip length, so all of it is used."
-                     : "Move the playhead to where this clip should start in your video. If there isn't a whole clip length left after it, the video starts the clip a little earlier.")
+                Text("Move the playhead to where this clip should start in your video.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {

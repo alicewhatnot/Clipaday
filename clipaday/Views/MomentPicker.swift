@@ -2,13 +2,11 @@ import SwiftUI
 import ClipCore
 
 /// The whole clip as a line, |-----|, from 0:00 to its end, with a small playhead like the
-/// Advanced timeline's. Dragging it picks where the clip's stretch starts in exports, anywhere
-/// in the clip, since the clip length may change later. The shaded part is what's used at
-/// the current clip length: where too little is left after the playhead, the export starts
-/// earlier, so the shading does too.
+/// Advanced timeline's. Dragging it picks where the clip starts in exports, anywhere in the
+/// clip. Only the playhead moves: the clip length is an export setting, so it isn't shown
+/// here, and an export starts earlier when too little is left after the playhead.
 struct MomentPicker: View {
     let duration: Double
-    let clipLength: Double
     @Binding var start: Double
     /// Called while dragging, so the clip above can show that moment.
     var onScrub: (Double) -> Void = { _ in }
@@ -20,10 +18,6 @@ struct MomentPicker: View {
     /// Room each side so the playhead's handle isn't cut off at 0:00 or the end.
     private static let inset: CGFloat = 8
     private static let height: CGFloat = 40
-
-    private var window: (start: Double, duration: Double) {
-        ExportTiming.window(clipLength: clipLength, sourceDuration: duration, chosenStart: start)
-    }
 
     var body: some View {
         VStack(spacing: 2) {
@@ -75,14 +69,10 @@ struct MomentPicker: View {
         }
         let midY = size.height * 0.62
         // The clip, end to end.
-        context.fill(Path(CGRect(x: x(0), y: midY - 1, width: width, height: 2)), with: .color(.secondary.opacity(0.5)))
+        context.fill(Path(roundedRect: CGRect(x: x(0), y: midY - 2, width: width, height: 4), cornerRadius: 2), with: .color(theme.accentColor))
         for edge in [x(0), x(duration)] {
             context.fill(Path(CGRect(x: edge - 1, y: midY - 8, width: 2, height: 16)), with: .color(.secondary))
         }
-        // The stretch that's used.
-        let used = window
-        let usedRect = CGRect(x: x(used.start), y: midY - 3, width: max(2, x(used.start + used.duration) - x(used.start)), height: 6)
-        context.fill(Path(roundedRect: usedRect, cornerRadius: 3), with: .color(theme.accentColor))
         // The playhead, its handle a small version of the timeline's.
         let playX = x(min(max(0, start), duration))
         context.fill(Path(CGRect(x: playX - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
