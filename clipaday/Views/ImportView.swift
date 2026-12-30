@@ -232,7 +232,7 @@ struct ImportView: View {
                     Text("\(Image(systemName: PlusMark.symbol)) A custom range is part of Plus. You can pick the days and see how many there are; importing them needs Plus.")
                 }
                 DateTakenNote()
-                Text("Finds one photo or video for each empty day, up to today. Days that already have a clip aren't changed. Day Starts At lets a photo taken after midnight count as the day before; it's the same setting as in Settings.")
+                Text("Finds a clip for each empty day. Uses the day range specified.")
                 if isAccessDenied {
                     Button("Allow Photo Access in Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
@@ -258,10 +258,7 @@ struct ImportView: View {
         } header: {
             Text("Choose Photos")
         } footer: {
-            VStack(alignment: .leading, spacing: 6) {
-                DateTakenNote()
-                Text("Each one goes on the day it was taken. You'll be asked before any day that already has a clip is replaced.")
-            }
+            DateTakenNote()
         }
     }
 
