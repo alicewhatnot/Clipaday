@@ -219,7 +219,7 @@ Do not add third-party dependencies without asking.
 ### Before launch: features (planned from 31 December 2026)
 - [ ] Choose the moment (built; needs a device test): see "Moment" under Data model rules.
 - [ ] Exports that survive leaving the app: a background task for long renders, and carrying on from the cached segments if an export is interrupted.
-- [ ] Export cache housekeeping: a Settings row showing the size of the rendered segment, sound and bookend caches with a Clear button, and trimming entries not used for a while. They're in the system Caches folder, which iOS can already purge when space is low.
+- [ ] Export cache housekeeping (built; needs a device test): Settings > Storage (`CacheSettingsSection`) shows the space taken by rendered clips, clip sounds and waveforms, Openings and Endings, exported videos and clips fetched from Photos, with Clear Cache behind a centred alert. `ExportCache` measures, clears (never while an export runs) and trims at launch: anything unused for 30 days, and unfinished `.partial.` renders after a day (`CachePolicy`). A cache hit goes through `ExportCache.use`, which marks the file as used. Rendered Openings and Endings are named with `bookend-` so they can be told apart. All are in the system Caches folder, which iOS can also purge when space is low.
 
 ### Phase 3: polish and App Store
 - [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Date overlays and themes are already built and may move behind it.
@@ -293,6 +293,7 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 - **Debug launch arguments** (Debug builds only) act once per launch (`DebugLaunch.once`), since views that run them reappear, e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
   - `-openExport YES` opens the export screen; add `-clipLength 2.5` to set the clip length and `-runExport YES` to start exporting straight away
+  - `-openSettings YES` opens Settings; add `-settingsAtBottom YES` to scroll to Storage
   - `-openImport YES` opens the import screen; add `-autoImport week|month|year` to run Auto Import straight away, from the last source chosen (`-autoImportStart yyyy-MM-dd` for its starting day), or `-importLivePhotoTo yyyy-MM-dd` to put the library's first Live Photo on a day
   - On Viridis, pass them after `--`: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openDay 2027-01-01`
 - **Device screenshots and files:** `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`; copy app files with `xcrun devicectl device copy from --domain-type appDataContainer`.

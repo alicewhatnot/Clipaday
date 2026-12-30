@@ -136,6 +136,8 @@ struct CalendarView: View {
                 if UserDefaults.standard.bool(forKey: "openExport") { isShowingExport = true }
                 // `-openImport YES` opens the import screen.
                 if UserDefaults.standard.bool(forKey: "openImport") { isShowingImport = true }
+                // `-openSettings YES` opens Settings (`-settingsAtBottom YES` scrolls to its end).
+                if UserDefaults.standard.bool(forKey: "openSettings") { isShowingSettings = true }
             }
             #endif
             .onChange(of: scenePhase) { _, phase in

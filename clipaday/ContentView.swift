@@ -34,6 +34,8 @@ struct ContentView: View {
             // Finds iCloud and moves any local media into it, before anything is shown
             // from another device.
             await MediaStore.prepareCloud()
+            // Removes cached renders and copies not used for a month.
+            await ExportCache.trim()
         }
         // Checks which clips have sound, as they're added or arrive.
         .task(id: entries.filter { $0.hasAudio == nil }.count) {

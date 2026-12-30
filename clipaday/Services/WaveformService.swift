@@ -11,7 +11,7 @@ nonisolated enum WaveformService {
     static func waveform(for url: URL, cacheKey: String) async throws -> Waveform {
         let hash = SHA256.hash(data: Data(cacheKey.utf8)).map { String(format: "%02x", $0) }.joined()
         let cache = try folder().appendingPathComponent(hash).appendingPathExtension("json")
-        if let data = try? Data(contentsOf: cache), let saved = try? JSONDecoder().decode(Waveform.self, from: data) {
+        if ExportCache.use(cache), let data = try? Data(contentsOf: cache), let saved = try? JSONDecoder().decode(Waveform.self, from: data) {
             return saved
         }
 
@@ -65,7 +65,7 @@ nonisolated enum WaveformService {
         return waveform
     }
 
-    private static func folder() throws -> URL {
+    static func folder() throws -> URL {
         let folder = try FileManager.default
             .url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
             .appendingPathComponent("Waveforms", isDirectory: true)

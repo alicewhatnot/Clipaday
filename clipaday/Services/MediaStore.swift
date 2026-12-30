@@ -60,7 +60,7 @@ nonisolated enum MediaStore {
     /// device, or evicted to save space, may only be in iCloud. Waits up to two minutes.
     /// A clip kept as a reference to the photo library is fetched from Photos instead.
     static func download(_ urls: [URL]) async {
-        for url in urls where isLibraryCache(url) && !FileManager.default.fileExists(atPath: url.path) {
+        for url in urls where isLibraryCache(url) && !ExportCache.use(url) {
             _ = await PhotoLibraryMedia.restore(url)
         }
         for url in urls where isUsingCloud && !isLibraryCache(url) {

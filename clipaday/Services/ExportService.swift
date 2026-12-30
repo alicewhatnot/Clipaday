@@ -148,6 +148,9 @@ nonisolated enum ExportService {
         progress: @escaping @MainActor @Sendable (Double) -> Void
     ) async throws -> Output {
         guard !items.isEmpty else { throw ExportError.nothingToExport }
+        // Keeps Settings from clearing, and launch from trimming, files in use.
+        ExportCache.exportStarted()
+        defer { ExportCache.exportEnded() }
 
         // Every cut is placed from the start and only then rounded to a frame, so
         // segments can differ by a frame but the rhythm never drifts.
@@ -234,8 +237,9 @@ nonisolated enum ExportService {
     private static func renderBookend(_ plan: BookendPlan, background: BookendPlan.Background, settings: ExportSettings) async throws -> URL {
         let key = plan.cacheKey(settings: settings, background: background)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
-        let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
-        if FileManager.default.fileExists(atPath: url.path) { return url }
+        // Named apart from rendered days, so Settings can say how much each takes.
+        let url = try segmentsFolder().appendingPathComponent(ExportCache.bookendPrefix + hash).appendingPathExtension("mov")
+        if ExportCache.use(url) { return url }
 
         let size = settings.ratio.renderSize
         let target = CGRect(x: 0, y: 0, width: size.width, height: size.height)
@@ -349,8 +353,8 @@ nonisolated enum ExportService {
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("caf")
         let silentMarker = url.appendingPathExtension("silent")
-        if FileManager.default.fileExists(atPath: url.path) { return url }
-        if FileManager.default.fileExists(atPath: silentMarker.path) { return nil }
+        if ExportCache.use(url) { return url }
+        if ExportCache.use(silentMarker) { return nil }
 
         await MediaStore.download([source])
         let partial = url.deletingPathExtension().appendingPathExtension("partial.caf")
@@ -375,7 +379,7 @@ nonisolated enum ExportService {
         let key = "black|\(frames)|\(settings.ratio.rawValue)|\(ExportSettings.framesPerSecond)"
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
-        if FileManager.default.fileExists(atPath: url.path) { return url }
+        if ExportCache.use(url) { return url }
         let partial = url.deletingPathExtension().appendingPathExtension("partial.mov")
         try? FileManager.default.removeItem(at: partial)
         let size = settings.ratio.renderSize
@@ -399,7 +403,7 @@ nonisolated enum ExportService {
         let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
-        if FileManager.default.fileExists(atPath: url.path) { return url }
+        if ExportCache.use(url) { return url }
 
         await MediaStore.download([item.mediaURL, item.pairedVideoURL].compactMap { $0 })
         let overlay = await captionImage(item.caption, settings: settings)
@@ -551,7 +555,7 @@ nonisolated enum ExportService {
     static func mixFolder() throws -> URL { try cacheFolder("Mixes") }
 
     static func segmentsFolder() throws -> URL { try cacheFolder("Segments") }
-    private static func exportsFolder() throws -> URL { try cacheFolder("Exports") }
+    static func exportsFolder() throws -> URL { try cacheFolder("Exports") }
 
     private static func cacheFolder(_ name: String) throws -> URL {
         let folder = try FileManager.default

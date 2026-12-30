@@ -21,6 +21,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
+            ScrollViewReader { reader in
             Form {
                 Section {
                     Picker("How you usually film", selection: $preferenceRaw) {
@@ -113,6 +114,9 @@ struct SettingsView: View {
                     }
                 }
 
+                CacheSettingsSection()
+                    .id("storage")
+
                 Section {
                     ThemePicker(selection: $themeID)
                 } header: {
@@ -127,6 +131,15 @@ struct SettingsView: View {
                 Button("Cancel", role: .cancel) {}
             } message: {
                 Text("The app keeps its own copies too.")
+            }
+            #if DEBUG
+            .task {
+                // `-settingsAtBottom YES` scrolls to Storage, for testing.
+                guard UserDefaults.standard.bool(forKey: "settingsAtBottom") else { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                reader.scrollTo("storage", anchor: .top)
+            }
+            #endif
             }
             .canvasFormBackground()
             .navigationTitle("Settings")
