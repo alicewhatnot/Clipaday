@@ -164,6 +164,7 @@ struct PlusView: View {
 
     var body: some View {
         let store = PlusStore.shared
+        ScrollViewReader { proxy in
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
@@ -216,6 +217,16 @@ struct PlusView: View {
             } footer: {
                 Text("Paid once, with no subscription. Already bought it? Restore Purchases unlocks it on this device.")
             }
+            .id("buy")
+        }
+        #if DEBUG
+        // `-plusAtBottom YES` scrolls to the buy buttons, for the purchase's review screenshot.
+        .task {
+            guard UserDefaults.standard.bool(forKey: "plusAtBottom") else { return }
+            try? await Task.sleep(for: .seconds(0.8))
+            proxy.scrollTo("buy", anchor: .bottom)
+        }
+        #endif
         }
         .scrollContentBackground(.hidden)
         .background(theme.canvas)
