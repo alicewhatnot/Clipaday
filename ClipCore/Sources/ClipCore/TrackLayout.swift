@@ -368,6 +368,26 @@ public struct TimelineViewport: Hashable, Sendable {
         visibleDuration = span
     }
 
+    /// The share of the width the opening view gives Days at least.
+    public static let openingDaysFraction = 0.3
+
+    /// The opening view: `range` (Days) centred, filling at least `fraction` of the width.
+    /// When fitting everything already gives it that much, that's the view. Only the view
+    /// changes, never a time.
+    public mutating func frame(_ range: ClosedRange<Double>, fraction: Double = openingDaysFraction) {
+        fit()
+        let length = range.upperBound - range.lowerBound
+        guard length > 0, length / span < fraction else { return }
+        visibleDuration = min(max(length / fraction, Self.minimumVisible), span)
+        start = (range.lowerBound + range.upperBound) / 2 - visibleDuration / 2
+        clamp()
+    }
+
+    /// How far the view may run past either end of the project when zoomed in: up to half
+    /// the screen, so anything (Days at 0:00, say) can be centred, with empty space beside
+    /// it. None when everything is shown.
+    public var overscroll: Double { max(0, min(visibleDuration / 2, span - visibleDuration)) }
+
     /// Scales the view by `factor` (above 1 zooms in), keeping `anchor` (a time) where it is.
     public mutating func zoom(by factor: Double, around anchor: Double) {
         guard factor > 0 else { return }
@@ -399,16 +419,19 @@ public struct TimelineViewport: Hashable, Sendable {
     /// The highlighted part of the overview, as fractions of its width. Never narrower
     /// than `minimumWidth`, so it can always be dragged.
     /// Measured across the whole project, as the overview shows it.
+    /// The part of the project on screen (empty space past its ends isn't on the bar).
     public func highlight(minimumWidth: Double) -> (start: Double, width: Double) {
-        let width = min(1, max(visibleDuration / span, min(minimumWidth, 1)))
-        let centre = (start + visibleDuration / 2 - lowerBound) / span
+        let lower = (max(start, lowerBound) - lowerBound) / span
+        let upper = (min(end, total) - lowerBound) / span
+        let width = min(1, max(upper - lower, min(minimumWidth, 1)))
+        let centre = (lower + upper) / 2
         let left = min(max(centre - width / 2, 0), 1 - width)
         return (left, width)
     }
 
     private mutating func clamp() {
         visibleDuration = min(max(visibleDuration, Self.minimumVisible), span)
-        start = min(max(start, lowerBound), total - visibleDuration)
+        start = min(max(start, lowerBound - overscroll), total - visibleDuration + overscroll)
     }
 }
 

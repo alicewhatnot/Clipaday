@@ -63,7 +63,7 @@ struct TimelineEditorView: View {
         .canvasFormBackground()
         .onAppear {
             updateViewportBounds()
-            viewport.fit()
+            viewport.frame(layout.clipsStart...layout.clipsEnd)
         }
         .onDisappear { player.stop() }
         // The waveform, read once per song and cached.
@@ -198,7 +198,8 @@ struct TimelineEditorView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
                     timelineWidth = width
                     updateViewportBounds()
-                    viewport.fit()
+                    // Opens on Days, centred; double-tapping the bar still shows everything.
+                    viewport.frame(layout.clipsStart...layout.clipsEnd)
                 }
 
                 TimelineOverview(layout: layout, time: player.time, viewport: $viewport, isFollowing: $isFollowing) { factor in

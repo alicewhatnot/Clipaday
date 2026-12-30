@@ -107,10 +107,11 @@ struct TimelineViewportTests {
         var viewport = TimelineViewport(total: 100)
         viewport.zoom(by: 10, around: 99)
         #expect(viewport.end <= 100)
+        // At most half a screen of empty space past either end, so an end can be centred.
         viewport.scroll(toStart: -20)
-        #expect(viewport.start == 0)
+        #expect(viewport.start == -viewport.visibleDuration / 2)
         viewport.centre(on: 100)
-        #expect(viewport.end == 100)
+        #expect(viewport.end == 100 + viewport.visibleDuration / 2)
     }
 
     @Test func scrollsBackToShowACutOffSongStart() {
@@ -118,7 +119,7 @@ struct TimelineViewportTests {
         viewport.setTotal(100, lowerBound: -12)
         viewport.zoom(by: 10, around: 0)
         viewport.scroll(toStart: -50)
-        #expect(viewport.start == -12)
+        #expect(viewport.start == -12 - viewport.visibleDuration / 2)
         viewport.fit()
         #expect(viewport.start == -12, "fitting shows the whole project, the hidden part too")
         #expect(viewport.visibleDuration == 112)
@@ -169,5 +170,40 @@ struct WaveformTests {
         #expect(waveform.peak(from: 0.9, to: 1.1) == 0.9)
         #expect(waveform.peak(from: 2, to: 2.5) == 0.05)
         #expect(waveform.duration == 3)
+    }
+}
+
+@Suite struct OpeningViewTests {
+    @Test func shortDaysAreCentredAtThirtyPercent() {
+        var viewport = TimelineViewport(total: 100)
+        viewport.frame(40...46)
+        #expect(abs(viewport.visibleDuration - 20) < 1e-9)
+        #expect(abs((viewport.start + viewport.end) / 2 - 43) < 1e-9)
+    }
+
+    @Test func daysAtZeroAreCentredWithEmptySpaceBefore() {
+        var viewport = TimelineViewport(total: 100)
+        viewport.setTotal(100, lowerBound: -2)
+        viewport.frame(0...6)
+        #expect(abs((viewport.start + viewport.end) / 2 - 3) < 1e-9)
+        #expect(viewport.start < viewport.lowerBound, "empty space shown before the project")
+        // The highlight is the visible part of the bar, starting at its left edge.
+        let highlight = viewport.highlight(minimumWidth: 0)
+        #expect(highlight.start == 0)
+        #expect(abs(highlight.width - (viewport.end - viewport.lowerBound) / viewport.span) < 1e-9)
+    }
+
+    @Test func longDaysKeepTheFittedView() {
+        var viewport = TimelineViewport(total: 100)
+        viewport.frame(0...50)
+        #expect(viewport.start == 0 && viewport.visibleDuration == 100)
+        #expect(viewport.overscroll == 0, "no empty space when everything is shown")
+    }
+
+    @Test func highlightMatchesTheVisibleSection() {
+        var viewport = TimelineViewport(total: 100)
+        viewport.show(50, visible: 20)
+        let highlight = viewport.highlight(minimumWidth: 0)
+        #expect(abs(highlight.start - 0.4) < 1e-9 && abs(highlight.width - 0.2) < 1e-9)
     }
 }
