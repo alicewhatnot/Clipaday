@@ -145,6 +145,17 @@ struct TimelineEditorView: View {
                 .frame(width: 44, height: 44)
                 .contentTransition(.symbolEffect(.replace))
                 .disabled(player.isPreparing && player.duration == 0)
+                // Back to 0:00, playing straight away.
+                Button("Restart", systemImage: "arrow.counterclockwise") {
+                    isFollowing = true
+                    player.seek(to: 0)
+                    player.play()
+                }
+                .labelStyle(.iconOnly)
+                .font(.title3)
+                .frame(width: 36, height: 44)
+                .disabled(player.isPreparing && player.duration == 0)
+                .accessibilityHint("Plays the video from the start.")
                 VStack(alignment: .leading, spacing: 2) {
                     Text("\(RulerScale.label(player.time, step: 0.1)) / \(RulerScale.label(layout.videoDuration, step: 1))")
                         .font(.subheadline.monospacedDigit())

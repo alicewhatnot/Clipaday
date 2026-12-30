@@ -26,6 +26,8 @@ struct SimpleTimelineView: View {
 
     /// A fixed scale, so the song always moves at the same speed under a finger.
     static let pointsPerSecond: Double = 40
+    /// How far the song can be dragged past the line, so it starts up to 5 s into the video.
+    static let lead: Double = 5
     static let trackHeight: CGFloat = 76
 
     /// The fixed line, a quarter of the way in, so most of the view shows what follows it.
@@ -35,8 +37,8 @@ struct SimpleTimelineView: View {
         TrackLayout(music: music, clipLength: clipLength, clipCount: clipCount)
     }
 
-    /// The song's moment at 0:00. A song placed to start later (in Advanced) reads as 0.
-    private var songTimeAtStart: Double { max(0, -music.songOffset) }
+    /// The song's moment at 0:00; negative when the song starts after the video does.
+    private var songTimeAtStart: Double { max(-Self.lead, -music.songOffset) }
 
     /// The latest moment the video can start in the song, leaving a little of it to hear.
     private var latestSongTime: Double { max(0, (music.song?.duration ?? 0) - 0.5) }
@@ -88,17 +90,17 @@ struct SimpleTimelineView: View {
     private var scroller: some View {
         ScrollView(.horizontal) {
             Color.clear
-                .frame(width: CGFloat(latestSongTime * Self.pointsPerSecond) + max(width, 1), height: Self.trackHeight)
+                .frame(width: CGFloat((latestSongTime + Self.lead) * Self.pointsPerSecond) + max(width, 1), height: Self.trackHeight)
         }
         .scrollIndicators(.hidden)
         .scrollPosition($position)
         .scrollTargetBehavior(SongSnap(
-            pointsPerSecond: Self.pointsPerSecond, bpm: music.effectiveBPM, waveform: waveform
+            pointsPerSecond: Self.pointsPerSecond, lead: Self.lead, bpm: music.effectiveBPM, waveform: waveform
         ))
         .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x } action: { _, x in
             // Only the user's scrolling moves the song; positioning it from code doesn't.
             guard phase == .interacting || phase == .decelerating || phase == .tracking else { return }
-            setSongTime(Double(x) / Self.pointsPerSecond)
+            setSongTime(Double(x) / Self.pointsPerSecond - Self.lead)
         }
         .onScrollPhaseChange { old, new in
             phase = new
@@ -113,7 +115,9 @@ struct SimpleTimelineView: View {
         .onChange(of: width) { if phase == .idle { scrollToSong() } }
         .accessibilityElement()
         .accessibilityLabel("Music")
-        .accessibilityValue(Text("The video starts \(RulerScale.label(songTimeAtStart, step: 0.1)) into the song"))
+        .accessibilityValue(songTimeAtStart < 0
+            ? Text("The song starts \(RulerScale.label(-songTimeAtStart, step: 0.1)) into the video")
+            : Text("The video starts \(RulerScale.label(songTimeAtStart, step: 0.1)) into the song"))
         .accessibilityAdjustableAction { direction in
             let step = music.effectiveBPM.map { Tempo.beatLength(bpm: $0) } ?? 0.1
             setSongTime(songTimeAtStart + (direction == .increment ? step : -step))
@@ -122,14 +126,14 @@ struct SimpleTimelineView: View {
     }
 
     private func scrollToSong() {
-        position.scrollTo(x: CGFloat(min(songTimeAtStart, latestSongTime) * Self.pointsPerSecond))
+        position.scrollTo(x: CGFloat((min(songTimeAtStart, latestSongTime) + Self.lead) * Self.pointsPerSecond))
     }
 
     /// Starts the video at the song's moment `time`. The Opening, Days and the End line
     /// stay where they are; the End line is only pulled in if the song no longer reaches it.
     private func setSongTime(_ time: Double) {
         var layout = layout
-        layout.setSongOffset(-min(max(0, time), latestSongTime))
+        layout.setSongOffset(-min(max(-Self.lead, time), latestSongTime))
         layout.clampEnd()
         layout.apply(to: &music)
     }
@@ -190,19 +194,23 @@ struct SimpleTimelineView: View {
 }
 
 /// Where the song settles after a scroll: on a strong hit close by, otherwise (with a
-/// tempo) on the nearest beat, so the video always starts on the music.
+/// tempo) on the nearest beat, so the video always starts on the music. Dragged past the
+/// line (the song starting after the video), it moves freely, catching only at 0:00.
 struct SongSnap: ScrollTargetBehavior {
     let pointsPerSecond: Double
+    /// Seconds the song can start after the video; the scroll offset starts there.
+    let lead: Double
     let bpm: Double?
     let waveform: Waveform?
 
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
-        let time = Double(target.rect.minX) / pointsPerSecond
+        let time = Double(target.rect.minX) / pointsPerSecond - lead
         guard let snapped = Self.snap(time, bpm: bpm, waveform: waveform) else { return }
-        target.rect.origin.x = CGFloat(max(0, snapped) * pointsPerSecond)
+        target.rect.origin.x = CGFloat((max(-lead, snapped) + lead) * pointsPerSecond)
     }
 
     static func snap(_ time: Double, bpm: Double?, waveform: Waveform?) -> Double? {
+        if time < 0 { return time > -0.15 ? 0 : nil }
         if let peak = waveform?.strongPeak(near: time, tolerance: 0.12), peak >= 0 { return peak }
         guard let bpm else { return nil }
         return TrackLayout.beatSnapped(time, bpm: bpm, tolerance: Tempo.beatLength(bpm: bpm) / 2).map { max(0, $0) }
