@@ -79,7 +79,7 @@ struct DateEditorView: View {
     @AppStorage(AppSettings.timestampFont) private var fontRaw = TextFont.system.rawValue
     @AppStorage(AppSettings.timestampYear) private var showsYear = true
     @AppStorage(AppSettings.timestampMonth) private var showsMonth = true
-    @AppStorage(AppSettings.timestampShown) private var showsTimestamp = true
+    @AppStorage(AppSettings.timestampShown) private var showsTimestamp = AppSettings.defaultShowsTimestamp
     @AppStorage(AppSettings.timestampPosition) private var positionRaw = TimestampSettings.Position.bottomLeft.rawValue
     @AppStorage(AppSettings.timestampStyle) private var styleRaw = TimestampSettings.DateStyle.short.rawValue
 
@@ -97,7 +97,7 @@ struct DateEditorView: View {
     var body: some View {
         Form {
             Section {
-                Toggle("Show Date", isOn: $showsTimestamp)
+                Toggle(isOn: $showsTimestamp) { PlusLabel("Show Date") }
                 // Only what applies: the details appear once the date is on.
                 if showsTimestamp {
                     Toggle("Month", isOn: $showsMonth)
@@ -112,7 +112,9 @@ struct DateEditorView: View {
                     }
                 }
             } footer: {
-                if !showsTimestamp {
+                if showsTimestamp, !PlusStore.shared.isUnlocked {
+                    Text("\(Image(systemName: PlusMark.symbol)) The date on clips is part of Plus. Try it in the preview; exporting with it needs Plus.")
+                } else if !showsTimestamp {
                     Text("No date is shown on the clips.")
                 } else if timestamp.includesYear {
                     Text("The year goes on top, with the date underneath.")

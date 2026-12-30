@@ -176,7 +176,9 @@ struct BookendEditorView: View {
         } header: {
             Text("Background")
         } footer: {
-            if bookend.wrappedValue.background == .custom, isUnreadable {
+            if bookend.wrappedValue.background == .custom, !PlusStore.shared.isUnlocked {
+                Text("\(Image(systemName: PlusMark.symbol)) Your own photo or clip is part of Plus. Try it in the preview; exporting with it needs Plus. The frame and black are free.")
+            } else if bookend.wrappedValue.background == .custom, isUnreadable {
                 Label("This photo or clip can't be read any more, so the freeze frame is used instead.", systemImage: "exclamationmark.triangle")
             } else if bookend.wrappedValue.background == .freezeFrame {
                 Text(side == .opening ? "Holds the first frame the first clip shows." : "Holds the last frame the last clip shows.")
@@ -209,8 +211,12 @@ struct BookendEditorView: View {
                 Button("Choose from Your Days", systemImage: "calendar") { isChoosingDay = true }
             } label: {
                 HStack {
-                    Label(bookend.wrappedValue.media == nil ? "Photo or Clip…" : "Photo or Clip", systemImage: "photo")
-                        .foregroundStyle(.primary)
+                    Label {
+                        PlusLabel(bookend.wrappedValue.media == nil ? "Photo or Clip…" : "Photo or Clip")
+                    } icon: {
+                        Image(systemName: "photo")
+                    }
+                    .foregroundStyle(.primary)
                     Spacer()
                     if isImporting { ProgressView() }
                     if bookend.wrappedValue.media != nil {
@@ -261,7 +267,16 @@ struct BookendEditorView: View {
             }
         } footer: {
             if bookend.wrappedValue.showsText {
-                Text("Centred, in white. Long text wraps and shrinks to fit.")
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Centred, in white. Long text wraps and shrinks to fit.")
+                    // Said without suggesting text itself is paid: the Opening's own
+                    // words for the period are free.
+                    if !PlusStore.shared.isUnlocked {
+                        Text(side == .opening
+                             ? "\(Image(systemName: PlusMark.symbol)) The text given for the period is free. Your own words are part of Plus: try them in the preview."
+                             : "\(Image(systemName: PlusMark.symbol)) Words on the Ending are part of Plus. Try them in the preview; exporting with them needs Plus.")
+                    }
+                }
             }
         }
     }

@@ -53,6 +53,14 @@ enum AppSettings {
     static let finishedExports = "finishedExports"
     /// The app version the rating prompt was last asked in, so it's asked once per version.
     static let reviewAskedVersion = "reviewAskedVersion"
+    /// Whether Plus was owned when StoreKit last said, so features are right at launch.
+    static let plusUnlocked = "plusUnlocked"
+
+    /// The export period before the user picks one: a month with Plus, and otherwise a
+    /// year, which is free, so a first export never asks for Plus.
+    static var defaultExportPeriod: ExportRange.Kind { PlusStore.shared.isUnlocked ? .month : .year }
+    /// Date on Clips starts on with Plus and off without, for the same reason.
+    static var defaultShowsTimestamp: Bool { PlusStore.shared.isUnlocked }
     /// `DayKey` strings: the period's start, and a custom period's end. Kept after
     /// exporting, like every export setting, until Reset to Defaults.
     static let exportStartDay = "exportStartDay"

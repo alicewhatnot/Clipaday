@@ -9,6 +9,10 @@ struct SettingsView: View {
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @AppStorage(AppSettings.showButtonLabels) private var showButtonLabels = true
     @AppStorage(AppSettings.reminderEnabled) private var reminderEnabled = false
+    @State private var plusAsk: [PlusFeature]?
+    #if DEBUG
+    @State private var isShowingPlusDebug = false
+    #endif
     @AppStorage(AppSettings.reminderMinutes) private var reminderMinutes = AppSettings.defaultReminderMinutes
     @State private var notificationsDenied = false
     @Query private var entries: [Entry]
@@ -54,7 +58,16 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Daily Reminder", isOn: $reminderEnabled)
+                    // Part of Plus: turning it on asks for it. Turning it off always works.
+                    Toggle(isOn: Binding(
+                        get: { reminderEnabled },
+                        set: { isOn in
+                            if isOn, !PlusStore.shared.isUnlocked { plusAsk = [.dailyReminder] } else { reminderEnabled = isOn }
+                        }
+                    )) {
+                        PlusLabel("Daily Reminder")
+                    }
+                    .plusPrompt($plusAsk)
                     if reminderEnabled {
                         DatePicker("Time", selection: reminderDate, displayedComponents: .hourAndMinute)
                     }
@@ -114,6 +127,8 @@ struct SettingsView: View {
                     }
                 }
 
+                PlusSettingsSection()
+
                 CacheSettingsSection()
                     .id("storage")
 
@@ -133,7 +148,10 @@ struct SettingsView: View {
                 Text("The app keeps its own copies too.")
             }
             #if DEBUG
+            .sheet(isPresented: $isShowingPlusDebug) { NavigationStack { PlusView(showsDone: true) } }
             .task {
+                // `-openPlus YES` opens the Plus page, for testing.
+                if UserDefaults.standard.bool(forKey: "openPlus") { isShowingPlusDebug = true }
                 // `-settingsAtBottom YES` scrolls to Storage, for testing.
                 guard UserDefaults.standard.bool(forKey: "settingsAtBottom") else { return }
                 try? await Task.sleep(for: .milliseconds(300))

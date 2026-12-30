@@ -232,7 +232,7 @@ Do not add third-party dependencies without asking.
 - [x] Export cache housekeeping: Settings > Storage (`CacheSettingsSection`) shows the space taken by rendered clips, clip sounds and waveforms, Openings and Endings, exported videos and clips fetched from Photos, with a bin on each row to clear just that one, and Clear All, each behind a centred alert. `ExportCache` measures, clears (never while an export runs) and trims at launch: anything unused for 30 days, and unfinished `.partial.` renders after a day (`CachePolicy`). A cache hit goes through `ExportCache.use`, which marks the file as used. Rendered Openings and Endings are named with `bookend-` so they can be told apart. All are in the system Caches folder, which iOS can also purge when space is low.
 
 ### Phase 3: polish and App Store
-- [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Date overlays and themes are already built and may move behind it.
+- [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Built (see "Plus"); still needs the in-app purchase created in App Store Connect and a sandbox purchase on a device.
 - [x] Rating prompt: Apple's own (`requestReview`; the store doesn't allow a custom "Enjoying it?" screen before it), once 30 clips (any days) and one finished export are reached (`ReviewPolicy` in ClipCore, `ReviewPrompt`), at most once per app version. Checked when an export finishes and back on the calendar with nothing open. iOS also limits how often it appears.
 - [ ] TestFlight, then release
 - Nice to have, not needed for launch: a widget, transitions. No streaks: any day can be filled in later, so a streak would work against the app.
@@ -287,10 +287,14 @@ Do not build ahead for Phase 4 beyond keeping the shared package free of UI code
 - "On this day" from past years
 - Camera controls: front/back switch and flash, if not already there
 
-## Pricing (proposed, not final)
+## Plus (the one-off unlock)
 
-- **Free:** daily capture, Live Photos, reminders, week and month exports, exporting originals
-- **One-off unlock, around £10-15:** year and custom-range exports, music, date overlays, themes
+- **Name and price:** "Plus", product ID `me.gillbanks.clipaday.plus`, a non-consumable. The price (planned £4.99) is set in App Store Connect; the app only shows `Product.displayPrice`. `Products.storekit` at the repo root tests it from Xcode (Edit Scheme > Run > Options > StoreKit Configuration).
+- **What's in it** (`PlusFeature` and `PlusPolicy` in ClipCore): a custom Auto Import range, the import's Closest To time, Day Starts At other than midnight, the daily reminder, week, month and custom export periods (a year is free), Date on Clips, a tempo for the user's own song (built-in songs keep theirs free), the user's own photo or clip behind the Opening or Ending, and the Opening's text changed from what it's given or any Ending text. Everything else is free, including exporting originals; no watermark ever.
+- **Try before buying:** export features can all be set and seen in the preview; Export Video then asks in a centred "This Video Uses Plus" alert (Get Plus for the price, About Plus, Not Now), and the bar above it quietly lists what's being previewed. Settings that can't be previewed ask as they're changed and stay as they were (a later Day Starts At, turning the reminder on, a Closest To time, importing a custom range, which can still be set up and counted).
+- **Marking:** a small `plus.circle` in the accent (`PlusMark.symbol`; not a four-pointed star) (`PlusMark`, `PlusLabel`) beside each Plus setting, hidden once unlocked, with a footer saying what it means where it's chosen. Never mark a whole control when part of it is free: the Opening's text is free, so its Text switch isn't marked, only the footer says own words are Plus. No outlines or banners: it should never feel pushy.
+- **Free defaults:** without Plus the export starts on Year with the date off (`AppSettings.defaultExportPeriod`, `defaultShowsTimestamp`), also after Reset to Defaults, so a first export never asks.
+- **Buying:** Settings > Support the App > Plus (low down, above Storage) opens `PlusView`: a note from the developer (a student, working alone), what's included, the price and Restore Purchases. `PlusStore` (StoreKit 2) checks entitlements at launch and follows `Transaction.updates`; the last answer is kept in `AppSettings.plusUnlocked` so features are right before StoreKit replies. In Debug, `-plusUnlocked YES|NO` overrides it and `-openPlus YES` (with `-openSettings YES`) opens the page.
 - **Subscription:** only if accounts and hosted cloud storage are added later
 
 Users supply their own audio files. There is no licensed music library, and DRM-protected Apple Music tracks will not work.

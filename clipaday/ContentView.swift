@@ -36,6 +36,7 @@ struct ContentView: View {
             await MediaStore.prepareCloud()
             // Export settings from the user's other devices, and theirs from here.
             SettingsSync.shared.start()
+            PlusStore.shared.start()
             // Removes cached renders and copies not used for a month.
             await ExportCache.trim()
         }

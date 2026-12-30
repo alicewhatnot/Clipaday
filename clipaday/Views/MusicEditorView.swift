@@ -249,7 +249,8 @@ struct MusicEditorView: View {
     private var bpmSection: some View {
         Section {
             HStack {
-                Text("BPM")
+                // A built-in song's tempo is free; one for the user's own song is Plus.
+                if music.song?.isBuiltIn == true { Text("BPM") } else { PlusLabel("BPM") }
                 Button("What is BPM?", systemImage: "questionmark.circle") { isShowingBPMHelp = true }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
@@ -277,6 +278,8 @@ struct MusicEditorView: View {
                 } else {
                     Text("Built-in songs come with their tempo, so clips change in time with the music. \(builtInLengthChange ?? String(localized: "Clip Length can be set in beats or seconds."))")
                 }
+            } else if music.effectiveBPM != nil, !PlusStore.shared.isUnlocked {
+                Text("\(Image(systemName: PlusMark.symbol)) A tempo for your own song is part of Plus. Try it in the preview; exporting with it needs Plus. Built-in songs keep their tempo for free.")
             } else if music.effectiveBPM != nil {
                 Text("Clips change in time with the music. Clip Length can be set in beats or seconds.")
             } else {

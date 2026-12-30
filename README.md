@@ -30,7 +30,7 @@ Phase 0 (capture, import, calendar, reminder) and Phase 1 (exporting, saving to 
 
 iCloud keeps entries in sync through CloudKit, and photos and videos in the app's iCloud Drive folder, so they survive deleting the app.
 
-Coming next: music for exports. Later: widgets and streaks, then the App Store with a one-off unlock.
+The App Store version will be free, with Plus, a one-off purchase for extras such as week and month exports, the date on clips and a daily reminder. Exporting a year, and your original media, is always free, with no watermark.
 
 ## Running it
 

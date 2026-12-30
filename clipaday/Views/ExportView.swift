@@ -47,14 +47,16 @@ struct ExportView: View {
     /// Set when Back restores the clip length, so the restored timeline isn't adjusted
     /// for the change a second time.
     @State private var isRestoringClipLength = false
-    @State private var rangeKind: ExportRange.Kind = .month
+    @State private var rangeKind: ExportRange.Kind = AppSettings.defaultExportPeriod
     /// Where the range starts. Until the user picks a day, the start of the last full
     /// week, month or year, following the range chosen.
-    @State private var anchorDate = Self.defaultStart(for: .month) ?? .now
+    @State private var anchorDate = Self.defaultStart(for: AppSettings.defaultExportPeriod) ?? .now
     @State private var customEndDate = Date.now
     // Remembered for the next export: everything but the start date, and once it's been
     // exported, the song and timeline.
-    @AppStorage(AppSettings.exportPeriod) private var periodRaw = ExportRange.Kind.month.rawValue
+    @AppStorage(AppSettings.exportPeriod) private var periodRaw = AppSettings.defaultExportPeriod.rawValue
+    /// Set when Export Video finds Plus features in use, to ask in a centred alert.
+    @State private var plusAsk: [PlusFeature]?
     @AppStorage(AppSettings.exportDraft) private var draftData = Data()
     @AppStorage(AppSettings.exportStartDay) private var startDayRaw = ""
     @AppStorage(AppSettings.exportCustomEndDay) private var customEndDayRaw = ""
@@ -80,7 +82,7 @@ struct ExportView: View {
     @State private var playback = PreviewPlayback()
     @AppStorage(AppSettings.timestampYear) private var showsYear = true
     @AppStorage(AppSettings.timestampMonth) private var showsMonth = true
-    @AppStorage(AppSettings.timestampShown) private var showsTimestamp = true
+    @AppStorage(AppSettings.timestampShown) private var showsTimestamp = AppSettings.defaultShowsTimestamp
     @AppStorage(AppSettings.timestampPosition) private var positionRaw = TimestampSettings.Position.bottomLeft.rawValue
     @AppStorage(AppSettings.timestampStyle) private var styleRaw = TimestampSettings.DateStyle.short.rawValue
     @AppStorage(AppSettings.timestampFont) private var timestampFontRaw = TextFont.system.rawValue
@@ -219,6 +221,7 @@ struct ExportView: View {
                     }
                 }
             }
+            .plusPrompt($plusAsk, isExport: true)
             .alert("Music Ends Early", isPresented: $isConfirmingShortExport) {
                 Button("Loop Music and Export") {
                     music.loopsSong = true
@@ -424,10 +427,19 @@ struct ExportView: View {
                 if case .failed(let message) = phase {
                     Text(message).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
+                if !plusFeaturesInUse.isEmpty {
+                    Label("Previewing Plus: \(plusFeaturesInUse.map(\.phrase).formatted(.list(type: .and))).", systemImage: PlusMark.symbol)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 Button {
+                    // Plus features can be tried freely; exporting with them asks.
+                    if !plusFeaturesInUse.isEmpty {
+                        plusAsk = plusFeaturesInUse
                     // A song that stops early is easy to miss without opening the
                     // Timeline, so it's said once more before exporting.
-                    if musicEndsEarlyNote != nil {
+                    } else if musicEndsEarlyNote != nil {
                         isConfirmingShortExport = true
                     } else {
                         startExport()
@@ -522,7 +534,12 @@ struct ExportView: View {
         } header: {
             Text("Period")
         } footer: {
-            Text(rangeText)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(rangeText)
+                if rangeKind != .year, !PlusStore.shared.isUnlocked {
+                    Text("\(Image(systemName: PlusMark.symbol)) Week, month and custom periods are part of Plus. Try them in the preview; a year is free to export.")
+                }
+            }
         }
     }
 
@@ -547,7 +564,14 @@ struct ExportView: View {
                         Text("None")
                     }
                 } label: {
-                    Label("Music", systemImage: "music.note")
+                    Label {
+                        HStack(spacing: 5) {
+                            Text("Music")
+                            if plusFeaturesInUse.contains(.ownSongTempo) { PlusMark() }
+                        }
+                    } icon: {
+                        Image(systemName: "music.note")
+                    }
                 }
             }
         }
@@ -576,7 +600,7 @@ struct ExportView: View {
             LabeledContent {
                 Text(showsTimestamp ? timestamp.position.title : String(localized: "Off"))
             } label: {
-                Label("Date on Clips", systemImage: "calendar")
+                Label { PlusLabel("Date on Clips") } icon: { Image(systemName: "calendar") }
             }
         }
     }
@@ -798,7 +822,10 @@ struct ExportView: View {
                         .foregroundStyle(.tint)
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(title).foregroundStyle(.primary)
+                        HStack(spacing: 5) {
+                            Text(title).foregroundStyle(.primary)
+                            if usesPlus(side) { PlusMark() }
+                        }
                         Text(bookendSummary(side))
                             .font(.footnote)
                             .foregroundStyle(.secondary)
@@ -814,6 +841,22 @@ struct ExportView: View {
                 .labelsHidden()
         }
         .sensoryFeedback(.selection, trigger: bookend.isOn)
+    }
+
+    /// True when this side's own photo or clip, or its own words, are part of Plus.
+    private func usesPlus(_ side: BookendSide) -> Bool {
+        let bookend = side == .opening ? music.opening : music.ending
+        guard bookend.isOn else { return false }
+        var alone = MusicSettings()
+        if side == .opening { alone.opening = bookend } else { alone.ending = bookend }
+        return !PlusPolicy.exportFeatures(period: rangeKind, range: range, showsDate: false, music: alone)
+            .filter { $0 == .bookendMedia || $0 == .bookendText }.isEmpty
+    }
+
+    /// The Plus features this export uses, empty once Plus is unlocked.
+    private var plusFeaturesInUse: [PlusFeature] {
+        guard !PlusStore.shared.isUnlocked else { return [] }
+        return PlusPolicy.exportFeatures(period: rangeKind, range: range, showsDate: showsTimestamp, music: music)
     }
 
     private func bookendSummary(_ side: BookendSide) -> String {
@@ -938,8 +981,8 @@ struct ExportView: View {
         draftData = Data()
         startDayRaw = ""
         customEndDayRaw = ""
-        rangeKind = .month
-        anchorDate = Self.defaultStart(for: .month) ?? .now
+        rangeKind = AppSettings.defaultExportPeriod
+        anchorDate = Self.defaultStart(for: rangeKind) ?? .now
         customEndDate = .now
         clipLength = ExportSettings.defaultClipLength
         ratioRaw = ""
@@ -947,7 +990,7 @@ struct ExportView: View {
         clipSoundData = Data()
         // Date on Clips, with its font, is part of the export too.
         let date = TimestampSettings()
-        showsTimestamp = date.isShown
+        showsTimestamp = AppSettings.defaultShowsTimestamp && date.isShown
         showsYear = date.showsYear
         showsMonth = date.showsMonth
         positionRaw = date.position.rawValue
@@ -1114,7 +1157,10 @@ struct ExportView: View {
         }
         // `-resetExport YES` presses Reset to Defaults (after confirming), for testing.
         if defaults.bool(forKey: "resetExport") { resetToDefaults() }
-        if defaults.bool(forKey: "runExport") { startExport() }
+        // Through the same Plus check as Export Video.
+        if defaults.bool(forKey: "runExport") {
+            if plusFeaturesInUse.isEmpty { startExport() } else { plusAsk = plusFeaturesInUse }
+        }
     }
     #endif
 }

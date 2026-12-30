@@ -10,6 +10,7 @@ struct ImportView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(AppSettings.importPriority) private var priorityRaw = MediaPriority.default.storageString
     @AppStorage(AppSettings.importPreferredMinutes) private var preferredMinutes = ImportPlanner.defaultPreferredMinute
+    @State private var plusAsk: [PlusFeature]?
     @AppStorage(AppSettings.importSource) private var sourceRaw = ""
 
     @State private var rangeKind: ExportRange.Kind = .month
@@ -202,6 +203,7 @@ struct ImportView: View {
             }
             .pickerStyle(.segmented)
             .listRowSeparator(.hidden)
+            .plusPrompt($plusAsk)
 
             if rangeKind == .custom {
                 DatePicker("From", selection: $customStart, in: ...Date.now, displayedComponents: .date)
@@ -226,6 +228,9 @@ struct ImportView: View {
             Text("Auto Import")
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
+                if rangeKind == .custom, !PlusStore.shared.isUnlocked {
+                    Text("\(Image(systemName: PlusMark.symbol)) A custom range is part of Plus. You can pick the days and see how many there are; importing them needs Plus.")
+                }
                 DateTakenNote()
                 Text("Finds one photo or video for each empty day, up to today. Days that already have a clip aren't changed. Day Starts At lets a photo taken after midnight count as the day before; it's the same setting as in Settings.")
                 if isAccessDenied {
@@ -270,7 +275,10 @@ struct ImportView: View {
                 order.move(fromOffsets: source, toOffset: destination)
                 priorityRaw = MediaPriority(order: order).storageString
             }
-            DatePicker("Closest To", selection: preferredTime, displayedComponents: .hourAndMinute)
+            DatePicker(selection: preferredTime, displayedComponents: .hourAndMinute) {
+                PlusLabel("Closest To")
+            }
+            .plusPrompt($plusAsk)
         } header: {
             Text("When a Day Has More Than One")
         } footer: {
@@ -311,6 +319,11 @@ struct ImportView: View {
 
     /// Asks for access if needed, then offers the whole library or an album to confirm.
     private func chooseSource() {
+        // A custom range can be set up and counted, but importing it is part of Plus.
+        if !PlusStore.shared.isUnlocked, !PlusPolicy.importFeatures(period: rangeKind).isEmpty {
+            plusAsk = PlusPolicy.importFeatures(period: rangeKind)
+            return
+        }
         isAccessDenied = false
         Task {
             do {
@@ -478,6 +491,11 @@ struct ImportView: View {
             return Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: .now) ?? .now
         } set: { date in
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+            // Part of Plus: without it, the time stays at its default and asks.
+            guard PlusStore.shared.isUnlocked else {
+                plusAsk = [.importPreferredTime]
+                return
+            }
             preferredMinutes = (parts.hour ?? 14) * 60 + (parts.minute ?? 0)
         }
     }
