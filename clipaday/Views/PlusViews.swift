@@ -70,7 +70,7 @@ struct PlusMark: View {
     }
 }
 
-/// A label with the Plus mark after it.
+/// A label with the Plus mark before it.
 struct PlusLabel: View {
     let title: LocalizedStringKey
 
@@ -78,8 +78,8 @@ struct PlusLabel: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Text(title)
             PlusMark()
+            Text(title)
         }
     }
 }
@@ -270,6 +270,10 @@ struct PlusSettingsSection: View {
     var body: some View {
         let store = PlusStore.shared
         Section {
+            if store.isUnlocked {
+                Label("Thank you for supporting Clipaday!", systemImage: "heart.fill")
+                    .foregroundStyle(.tint)
+            }
             NavigationLink {
                 PlusView()
             } label: {
@@ -292,3 +296,4 @@ struct PlusSettingsSection: View {
         }
     }
 }
+

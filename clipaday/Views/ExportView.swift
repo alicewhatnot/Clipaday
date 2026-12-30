@@ -566,8 +566,8 @@ struct ExportView: View {
                 } label: {
                     Label {
                         HStack(spacing: 5) {
-                            Text("Music")
                             if plusFeaturesInUse.contains(.ownSongTempo) { PlusMark() }
+                            Text("Music")
                         }
                     } icon: {
                         Image(systemName: "music.note")
@@ -823,8 +823,8 @@ struct ExportView: View {
                         .frame(width: 28)
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
-                            Text(title).foregroundStyle(.primary)
                             if usesPlus(side) { PlusMark() }
+                            Text(title).foregroundStyle(.primary)
                         }
                         Text(bookendSummary(side))
                             .font(.footnote)
