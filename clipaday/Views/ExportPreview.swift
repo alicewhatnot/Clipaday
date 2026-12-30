@@ -113,6 +113,10 @@ struct PreviewBookends: Sendable {
             let firstClip = Task { await Self.prepare(first, clipLength: clipLength, clipSound: clipSound) }
             await startLoop()
             if let opening = bookends.opening {
+                // A shortened Opening has black before it.
+                if opening.startFrame > 0 {
+                    await playBlack(until: Double(opening.startFrame) / Double(ExportSettings.framesPerSecond))
+                }
                 await play(opening, volume: bookends.volumes[.opening] ?? 0, until: bookends.cuts[0])
             } else if bookends.cuts[0] > 0 {
                 await playBlack(until: bookends.cuts[0])

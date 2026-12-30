@@ -17,6 +17,9 @@ public struct TrackLayout: Hashable, Sendable {
     /// Time after the last clip before the End line.
     public var endPadding: Double
     public var isOpeningOn = false
+    /// The Opening's own length, used when it isn't joined to 0:00.
+    public var openingLength: Double = 0
+    public var isOpeningJoined = true
     public var isEndingOn = false
     /// The Ending's own length, used when it isn't joined to the End line.
     public var endingLength: Double = 0
@@ -36,10 +39,33 @@ public struct TrackLayout: Hashable, Sendable {
     /// Shorter than this, an Opening or Ending is hidden (its settings stay).
     public static let hiddenBelow = 0.0005
 
-    /// The Opening, from 0:00 to the start of Days. Nil when it's off, or hidden because
-    /// Days start at 0:00.
+    /// How long the Opening shows: from 0:00 while joined, otherwise its own length, cut
+    /// short if Days have been moved into it.
+    public var openingShownLength: Double {
+        guard isOpeningOn else { return 0 }
+        return isOpeningJoined ? clipsStart : min(max(0, openingLength), clipsStart)
+    }
+
+    /// The Opening, straight before Days, from 0:00 unless shortened (black before it).
+    /// Nil when it's off, or hidden because Days start at 0:00.
     public var openingRange: ClosedRange<Double>? {
-        isOpeningOn && clipsStart > Self.hiddenBelow ? 0...clipsStart : nil
+        let length = openingShownLength
+        return length > Self.hiddenBelow ? (clipsStart - length)...clipsStart : nil
+    }
+
+    /// Moves the Opening's left edge. It can't pass 0:00: reaching it joins them again.
+    /// Returns true when the drag tried to go past 0:00, for a haptic.
+    @discardableResult
+    public mutating func setOpeningEdge(_ time: Double, snap: Double = 0) -> Bool {
+        let length = clipsStart - time
+        if length >= clipsStart - snap {
+            isOpeningJoined = true
+            openingLength = clipsStart
+            return time < -0.0005
+        }
+        isOpeningJoined = false
+        openingLength = max(0.1, length)
+        return false
     }
 
     /// How long the Ending shows: to the End line while joined, otherwise its own length,
@@ -117,6 +143,8 @@ public struct TrackLayout: Hashable, Sendable {
         )
         isOpeningOn = music.opening.isOn
         isEndingOn = music.ending.isOn
+        openingLength = music.openingLength
+        isOpeningJoined = music.isOpeningJoined
         endingLength = music.endingLength
         isEndingJoined = music.isEndingJoined
         if music.loopsSong, let duration = music.song?.duration {
@@ -253,6 +281,8 @@ public struct TrackLayout: Hashable, Sendable {
         music.endPadding = endPadding
         music.endingLength = endingLength
         music.isEndingJoined = isEndingJoined
+        music.openingLength = openingLength
+        music.isOpeningJoined = isOpeningJoined
     }
 }
 

@@ -235,7 +235,7 @@ nonisolated enum ExportComposer {
     struct Result: Sendable {
         var opening: BookendPlan?
         var ending: BookendPlan?
-        /// Black frames before Days when there's no Opening.
+        /// Black frames at the start: before Days with no Opening, or before a shortened one.
         var leadFrames: Int
         /// Black frames after Days (and the Ending) to the End line.
         var tailFrames: Int
@@ -276,10 +276,13 @@ nonisolated enum ExportComposer {
         }
 
         if let range = layout.openingRange {
-            result.opening = plan(.opening, settings: music.opening, startFrame: 0, frames: timeline.leadFrames, segment: range.upperBound)
-            if result.opening != nil { result.leadFrames = 0 }
+            // A shortened Opening starts later, black before it.
+            let start = min(timeline.leadFrames, max(0, Int((range.lowerBound * fps).rounded())))
+            let length = range.upperBound - range.lowerBound
+            result.opening = plan(.opening, settings: music.opening, startFrame: start, frames: timeline.leadFrames - start, segment: length)
+            if result.opening != nil { result.leadFrames = start }
             if music.song != nil, music.opening.fadesMusic {
-                result.musicFadeIn = music.opening.fade.duration(bpm: bpm, segment: range.upperBound)
+                result.musicFadeIn = music.opening.fade.duration(bpm: bpm, segment: length)
             }
         }
         if layout.endingRange != nil {

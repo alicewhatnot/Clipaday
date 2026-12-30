@@ -36,7 +36,7 @@ struct BookendEditorView: View {
     /// Its length on the timeline, or nil while it's hidden.
     private var length: Double? {
         switch side {
-        case .opening: layout.openingRange.map { $0.upperBound }
+        case .opening: layout.openingRange.map { $0.upperBound - $0.lowerBound }
         case .ending: layout.endingRange.map { $0.upperBound - $0.lowerBound }
         }
     }
@@ -146,7 +146,7 @@ struct BookendEditorView: View {
             Button("Change on the Timeline", action: onOpenTimeline)
         } footer: {
             Text(side == .opening
-                 ? "The Opening fills the time before Days. Move Days on the Timeline to change it."
+                 ? "The Opening runs from 0:00 to the first clip. Drag its edge on the Timeline to make it shorter."
                  : "The Ending runs from the last clip to the End line. Drag its edge on the Timeline to make it shorter.")
         }
     }

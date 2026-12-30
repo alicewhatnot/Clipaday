@@ -112,6 +112,10 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// The space turning the Opening on added before Days, taken away again when it's
     /// turned off. 0 when it filled space that was already there.
     public var openingAddedSpace: Double = 0
+    /// The Opening's own length, used once it's shortened away from 0:00.
+    public var openingLength: Double = 0
+    /// While true the Opening fills from 0:00 to Days, and moving Days resizes it.
+    public var isOpeningJoined = true
     /// The Ending's own length, used once it's shortened away from the End line.
     public var endingLength: Double = 0
     /// While true the Ending reaches the End line, and moving the line resizes it.
@@ -158,7 +162,7 @@ public struct MusicSettings: Hashable, Codable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
-        case opening, ending, openingIsDefaultLength, openingAddedSpace, endingLength, isEndingJoined, endingIsDefaultLength, endingAddedSpace
+        case opening, ending, openingIsDefaultLength, openingAddedSpace, openingLength, isOpeningJoined, endingLength, isEndingJoined, endingIsDefaultLength, endingAddedSpace
         case songFadeIn, songFadeOut, loopsSong, loopFade, clipsInSeconds
     }
 
@@ -214,6 +218,8 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         ending = try container.decodeIfPresent(Bookend.self, forKey: .ending) ?? Bookend(side: .ending)
         openingIsDefaultLength = try container.decodeIfPresent(Bool.self, forKey: .openingIsDefaultLength) ?? false
         openingAddedSpace = try container.decodeIfPresent(Double.self, forKey: .openingAddedSpace) ?? 0
+        openingLength = try container.decodeIfPresent(Double.self, forKey: .openingLength) ?? 0
+        isOpeningJoined = try container.decodeIfPresent(Bool.self, forKey: .isOpeningJoined) ?? true
         endingLength = try container.decodeIfPresent(Double.self, forKey: .endingLength) ?? 0
         isEndingJoined = try container.decodeIfPresent(Bool.self, forKey: .isEndingJoined) ?? true
         endingIsDefaultLength = try container.decodeIfPresent(Bool.self, forKey: .endingIsDefaultLength) ?? false
@@ -302,6 +308,7 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     public mutating func setOpening(_ isOn: Bool, clipLength: Double) {
         guard isOn != opening.isOn else { return }
         opening.isOn = isOn
+        isOpeningJoined = true
         if isOn {
             if clipsStart < 0.0005 {
                 let space = Self.openingClips * clipLength

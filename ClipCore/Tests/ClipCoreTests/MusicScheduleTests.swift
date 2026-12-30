@@ -135,3 +135,53 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(settings.segmentCacheKey(mediaPath: "a", kind: .photo) == ExportSettings(clipLength: 1, ratio: .standard4x3).segmentCacheKey(mediaPath: "a", kind: .photo), "no date, no change")
     }
 }
+
+@Suite struct OpeningEdgeTests {
+    private func layout(clipsStart: Double = 4) -> TrackLayout {
+        var layout = TrackLayout(clipsStart: clipsStart, songOffset: 0, clipsDuration: 10, songDuration: nil)
+        layout.isOpeningOn = true
+        return layout
+    }
+
+    @Test func joinedItFillsFromZero() {
+        #expect(layout().openingRange == 0...4)
+    }
+
+    @Test func shorteningLeavesBlackAtTheStart() {
+        var layout = layout()
+        let blocked = layout.setOpeningEdge(1.5)
+        #expect(!blocked)
+        #expect(!layout.isOpeningJoined)
+        #expect(layout.openingRange == 1.5...4)
+        // Days moving right keep its length, so the gap at the front grows.
+        layout.clipsStart = 6
+        #expect(layout.openingRange == 3.5...6)
+        // Days moving into it cut it short.
+        layout.clipsStart = 2
+        #expect(layout.openingRange == 0...2)
+    }
+
+    @Test func draggingBackToZeroJoinsAgain() {
+        var layout = layout()
+        layout.setOpeningEdge(2)
+        let blocked = layout.setOpeningEdge(-0.5)
+        #expect(blocked, "past 0:00 is blocked")
+        #expect(layout.isOpeningJoined && layout.openingRange == 0...4)
+        layout.setOpeningEdge(2)
+        layout.setOpeningEdge(0.05, snap: 0.1)
+        #expect(layout.isOpeningJoined, "within the snap it joins")
+    }
+
+    @Test func itsSavedAndTurningItOnJoinsIt() throws {
+        var music = MusicSettings()
+        music.setOpening(true, clipLength: 1)
+        var layout = TrackLayout(music: music, clipLength: 1, clipCount: 5)
+        layout.setOpeningEdge(1)
+        layout.apply(to: &music)
+        let again = try JSONDecoder().decode(MusicSettings.self, from: JSONEncoder().encode(music))
+        #expect(!again.isOpeningJoined && abs(again.openingLength - 3) < 0.0001)
+        music.setOpening(false, clipLength: 1)
+        music.setOpening(true, clipLength: 1)
+        #expect(music.isOpeningJoined)
+    }
+}

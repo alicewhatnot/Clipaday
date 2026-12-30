@@ -968,6 +968,11 @@ struct ExportView: View {
         if defaults.bool(forKey: "noSong"), music.song != nil { music.removeSong() }
         // `-opening YES` / `-ending YES` turn them on; `-openingText "Hi"` sets its text.
         if defaults.bool(forKey: "opening") { setBookend(.opening, on: true) }
+        // `-openingLength 1.5` shortens the Opening away from 0:00; `0` joins it again.
+        if let length = defaults.object(forKey: "openingLength") as? String, let seconds = Double(length) {
+            music.openingLength = seconds
+            music.isOpeningJoined = seconds <= 0
+        }
         if defaults.bool(forKey: "ending") { setBookend(.ending, on: true) }
         if let text = defaults.string(forKey: "openingText") {
             music.opening.showsText = true

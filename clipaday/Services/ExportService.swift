@@ -158,10 +158,12 @@ nonisolated enum ExportService {
         var notes: [String] = []
         var clipSounds: [SoundMix.Clip] = composed.bookendSounds
         let volumes = SoundLevel.exportVolumes(clips: items.map { ($0.hasAudio, $0.sound) }, clipSound: sound.clipSound)
+        // Black first (before Days, or before a shortened Opening), then the Opening.
+        if composed.leadFrames > 0 {
+            segments.append(try await blackSegment(frames: composed.leadFrames, settings: settings))
+        }
         if let opening = composed.opening {
             segments.append(try await bookendSegment(opening, settings: settings, notes: &notes))
-        } else if composed.leadFrames > 0 {
-            segments.append(try await blackSegment(frames: composed.leadFrames, settings: settings))
         }
         for (index, item) in items.enumerated() {
             try Task.checkCancellation()

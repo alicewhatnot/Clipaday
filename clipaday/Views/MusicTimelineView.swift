@@ -47,7 +47,7 @@ struct MusicTimelineView: View {
     /// The End line's handle: a flag on the ruler, just after the line.
     static let endFlagWidth: CGFloat = 36
 
-    private enum Mode { case scrub, scroll, clips, song, endLine, endingEdge }
+    private enum Mode { case scrub, scroll, clips, song, endLine, endingEdge, openingEdge }
 
     private struct Drag {
         let mode: Mode
@@ -124,16 +124,16 @@ struct MusicTimelineView: View {
         // The empty parts of the video, before Days and after them where there's no
         // Opening or Ending: the page's background, so they read as empty.
         let blackAfterStart = layout.endingRange?.upperBound ?? layout.clipsEnd
-        for range in [0...(layout.openingRange == nil ? layout.clipsStart : 0), blackAfterStart...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
+        for range in [0...(layout.openingRange?.lowerBound ?? layout.clipsStart), blackAfterStart...layout.videoDuration] where range.upperBound - range.lowerBound > 0.0001 {
             let left = x(range.lowerBound, width: width)
             let rect = CGRect(x: left, y: clipsTop, width: x(range.upperBound, width: width) - left, height: Self.clipsHeight)
             context.fill(Path(roundedRect: rect, cornerRadius: 6), with: .color(theme.canvas))
         }
         if let opening = layout.openingRange {
-            drawBookend(in: &context, range: opening, title: "Opening", top: clipsTop, width: width, hasHandle: false)
+            drawBookend(in: &context, range: opening, side: .opening, top: clipsTop, width: width)
         }
         if let ending = layout.endingRange {
-            drawBookend(in: &context, range: ending, title: "Ending", top: clipsTop, width: width, hasHandle: true)
+            drawBookend(in: &context, range: ending, side: .ending, top: clipsTop, width: width)
         }
 
         // The clips as one block, with a mark at each cut.
@@ -194,8 +194,12 @@ struct MusicTimelineView: View {
     }
 
     /// The Opening or Ending on the Days track: a lighter, striped bar with its name, so
-    /// it isn't told apart by colour alone. The Ending has a grip on its right edge.
-    private func drawBookend(in context: inout GraphicsContext, range: ClosedRange<Double>, title: LocalizedStringKey, top: CGFloat, width: CGFloat, hasHandle: Bool) {
+    /// it isn't told apart by colour alone. Each has a grip on its outer edge (the
+    /// Opening's left, the Ending's right) to shorten it.
+    private func drawBookend(in context: inout GraphicsContext, range: ClosedRange<Double>, side: BookendSide, top: CGFloat, width: CGFloat) {
+        let title: LocalizedStringKey = side == .opening ? "Opening" : "Ending"
+        // The label sits a little away from the grip.
+        let nudge: CGFloat = side == .opening ? 5 : -5
         let left = x(range.lowerBound, width: width)
         let right = x(range.upperBound, width: width)
         guard right > -10, left < width + 10 else { return }
@@ -217,19 +221,17 @@ struct MusicTimelineView: View {
         let label = context.resolve(Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.primary))
         let visibleLeft = max(rect.minX, 0)
         let visibleRight = min(rect.maxX, width)
-        if label.measure(in: CGSize(width: 200, height: 20)).width + (hasHandle ? 18 : 8) <= visibleRight - visibleLeft {
-            context.draw(label, at: CGPoint(x: (visibleLeft + visibleRight) / 2 - (hasHandle ? 5 : 0), y: rect.midY))
-        } else if visibleRight - visibleLeft >= (hasHandle ? 30 : 20) {
+        if label.measure(in: CGSize(width: 200, height: 20)).width + 18 <= visibleRight - visibleLeft {
+            context.draw(label, at: CGPoint(x: (visibleLeft + visibleRight) / 2 + nudge, y: rect.midY))
+        } else if visibleRight - visibleLeft >= 30 {
             // Too narrow for its name: its symbol, as on the export screen's row.
             context.draw(
-                Text(Image(systemName: hasHandle ? "photo.badge.checkmark" : "text.below.photo")).font(.caption2).foregroundStyle(.primary),
-                at: CGPoint(x: (visibleLeft + visibleRight) / 2 - (hasHandle ? 5 : 0), y: rect.midY)
+                Text(Image(systemName: side == .ending ? "photo.badge.checkmark" : "text.below.photo")).font(.caption2).foregroundStyle(.primary),
+                at: CGPoint(x: (visibleLeft + visibleRight) / 2 + nudge, y: rect.midY)
             )
         }
-        if hasHandle {
-            let grip = CGRect(x: rect.maxX - 9, y: rect.midY - 10, width: 5, height: 20)
-            context.fill(Path(roundedRect: grip, cornerRadius: 2.5), with: .color(theme.accentColor))
-        }
+        let grip = CGRect(x: side == .opening ? rect.minX + 4 : rect.maxX - 9, y: rect.midY - 10, width: 5, height: 20)
+        context.fill(Path(roundedRect: grip, cornerRadius: 2.5), with: .color(theme.accentColor))
     }
 
     private func drawRuler(in context: inout GraphicsContext, width: CGFloat, pointsPerSecond: Double) {
@@ -406,6 +408,26 @@ struct MusicTimelineView: View {
                     }
                     isBlocked = blocked
                     layout.apply(to: &music)
+                case .openingEdge:
+                    guard abs(value.translation.width) > 2 else { return }
+                    var layout = layout
+                    var target = time(atX: value.location.x, width: width)
+                    var snap: Double?
+                    // Whole beats before Days, as the Ending snaps to beats after them.
+                    if let beat = TrackLayout.beatSnapped(layout.clipsStart - target, bpm: music.effectiveBPM, tolerance: beatTolerance(pointsPerSecond)), beat > 0 {
+                        snap = layout.clipsStart - beat
+                        target = layout.clipsStart - beat
+                    }
+                    let blocked = layout.setOpeningEdge(target, snap: 10 / pointsPerSecond)
+                    if blocked {
+                        // It can't pass 0:00: a light tap.
+                        if !isBlocked { blockCount += 1 }
+                        snapTarget = nil
+                    } else {
+                        noteSnap(snap)
+                    }
+                    isBlocked = blocked
+                    layout.apply(to: &music)
                 }
             }
             .onEnded { value in
@@ -439,6 +461,12 @@ struct MusicTimelineView: View {
                         onCommit(0)
                     } else if drag.mode == .endingEdge {
                         onOpenBookend(.ending)
+                    }
+                case .openingEdge:
+                    if abs(value.translation.width) > 2 {
+                        onCommit(0)
+                    } else {
+                        onOpenBookend(.opening)
                     }
                 case .song where abs(value.translation.width) <= 3:
                     // A tap on the song opens the Music editor.
@@ -537,6 +565,12 @@ struct MusicTimelineView: View {
            abs(point.x - x(ending.upperBound, width: width)) <= 16 {
             return .endingEdge
         }
+        // The Opening's grip, unless it's so narrow that Days' own edge is right there.
+        if point.y >= clipsTop, point.y < songTop, let opening = layout.openingRange,
+           abs(point.x - x(opening.lowerBound, width: width)) <= 16,
+           x(opening.upperBound, width: width) - x(opening.lowerBound, width: width) > 24 {
+            return .openingEdge
+        }
         if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.clipsEnd {
             return .clips
         }
@@ -585,9 +619,15 @@ struct MusicTimelineView: View {
             Color.clear
                 .accessibilityElement()
                 .accessibilityLabel("Opening")
-                .accessibilityValue(Self.spoken(layout.clipsStart))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityHint("Opens the Opening's settings. Move Days to change its length.")
+                .accessibilityValue(String(localized: "\(Self.spoken(layout.openingShownLength)) long"))
+                .accessibilityHint("Swipe up or down to change its length. Double-tap for its settings.")
+                .accessibilityAdjustableAction { direction in
+                    guard let opening = layout.openingRange else { return }
+                    var layout = layout
+                    layout.setOpeningEdge(opening.lowerBound + (direction == .increment ? -0.1 : 0.1))
+                    layout.apply(to: &music)
+                    onCommit(0)
+                }
                 .accessibilityAction { onOpenBookend(.opening) }
         }
         Color.clear
