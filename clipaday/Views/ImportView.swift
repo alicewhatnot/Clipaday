@@ -198,6 +198,10 @@ struct ImportView: View {
 
             LabeledContent(rangeDescription, value: dayCountText(autoRange.dayCount))
 
+            // Here as well as in Settings, so it's plain that late-night photos can count
+            // as the day before.
+            DayStartPicker()
+
             Button("Import from Library…", systemImage: "photo.stack") { chooseSource() }
                 .disabled(isWorking)
         } header: {
@@ -205,7 +209,7 @@ struct ImportView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 DateTakenNote()
-                Text("Finds one photo or video for each empty day, up to today. Days that already have a clip aren't changed.")
+                Text("Finds one photo or video for each empty day, up to today. Days that already have a clip aren't changed. Day Starts At lets a photo taken after midnight count as the day before; it's the same setting as in Settings.")
                 if isAccessDenied {
                     Button("Allow Photo Access in Settings") {
                         if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }

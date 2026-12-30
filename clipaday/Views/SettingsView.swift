@@ -36,11 +36,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Picker("Day Starts At", selection: $dayStartMinutes) {
-                        ForEach(AppSettings.dayStartChoices, id: \.self) { minutes in
-                            Text(dayStartTitle(minutes)).tag(minutes)
-                        }
-                    }
+                    DayStartPicker()
                 } header: {
                     Text("Days")
                 } footer: {
@@ -158,11 +154,7 @@ struct SettingsView: View {
         }
     }
 
-    private func dayStartTitle(_ minutes: Int) -> String {
-        guard minutes > 0 else { return String(localized: "Midnight") }
-        let date = Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: .now) ?? .now
-        return date.formatted(date: .omitted, time: .shortened)
-    }
+    private func dayStartTitle(_ minutes: Int) -> String { DayStartPicker.title(minutes) }
 
     /// Bridges the stored minutes to the `Date` a DatePicker needs. Only the
     /// hour and minute are used, so today's date is an arbitrary anchor.
