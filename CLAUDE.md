@@ -247,7 +247,7 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [x] Test on iOS 18: run on an iPhone 16 Pro simulator with iOS 18.6 (home, Settings, Import, Export with a full export, the day page). The photo access prompt couldn't be answered from the command line there.
 
 **App Store requirements**
-- [ ] App icon. The asset catalog has none, and the store rejects an app without one. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
+- [x] App icon: `clipaday/clipaday.icon` (Icon Composer), set by `ASSETCATALOG_COMPILER_APPICON_NAME = clipaday`; Xcode makes the flat images for iOS 18 from it. Edit it in Icon Composer rather than exporting sizes. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
 - [x] App name: Clipaday, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
 - [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use, and that no data is collected.
 - [ ] Privacy policy page and its URL: nothing collected, everything stays on the device or in the user's own iCloud.
