@@ -24,6 +24,10 @@ enum BackgroundWork {
 /// Shown under the progress of an import or export.
 struct BackgroundWorkHint: View {
     var body: some View {
-        Text("You can switch to another app while this runs, but don't close Clip a Day. If you're away for long, iOS pauses it until you come back.")
+        if #available(iOS 26, *) {
+            Text("You can switch to another app while this runs: it carries on in the background. If it's stopped, it picks up where it left off.")
+        } else {
+            Text("You can switch to another app while this runs, but don't close Clip a Day. If you're away for long, iOS pauses it until you come back.")
+        }
     }
 }

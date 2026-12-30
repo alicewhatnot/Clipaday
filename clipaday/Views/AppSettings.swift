@@ -46,8 +46,11 @@ enum AppSettings {
     static let exportDraft = "exportDraft"
     /// `ExportRange.Kind` raw value: the period last used.
     static let exportPeriod = "exportPeriod"
-    /// `DayKey` strings: the period's start, and a custom period's end, while an export is
-    /// being set up. Cleared once it's exported, so the next one starts at the default.
+    /// True while an export is running, and after one that was stopped other than by the
+    /// user (iOS ending it, the app closing, an error), so Export offers to carry on.
+    static let exportUnfinished = "exportUnfinished"
+    /// `DayKey` strings: the period's start, and a custom period's end. Kept after
+    /// exporting, like every export setting, until Reset to Defaults.
     static let exportStartDay = "exportStartDay"
     static let exportCustomEndDay = "exportCustomEndDay"
     /// The Timeline's Simple or Advanced mode. A preference, so it's kept after exporting.

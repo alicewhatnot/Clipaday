@@ -3,6 +3,7 @@ import ClipCore
 import CoreImage
 import CryptoKit
 import os
+import Synchronization
 import SwiftUI
 
 /// One day's clip, as the exporter needs it. Built on the main actor from an `Entry`.
@@ -118,6 +119,9 @@ extension ExportService {
 /// re-exporting after a small change only renders what changed. The segments are then
 /// joined. Originals are only read.
 nonisolated enum ExportService {
+    /// Set by `ExportBackgroundTask` while the app is in the background without GPU
+    /// access, so frames are drawn on the CPU.
+    static let rendersOnCPU = Mutex(false)
     enum ExportError: LocalizedError {
         case nothingToExport
         case unreadable(DayKey)
@@ -640,6 +644,13 @@ private nonisolated final class SegmentWriter {
     private let adaptor: AVAssetWriterInputPixelBufferAdaptor
     private let size: (width: Int, height: Int)
     private static let context = CIContext(options: [.outputColorSpace: CGColorSpace(name: CGColorSpace.itur_709)!])
+    /// iOS doesn't let an app use the GPU in the background without a special grant, so
+    /// an export carrying on there renders on the CPU instead: slower, but it keeps going.
+    private static let cpuContext = CIContext(options: [
+        .outputColorSpace: CGColorSpace(name: CGColorSpace.itur_709)!,
+        .useSoftwareRenderer: true,
+    ])
+
 
     init(url: URL, ratio: ExportRatio) throws {
         size = ratio.renderSize
@@ -673,7 +684,8 @@ private nonisolated final class SegmentWriter {
             CVPixelBufferPoolCreatePixelBuffer(nil, pool, &buffer)
         }
         guard let buffer else { throw ExportService.ExportError.writerFailed("No frame buffer.") }
-        Self.context.render(image, to: buffer, bounds: CGRect(x: 0, y: 0, width: size.width, height: size.height), colorSpace: CGColorSpace(name: CGColorSpace.itur_709))
+        let context = ExportService.rendersOnCPU.withLock { $0 } ? Self.cpuContext : Self.context
+        context.render(image, to: buffer, bounds: CGRect(x: 0, y: 0, width: size.width, height: size.height), colorSpace: CGColorSpace(name: CGColorSpace.itur_709))
         return buffer
     }
 

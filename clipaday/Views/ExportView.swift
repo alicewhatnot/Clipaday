@@ -71,6 +71,7 @@ struct ExportView: View {
     @State private var isPreviewLarge = UserDefaults.standard.bool(forKey: "exportPreviewLarge")
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
+    @AppStorage(AppSettings.exportUnfinished) private var isExportUnfinished = false
     @State private var playback = PreviewPlayback()
     @AppStorage(AppSettings.timestampYear) private var showsYear = true
     @AppStorage(AppSettings.timestampMonth) private var showsMonth = true
@@ -383,14 +384,16 @@ struct ExportView: View {
                         startExport()
                     }
                 } label: {
-                    Label("Export Video", systemImage: "film.stack")
+                    Label(isExportUnfinished ? "Carry On Exporting" : "Export Video", systemImage: "film.stack")
                         .font(.headline)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 6)
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(items.isEmpty)
-                Text("Everything here is saved as you go, so you can leave and finish later.")
+                Text(isExportUnfinished
+                     ? "Your last export didn't finish. The clips it rendered are kept, so it carries on from there."
+                     : "Everything here is saved as you go, so you can leave and finish later.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -401,7 +404,11 @@ struct ExportView: View {
                 HStack {
                     BackgroundWorkHint().font(.footnote).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Cancel", role: .cancel) { exportTask?.cancel() }
+                    Button("Cancel", role: .cancel) {
+                        // Stopped on purpose, so there's nothing to carry on with.
+                        isExportUnfinished = false
+                        exportTask?.cancel()
+                    }
                 }
             case .finished(let url):
                 ForEach(exportNotes, id: \.self) { note in
@@ -915,13 +922,27 @@ struct ExportView: View {
         let sound = soundPlan
         savedToPhotos = false
         phase = .exporting(0)
-        let endBackgroundWork = BackgroundWork.begin("Export")
+        // Stays set if the export is stopped other than by the user, so Export offers to
+        // carry on; the clips rendered so far are cached, so it picks up from there.
+        isExportUnfinished = true
+        var background: ExportBackgroundTask?
+        background = ExportBackgroundTask(
+            title: String(localized: "Exporting your video"),
+            subtitle: rangeText
+        ) {
+            // iOS ended the background time: stop, keeping what's rendered.
+            exportTask?.cancel()
+        }
         exportTask = Task {
-            defer { endBackgroundWork() }
+            var succeeded = false
+            defer { background?.end(success: succeeded) }
             do {
                 let output = try await ExportService.export(items, settings: settings, sound: sound) { progress in
                     if case .exporting = phase { phase = .exporting(progress) }
+                    background?.update(progress)
                 }
+                succeeded = true
+                isExportUnfinished = false
                 exportNotes = output.notes
                 phase = .finished(output.url)
             } catch is CancellationError {
