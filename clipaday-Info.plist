@@ -6,14 +6,23 @@
 	<array>
 		<string>$(PRODUCT_BUNDLE_IDENTIFIER).export.*</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>fb2623166801524228</string>
+			</array>
+		</dict>
+	</array>
 	<key>FBSDKAutoLogMetaDataEnabled</key>
 	<false/>
 	<key>FBSDKAutoLogProductImprovementEnabled</key>
 	<false/>
 	<key>FacebookAppID</key>
-	<string></string>
+	<string>2623166801524228</string>
 	<key>FacebookClientToken</key>
-	<string></string>
+	<string>63b9514f5de70a0cdfba844af1165062</string>
 	<key>FacebookDisplayName</key>
 	<string>$(INFOPLIST_KEY_CFBundleDisplayName)</string>
 	<key>UIBackgroundModes</key>
