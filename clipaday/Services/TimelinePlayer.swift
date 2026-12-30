@@ -68,13 +68,7 @@ final class TimelinePlayer {
                 sourceRange: (window.start, min(window.duration, length))
             ))
         }
-        var placement: MusicPlacement?
-        if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            placement = MusicPlacement(
-                url: url, offset: music.songOffset, volume: Float(music.musicSound.effective),
-                fadeIn: composed.musicFadeIn, fadeOut: composed.musicFadeOut
-            )
-        }
+        let placement = MusicPlacement(music: music, composed: composed)
         let totalFrames = composed.totalFrames
         let total = CMTime(value: CMTimeValue(totalFrames), timescale: CMTimeScale(ExportSettings.framesPerSecond))
         guard let (composition, mix) = try? await SoundMix.build(clips: clips, music: placement, duration: total),

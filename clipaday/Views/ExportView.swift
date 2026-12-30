@@ -703,12 +703,7 @@ struct ExportView: View {
     private var soundPlan: SoundPlan {
         let composed = ExportComposer.compose(music: music, clipLength: settings.clipLength, items: items, day: range.start)
         var plan = SoundPlan(clipsStart: music.clipsStart, clipSound: music.clipSound, endPadding: music.endPadding, composed: composed)
-        if let song = music.song, let url = try? MusicLibrary.url(for: song) {
-            plan.music = MusicPlacement(
-                url: url, offset: music.songOffset, volume: Float(music.musicSound.effective),
-                fadeIn: composed.musicFadeIn, fadeOut: composed.musicFadeOut
-            )
-        }
+        plan.music = MusicPlacement(music: music, composed: composed)
         return plan
     }
 
@@ -856,6 +851,7 @@ struct ExportView: View {
     /// Testing aids:
     /// - `-clipLength 2.5` sets the slider; `-exportStart yyyy-MM-dd` starts the period there.
     /// - `-importSong /path/to/file` adds that song; `-songBPM 120` sets its tempo.
+    /// - `-builtInSong Rock` uses a built-in song; `-loopSong YES` loops the song.
     /// - `-openEditor music|shape|date|opening|ending|timeline` opens an editor
     ///   (`-openMusic YES` is the same as `-openEditor timeline` with a song).
     /// - `-runExport YES` starts the export as soon as the screen opens.
@@ -875,6 +871,15 @@ struct ExportView: View {
             if bpm > 0 { music.bpm = bpm; music.tempoChanged(from: nil) }
             clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
         }
+        // `-builtInSong Rock` uses that built-in song; `-loopSong YES` loops it.
+        if let name = defaults.string(forKey: "builtInSong"),
+           let builtIn = MusicLibrary.builtInSongs.first(where: { $0.name == name }) {
+            music.setSong(builtIn.song)
+            clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+        }
+        if defaults.bool(forKey: "loopSong") { music.loopsSong = true }
+        // `-noSong YES` starts without a song, to see the song list.
+        if defaults.bool(forKey: "noSong"), music.song != nil { music.removeSong() }
         // `-opening YES` / `-ending YES` turn them on; `-openingText "Hi"` sets its text.
         if defaults.bool(forKey: "opening") { setBookend(.opening, on: true) }
         if defaults.bool(forKey: "ending") { setBookend(.ending, on: true) }

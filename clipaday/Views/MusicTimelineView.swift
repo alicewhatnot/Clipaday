@@ -283,7 +283,7 @@ struct MusicTimelineView: View {
             return
         }
         let songStart = x(layout.songOffset, width: width)
-        let songEnd = x(layout.songOffset + songDuration, width: width)
+        let songEnd = x(layout.songEnd ?? layout.songOffset + songDuration, width: width)
         let songRect = CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: Self.songHeight)
         context.fill(Path(roundedRect: songRect, cornerRadius: 6), with: .color(.secondary.opacity(0.18)))
 
@@ -306,7 +306,7 @@ struct MusicTimelineView: View {
         let middle = top + Self.songHeight / 2
         while columnX < min(width, songEnd) {
             let videoTime = viewport.start + Double(columnX) / pointsPerSecond
-            let songTime = videoTime - layout.songOffset
+            let songTime = layout.songTime(at: videoTime)
             let amplitude = CGFloat(waveform.peak(from: songTime, to: songTime + secondsPerColumn))
             let barHeight = max(1, amplitude * (Self.songHeight - 10))
             // The cut-off start, and anything past the video's end, isn't heard.
@@ -347,7 +347,8 @@ struct MusicTimelineView: View {
                     let snap = TrackLayout.daysSnap(
                         start, songOffset: music.songOffset, bpm: hasSong ? music.effectiveBPM : nil,
                         waveform: hasSong ? waveform : nil, isOpeningOn: music.opening.isOn,
-                        tolerance: beatTolerance(pointsPerSecond), zeroTolerance: 10 / pointsPerSecond
+                        tolerance: beatTolerance(pointsPerSecond), zeroTolerance: 10 / pointsPerSecond,
+                        loopPeriod: layout.songLoopPeriod
                     )
                     noteSnap(snap)
                     music.clipsStart = snap ?? start
@@ -369,8 +370,12 @@ struct MusicTimelineView: View {
                     // Lands on the end of Days, the song's end (to finish with the music),
                     // or a whole number of beats after Days.
                     var snap: Double? = target - layout.clipsEnd <= tolerance ? layout.clipsEnd : nil
-                    if let songEnd = layout.songDuration.map({ $0 + layout.songOffset }),
-                       songEnd > layout.clipsEnd, abs(target - songEnd) <= tolerance {
+                    // With looping, the end of whichever repeat is nearest.
+                    var songEnd = layout.songDuration.map { $0 + layout.songOffset }
+                    if let end = songEnd, let period = layout.songLoopPeriod, target > end {
+                        songEnd = end + ((target - end) / period).rounded() * period
+                    }
+                    if let songEnd, songEnd > layout.clipsEnd, abs(target - songEnd) <= tolerance {
                         snap = songEnd
                     } else if snap == nil, let beat = TrackLayout.beatSnapped(target - layout.clipsEnd, bpm: music.effectiveBPM, tolerance: beatTolerance(pointsPerSecond)) {
                         snap = layout.clipsEnd + beat
@@ -535,8 +540,8 @@ struct MusicTimelineView: View {
         if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.clipsEnd {
             return .clips
         }
-        if point.y >= songTop, let songDuration = layout.songDuration,
-           time >= layout.songOffset, time <= layout.songOffset + songDuration {
+        if point.y >= songTop, let songEnd = layout.songEnd,
+           time >= layout.songOffset, time <= songEnd {
             return .song
         }
         return .scroll
@@ -726,8 +731,8 @@ struct TimelineOverview: View {
             context.stroke(Path(rect.insetBy(dx: 0.5, dy: 0.5)), with: .color(theme.accentColor), lineWidth: 1)
         }
         // The whole song underneath, stronger where it's heard.
-        if let songDuration = layout.songDuration {
-            let songRect = CGRect(x: x(layout.songOffset), y: half + 2, width: x(layout.songOffset + songDuration) - x(layout.songOffset), height: half - 6)
+        if let songEnd = layout.songEnd {
+            let songRect = CGRect(x: x(layout.songOffset), y: half + 2, width: x(songEnd) - x(layout.songOffset), height: half - 6)
             context.fill(Path(songRect), with: .color(.primary.opacity(0.18)))
         }
         if let music = layout.musicRange {

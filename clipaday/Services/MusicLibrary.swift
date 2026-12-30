@@ -29,9 +29,25 @@ nonisolated enum MusicLibrary {
         return folder
     }
 
+    /// A built-in song's file is in the app; the user's own is the app's copy.
     static func url(for song: Song) throws -> URL {
-        try folder().appendingPathComponent(song.path)
+        if song.isBuiltIn {
+            guard let url = Bundle.main.url(forResource: song.path, withExtension: nil) else { throw ImportError.unreadable }
+            return url
+        }
+        return try folder().appendingPathComponent(song.path)
     }
+
+    /// The songs that come with the app, from `BuiltInSongs.json` beside their files.
+    static let builtInSongs: [BuiltInSong] = {
+        guard let url = Bundle.main.url(forResource: "BuiltInSongs", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let songs = try? JSONDecoder().decode([BuiltInSong].self, from: data) else {
+            log.error("Built-in songs couldn't be read")
+            return []
+        }
+        return songs
+    }()
 
     /// Copies a file chosen in the Files picker into the app and reads its details. The
     /// original is only read. Throws `ImportError` for files that can't be used.
@@ -95,7 +111,8 @@ nonisolated enum MusicLibrary {
     }
 
     static func remove(_ song: Song) {
-        guard let url = try? url(for: song) else { return }
+        // Built-in songs belong to the app.
+        guard !song.isBuiltIn, let url = try? url(for: song) else { return }
         try? FileManager.default.removeItem(at: url)
     }
 

@@ -1,0 +1,62 @@
+[
+  {
+    "name": "Groove",
+    "file": "groove.m4a",
+    "bpm": 103,
+    "duration": 55.922333
+  },
+  {
+    "name": "Lofi",
+    "file": "lofi.m4a",
+    "bpm": 80,
+    "duration": 123.0
+  },
+  {
+    "name": "Orchestra",
+    "file": "orchestra.m4a",
+    "bpm": 150,
+    "duration": 128.0
+  },
+  {
+    "name": "Piano",
+    "file": "piano.m4a",
+    "bpm": 85,
+    "duration": 170.136576
+  },
+  {
+    "name": "Rock",
+    "file": "rock.m4a",
+    "bpm": 95,
+    "duration": 40.421043
+  },
+  {
+    "name": "Senses",
+    "file": "senses.m4a",
+    "bpm": 118,
+    "duration": 64.889229
+  },
+  {
+    "name": "Synth",
+    "file": "synth.m4a",
+    "bpm": 117,
+    "duration": 32.820522
+  },
+  {
+    "name": "Techno",
+    "file": "techno.m4a",
+    "bpm": 124,
+    "duration": 139.35483
+  },
+  {
+    "name": "Trap",
+    "file": "trap.m4a",
+    "bpm": 128,
+    "duration": 37.5
+  },
+  {
+    "name": "Upbeat",
+    "file": "upbeat.m4a",
+    "bpm": 112,
+    "duration": 34.285714
+  }
+]

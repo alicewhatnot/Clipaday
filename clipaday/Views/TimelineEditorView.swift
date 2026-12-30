@@ -42,6 +42,9 @@ struct TimelineEditorView: View {
                     Text("Every clip lasts this many beats.")
                 }
             }
+            if music.song != nil {
+                loopSection
+            }
             soundLevelsSection
         }
         // Pinned above the form, like the export preview, so the timeline stays in view.
@@ -187,10 +190,17 @@ struct TimelineEditorView: View {
                 // Only when it reads differently: a song a fraction of a second short of
                 // the video isn't worth a note.
                 if let end = layout.musicEndsEarly, RulerScale.label(end, step: 1) != RulerScale.label(layout.videoDuration, step: 1) {
-                    if end < layout.clipsEnd {
-                        Text("Music ends at \(RulerScale.label(end, step: 1)). Your video is \(RulerScale.label(layout.videoDuration, step: 1)) long, so the clips will carry on without it.")
-                    } else {
-                        Text("Music ends at \(RulerScale.label(end, step: 1)), before the video ends at \(RulerScale.label(layout.videoDuration, step: 1)).")
+                    HStack(alignment: .center, spacing: 12) {
+                        if end < layout.clipsEnd {
+                            Text("Music ends at \(RulerScale.label(end, step: 1)). Your video is \(RulerScale.label(layout.videoDuration, step: 1)) long, so the clips will carry on without it.")
+                        } else {
+                            Text("Music ends at \(RulerScale.label(end, step: 1)), before the video ends at \(RulerScale.label(layout.videoDuration, step: 1)).")
+                        }
+                        Spacer(minLength: 0)
+                        Button("Loop Music", systemImage: "repeat") { music.loopsSong = true }
+                            .buttonStyle(.bordered)
+                            .font(.caption.weight(.medium))
+                            .fixedSize()
                     }
                 }
             }
@@ -245,7 +255,7 @@ struct TimelineEditorView: View {
         var target = player.time
         if music.song != nil, let snap = TrackLayout.daysSnap(
             target, songOffset: music.songOffset, bpm: music.effectiveBPM, waveform: waveform,
-            isOpeningOn: false, tolerance: 0.08, zeroTolerance: 0
+            isOpeningOn: false, tolerance: 0.08, zeroTolerance: 0, loopPeriod: layout.songLoopPeriod
         ) {
             target = snap
             snapCount += 1
@@ -260,6 +270,29 @@ struct TimelineEditorView: View {
         if !player.isPlaying, !viewport.contains(music.clipsStart) {
             withAnimation(.snappy) { viewport.scroll(toStart: music.clipsStart - viewport.visibleDuration * 0.1) }
         }
+    }
+
+    // MARK: - Looping
+
+    /// Repeats the song to the End line, so it covers the Opening, Days and Ending, with
+    /// an optional fade between repeats.
+    private var loopSection: some View {
+        Section {
+            Toggle("Loop Music", isOn: $music.loopsSong)
+            if music.loopsSong {
+                Picker("Fade Between Loops", selection: $music.loopFade) {
+                    ForEach(MusicSettings.songFadeChoices(bpm: music.effectiveBPM), id: \.self) { option in
+                        Text(BookendEditorView.title(option)).tag(option)
+                    }
+                }
+            }
+        } footer: {
+            Text(music.song?.isBuiltIn == true
+                 ? "Repeats the song until the video ends. Built-in songs are made to loop, so they need no fade."
+                 : "Repeats the song until the video ends. A short fade smooths the join if the song wasn't made to loop.")
+        }
+        .sensoryFeedback(.selection, trigger: music.loopsSong)
+        .sensoryFeedback(.selection, trigger: music.loopFade)
     }
 
     // MARK: - Sound levels

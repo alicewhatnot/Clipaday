@@ -1,9 +1,11 @@
+import AVFoundation
 import ClipCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The export's song and its tempo, so clips can change on the beat. Opened from the
-/// export screen's Music row; lining the song up happens in the Timeline editor.
+/// The export's song, its tempo (so clips can change on the beat) and its fades. The song
+/// is one of the user's own files or a built-in one, which can be listened to first.
+/// Opened from the export screen's Music row; lining the song up happens in the Timeline.
 struct MusicEditorView: View {
     @Binding var music: MusicSettings
     /// Shared with the export screen's slider; a new tempo moves it onto the beat.
@@ -20,14 +22,26 @@ struct MusicEditorView: View {
     @State private var lengthNotice: String?
     @State private var noticeTask: Task<Void, Never>?
     @FocusState private var isEditingBPM: Bool
+    @State private var isConfirmingRemove = false
+    @State private var preview = SongPreview()
 
     var body: some View {
         Form {
             songSection
-            if music.song != nil {
+            if music.song == nil {
+                builtInSection
+            } else {
                 bpmSection
+                fadeSection
             }
         }
+        .alert("Remove Song?", isPresented: $isConfirmingRemove) {
+            Button("Remove", role: .destructive, action: removeSong)
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("You can choose another song afterwards.")
+        }
+        .onDisappear { preview.stop() }
         .canvasFormBackground()
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.audio]) { result in
             switch result {
@@ -41,7 +55,7 @@ struct MusicEditorView: View {
                 Button("Done") { isEditingBPM = false }
             }
         }
-        .onAppear { bpmText = Self.bpmString(music.bpm) }
+        .onAppear { bpmText = Self.bpmString(music.effectiveBPM) }
         .onChange(of: isEditingBPM) { _, editing in
             if !editing { commitBPM() }
         }
@@ -64,9 +78,7 @@ struct MusicEditorView: View {
                         .monospacedDigit()
                 }
                 .accessibilityElement(children: .combine)
-                Button("Replace Song", systemImage: "arrow.triangle.2.circlepath") { isChoosingFile = true }
-                    .disabled(isImporting)
-                Button("Remove Song", systemImage: "trash", role: .destructive) { removeSong() }
+                Button("Remove Song", systemImage: "trash", role: .destructive) { isConfirmingRemove = true }
                     .disabled(isImporting)
             } else {
                 Button {
@@ -83,7 +95,7 @@ struct MusicEditorView: View {
                 }
             }
         } header: {
-            Text("Song")
+            Text(music.song == nil ? "Your Own Song" : "Song")
         } footer: {
             if let importError {
                 Text(importError)
@@ -107,6 +119,83 @@ struct MusicEditorView: View {
             clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
         } catch {
             importError = error.localizedDescription
+        }
+    }
+
+    // MARK: - Built-in songs
+
+    /// The app's own songs, each with a play button to listen first. Tapping a song uses it.
+    private var builtInSection: some View {
+        Section {
+            ForEach(MusicLibrary.builtInSongs) { builtIn in
+                let isPlaying = preview.playingID == builtIn.id
+                HStack(spacing: 12) {
+                    Button(isPlaying ? "Pause \(builtIn.name)" : "Play \(builtIn.name)",
+                           systemImage: isPlaying ? "pause.circle.fill" : "play.circle.fill") {
+                        preview.toggle(builtIn)
+                    }
+                    .labelStyle(.iconOnly)
+                    .font(.title2)
+                    .foregroundStyle(.tint)
+                    .contentTransition(.symbolEffect(.replace))
+                    .buttonStyle(.borderless)
+                    Button {
+                        chooseBuiltIn(builtIn)
+                    } label: {
+                        HStack {
+                            Text(builtIn.name).foregroundStyle(.primary)
+                            Spacer()
+                            Text("\(Self.bpmString(builtIn.bpm)) BPM")
+                                .foregroundStyle(.secondary)
+                                .monospacedDigit()
+                            Image(systemName: "plus.circle")
+                                .foregroundStyle(.tint)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityLabel("Use \(builtIn.name), \(Self.bpmString(builtIn.bpm)) BPM")
+                }
+            }
+        } header: {
+            Text("Built-in Songs")
+        } footer: {
+            Text("Tap play to listen, or tap a song to use it. Built-in songs are made to loop, so they can cover a video of any length.")
+        }
+        .sensoryFeedback(.selection, trigger: preview.playingID)
+    }
+
+    private func chooseBuiltIn(_ builtIn: BuiltInSong) {
+        preview.stop()
+        if let old = music.song { MusicLibrary.remove(old) }
+        music.setSong(builtIn.song)
+        bpmText = Self.bpmString(builtIn.bpm)
+        bpmError = nil
+        applyTempoChange(to: music.effectiveBPM)
+    }
+
+    // MARK: - Fades
+
+    /// How the song fades in where it starts and out where it stops: in beats with a
+    /// tempo, seconds without.
+    private var fadeSection: some View {
+        Section {
+            fadePicker("Fade In", selection: $music.songFadeIn)
+            fadePicker("Fade Out", selection: $music.songFadeOut)
+        } header: {
+            Text("Fades")
+        } footer: {
+            Text("The music fades in where it starts and out where it stops.")
+        }
+        .sensoryFeedback(.selection, trigger: music.songFadeIn)
+        .sensoryFeedback(.selection, trigger: music.songFadeOut)
+    }
+
+    private func fadePicker(_ title: LocalizedStringKey, selection: Binding<FadeOption>) -> some View {
+        Picker(title, selection: selection) {
+            ForEach(MusicSettings.songFadeChoices(bpm: music.effectiveBPM), id: \.self) { option in
+                Text(BookendEditorView.title(option)).tag(option)
+            }
         }
     }
 
@@ -135,6 +224,9 @@ struct MusicEditorView: View {
                     .focused($isEditingBPM)
                     .onSubmit(commitBPM)
                     .accessibilityLabel("Beats per minute")
+                    // A built-in song's tempo is known, so it's shown but can't be changed.
+                    .disabled(music.song?.isBuiltIn == true)
+                    .foregroundStyle(music.song?.isBuiltIn == true ? .secondary : .primary)
             }
         } header: {
             Text("Tempo")
@@ -143,6 +235,8 @@ struct MusicEditorView: View {
                 Text(bpmError)
             } else if let lengthNotice {
                 Text(lengthNotice).transition(.opacity)
+            } else if music.song?.isBuiltIn == true {
+                Text("Built-in songs come with their tempo, so clips change in time with the music.")
             } else if music.effectiveBPM != nil {
                 Text("Clips change in time with the music.")
             } else {
@@ -155,11 +249,13 @@ struct MusicEditorView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("BPM is beats per minute, the speed of the song. Add it and your clips can change in time with the music.")
                 .fixedSize(horizontal: false, vertical: true)
-            Button("Look up this song's BPM", systemImage: "magnifyingglass") {
-                isShowingBPMHelp = false
-                lookUpBPM()
+            if music.song?.isBuiltIn != true {
+                Button("Look up this song's BPM", systemImage: "magnifyingglass") {
+                    isShowingBPMHelp = false
+                    lookUpBPM()
+                }
+                .disabled(music.song == nil)
             }
-            .disabled(music.song == nil)
         }
         .padding()
         .frame(idealWidth: 300)
@@ -226,5 +322,40 @@ struct MusicEditorView: View {
 
     private static func bpmString(_ bpm: Double?) -> String {
         bpm?.formatted(.number.precision(.fractionLength(0...2)).grouping(.never)) ?? ""
+    }
+}
+
+/// Plays a built-in song so it can be heard before it's chosen. One at a time.
+@MainActor @Observable
+final class SongPreview {
+    private(set) var playingID: String?
+    @ObservationIgnored private let player = AVPlayer()
+    @ObservationIgnored private var endObserver: NSObjectProtocol?
+
+    init() {
+        endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: .main) { [weak self] note in
+            MainActor.assumeIsolated {
+                guard let self, (note.object as? AVPlayerItem) === self.player.currentItem else { return }
+                self.playingID = nil
+            }
+        }
+    }
+
+    func toggle(_ song: BuiltInSong) {
+        if playingID == song.id {
+            stop()
+            return
+        }
+        guard let url = try? MusicLibrary.url(for: song.song) else { return }
+        // Listening is something the user started, so it plays with the silent switch on.
+        AudioSessionService.useForPlayback()
+        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        player.play()
+        playingID = song.id
+    }
+
+    func stop() {
+        player.pause()
+        playingID = nil
     }
 }

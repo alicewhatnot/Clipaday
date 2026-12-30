@@ -58,6 +58,26 @@ nonisolated struct MusicPlacement: Sendable {
     /// Seconds it fades in from 0:00, and out to the End line, with the Opening and Ending.
     var fadeIn: Double = 0
     var fadeOut: Double = 0
+    /// Its own fades, in where it starts and out where it stops.
+    var songFadeIn: Double = 0
+    var songFadeOut: Double = 0
+    /// Repeats to the End line, each repeat fading into the next over `crossfade` seconds.
+    var loops = false
+    var crossfade: Double = 0
+}
+
+extension MusicPlacement {
+    /// The export's song as placed, faded and looped, or nil without one. The export, its
+    /// preview and the Timeline all use this, so they sound the same.
+    init?(music: MusicSettings, composed: ExportComposer.Result) {
+        guard let song = music.song, let url = try? MusicLibrary.url(for: song) else { return nil }
+        self.init(
+            url: url, offset: music.songOffset, volume: Float(music.musicSound.effective),
+            fadeIn: composed.musicFadeIn, fadeOut: composed.musicFadeOut,
+            songFadeIn: music.songFadeInSeconds, songFadeOut: music.songFadeOutSeconds,
+            loops: music.loopsSong, crossfade: music.loopFadeSeconds
+        )
+    }
 }
 
 /// The date drawn on a clip: an optional year line, then the day (with its month if on).

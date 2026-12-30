@@ -170,38 +170,56 @@ nonisolated enum SoundMix {
             parameters.append(input)
         }
 
-        if let music, music.volume > 0, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-            let asset = AVURLAsset(url: music.url)
-            if let source = try await asset.loadTracks(withMediaType: .audio).first {
-                let songLength = try await asset.load(.duration)
-                let offset = CMTime(seconds: music.offset, preferredTimescale: 48_000)
-                // A negative offset cuts off the song's start; a positive one starts it later.
-                let songStart = offset < .zero ? CMTime.zero - offset : .zero
-                let at = offset < .zero ? CMTime.zero : offset
-                let available = songLength - songStart
-                let room = duration - at
-                let length = CMTimeMinimum(available, room)
-                if length > .zero {
-                    try track.insertTimeRange(CMTimeRange(start: songStart, duration: length), of: source, at: at)
-                }
-                let input = AVMutableAudioMixInputParameters(track: track)
-                input.setVolume(music.volume, at: .zero)
-                // With the Opening's or Ending's picture, when the user chose to.
-                if music.fadeIn > 0 {
-                    input.setVolumeRamp(fromStartVolume: 0, toEndVolume: music.volume, timeRange: CMTimeRange(start: .zero, duration: CMTime(seconds: music.fadeIn, preferredTimescale: 48_000)))
-                }
-                if music.fadeOut > 0 {
-                    let fade = CMTime(seconds: music.fadeOut, preferredTimescale: 48_000)
-                    input.setVolumeRamp(fromStartVolume: music.volume, toEndVolume: 0, timeRange: CMTimeRange(start: duration - fade, duration: fade))
-                }
-                parameters.append(input)
-            }
+        if let music, music.volume > 0 {
+            parameters += try await insertMusic(music, into: composition, duration: duration, keeping: &sources)
         }
 
         let mix = AVMutableAudioMix()
         mix.inputParameters = parameters
         withExtendedLifetime(sources) {}
         return (composition, mix)
+    }
+
+    /// The song, once or repeated to the End line (`MusicSchedule`), with its level set by
+    /// ramps that follow every fade. Repeats that overlap alternate between two tracks, so
+    /// each fades on its own.
+    private static func insertMusic(_ music: MusicPlacement, into composition: AVMutableComposition, duration: CMTime, keeping sources: inout [AVURLAsset]) async throws -> [AVMutableAudioMixInputParameters] {
+        let asset = AVURLAsset(url: music.url)
+        sources.append(asset)
+        guard let source = try await asset.loadTracks(withMediaType: .audio).first else { return [] }
+        let songLength = try await asset.load(.duration).seconds
+        let schedule = MusicSchedule(
+            offset: music.offset, songLength: songLength, loops: music.loops, crossfade: music.crossfade,
+            duration: duration.seconds, volume: Double(music.volume),
+            songFadeIn: music.songFadeIn, songFadeOut: music.songFadeOut,
+            bookendFadeIn: music.fadeIn, bookendFadeOut: music.fadeOut
+        )
+        func time(_ seconds: Double) -> CMTime { CMTime(seconds: seconds, preferredTimescale: 48_000) }
+
+        let trackCount = (schedule.segments.map(\.track).max() ?? 0) + 1
+        var tracks: [AVMutableCompositionTrack] = []
+        for _ in 0..<trackCount {
+            guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { return [] }
+            tracks.append(track)
+        }
+        let inputs = tracks.map { AVMutableAudioMixInputParameters(track: $0) }
+        for (index, input) in inputs.enumerated() {
+            let first = schedule.segments.first { $0.track == index }
+            input.setVolume(first.map { Float(schedule.gain(at: $0.at, in: $0)) } ?? 0, at: .zero)
+        }
+        for segment in schedule.segments {
+            let range = CMTimeRange(start: time(segment.sourceStart), duration: time(segment.length))
+            try tracks[segment.track].insertTimeRange(range, of: source, at: time(segment.at))
+            let points = schedule.breakpoints(in: segment)
+            for (from, to) in zip(points, points.dropFirst()) {
+                inputs[segment.track].setVolumeRamp(
+                    fromStartVolume: Float(schedule.gain(at: from, in: segment)),
+                    toEndVolume: Float(schedule.gain(at: to, in: segment)),
+                    timeRange: CMTimeRange(start: time(from), end: time(to))
+                )
+            }
+        }
+        return inputs
     }
 
     /// The mix as one AAC file, encoded once, so cuts never fall on an encoder boundary.
