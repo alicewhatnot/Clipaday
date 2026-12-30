@@ -8,6 +8,12 @@ nonisolated enum AudioSessionService {
         set(.ambient, options: [])
     }
 
+    /// For a day's clip, which the user opened to watch: heard even with the silent switch
+    /// on, but mixed with music already playing rather than stopping it.
+    static func useForDayClip() {
+        set(.playback, options: [.mixWithOthers])
+    }
+
     /// For playback the user started, like the music timeline: plays even with the
     /// silent switch on, as a media player does.
     static func useForPlayback() {

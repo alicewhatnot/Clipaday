@@ -79,11 +79,11 @@ Do not add third-party dependencies without asking.
 - Auto Import and the day picker (`DayPhotoPicker`) read the library (`NSPhotoLibraryUsageDescription`), asked for only when used. With limited access they see only the shared photos and say so. Choose Photos still uses `PhotosPicker`, which needs no access.
 - Saving to the camera roll only needs add-only access.
 - Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
-- A day's clip plays through the `.ambient` audio session (mixes with other audio, follows the silent switch); playback the user starts, like the music timeline, uses `.playback` (`AudioSessionService`).
+- A day's clip with sound plays it straight away through `.playback` with `.mixWithOthers` (`AudioSessionService.useForDayClip`), so it's heard with the silent switch on without stopping the user's music; through `.ambient` it was silent until the volume was touched. Other autoplay (the export preview without a song) uses `.ambient`; playback the user starts, like the music timeline, uses `.playback`.
 - `PHLivePhotoView` can only mute, so a Live Photo with sound plays its paired movie in an `AVPlayer` on the day page.
 - `hasAudio` is only set from a file that could be read: `MediaInspector.hasAudio` gives nil for an unreadable file (moving into iCloud, downloading), so it's checked again later. Never record false for a read error, or the clip loses its sound and controls for good. A clip with no sound track says "No sound was recorded with this clip" on its day page.
 - A clip's sound is its first enabled audio track (`ClipSoundTrack`). iPhone videos can carry a disabled spatial-audio copy; mixing every track would play the sound twice.
-- Touching a day's sound control (unmuting or dragging the volume) switches to `.playback`, so the user hears the clip with the silent switch on; autoplay stays `.ambient`.
+- Touching a day's sound control (unmuting or dragging the volume) switches to plain `.playback`.
 
 ### Gestures
 - The month grid isn't a scroll view: its days are plain buttons under a swipe gesture, so nothing cancels a day's tap when the finger moves. `TapIntent` (ClipCore) does: the grid's drag starts at touch-down, a touch that moves more than 10 points is a swipe and opens nothing, and a touch within 0.35 s of the month changing only stops it. Days in scroll views (the gallery) rely on the scroll view, which already cancels taps.

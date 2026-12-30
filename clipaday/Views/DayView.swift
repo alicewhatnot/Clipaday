@@ -595,7 +595,8 @@ private struct EntryView: View {
                 entry.hasAudio = hasAudio
                 saveSound()
             }
-            if entry.hasAudio == true { AudioSessionService.useForAutoplay() }
+            // Heard straight away, silent switch or not, without stopping the user's music.
+            if entry.hasAudio == true { AudioSessionService.useForDayClip() }
             switch entry.kind {
             case .livePhoto:
                 guard let path = entry.pairedVideoPath else { throw PhotoLibraryService.SaveError.missingPairedVideo }
