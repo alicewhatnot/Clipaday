@@ -163,7 +163,7 @@ struct SimpleTimelineView: View {
         let songStart = x(layout.songOffset)
         let songEnd = x(layout.songEnd ?? layout.songOffset)
         context.fill(
-            Path(roundedRect: CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: stripHeight), cornerRadius: stripHeight / 2),
+            Path(roundedRect: CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: stripHeight), cornerRadius: 8),
             with: .color(.secondary.opacity(0.15))
         )
         guard let waveform else {
