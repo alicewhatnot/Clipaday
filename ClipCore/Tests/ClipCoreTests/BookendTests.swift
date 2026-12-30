@@ -377,3 +377,29 @@ private func layout(_ music: MusicSettings, clipLength: Double = 1, count: Int =
         #expect(!music.ending.showsText)
     }
 }
+
+@Suite struct TextChoiceSurvivesTurningOffAndOnTests {
+    let week = ExportRange(from: DayKey("2027-01-12")!, to: DayKey("2027-01-18")!)
+
+    @Test func endingTextTurnedOffStaysOff() {
+        var music = MusicSettings()
+        music.setEnding(true)
+        music.ending.showsText = false
+        music.ending.isShowsTextEdited = true
+        music.setEnding(false)
+        music.setEnding(true)
+        #expect(!music.ending.showsText)
+    }
+
+    @Test func openingTextTurnedOffStaysOff() {
+        var music = MusicSettings()
+        music.setOpening(true, clipLength: 1)
+        music.opening.applyOpeningDefaults(for: .week, range: week)
+        music.opening.showsText = false
+        music.opening.isShowsTextEdited = true
+        music.setOpening(false, clipLength: 1)
+        music.setOpening(true, clipLength: 1)
+        music.opening.applyOpeningDefaults(for: .week, range: week)
+        #expect(!music.opening.showsText)
+    }
+}
