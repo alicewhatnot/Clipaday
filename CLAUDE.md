@@ -84,6 +84,9 @@ Do not add third-party dependencies without asking.
 - A clip's sound is its first enabled audio track (`ClipSoundTrack`). iPhone videos can carry a disabled spatial-audio copy; mixing every track would play the sound twice.
 - Touching a day's sound control (unmuting or dragging the volume) switches to `.playback`, so the user hears the clip with the silent switch on; autoplay stays `.ambient`.
 
+### Gestures
+- The month grid isn't a scroll view: its days are plain buttons under a swipe gesture, so nothing cancels a day's tap when the finger moves. `TapIntent` (ClipCore) does: the grid's drag starts at touch-down, a touch that moves more than 10 points is a swipe and opens nothing, and a touch within 0.35 s of the month changing only stops it. Days in scroll views (the gallery) rely on the scroll view, which already cancels taps.
+
 ### Import
 - Chosen photos are placed by their own metadata (EXIF `DateTimeOriginal` with its offset, or the QuickTime creation date), so the day is the one they were taken on, wherever that was.
 - Auto Import finds candidates by the library's `creationDate`, which has no time zone, so it works out the day in the phone's current time zone.

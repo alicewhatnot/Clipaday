@@ -24,6 +24,9 @@ struct CalendarView: View {
     @State private var openDay: DayKey?
     /// Which way the grid slides when the month changes.
     @State private var isMovingForward = true
+    /// Keeps a swipe across the grid, or a touch that stops a month sliding in, from
+    /// opening the day under the finger.
+    @State private var tapIntent = TapIntent()
     /// Clips as a gallery of squares instead of the calendar. Remembered.
     @AppStorage(AppSettings.showsGallery) private var isShowingGallery = false
     private let router = AppRouter.shared
@@ -238,13 +241,24 @@ struct CalendarView: View {
             // Swiping the grid changes month. Only the grid: on the whole page it also
             // caught flicks of the month strip, cutting them short after one month.
             .contentShape(.rect)
-            // Simultaneous so taps on days still work.
+            // Simultaneous so taps on days still work. It starts at touch-down to see
+            // whether the finger moves, which cancels the day's tap (the grid isn't a
+            // scroll view, which would do that itself); only a long sideways drag turns
+            // the month.
             .simultaneousGesture(
-                DragGesture(minimumDistance: 30).onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
-                    showMonth(byAdding: dx < 0 ? 1 : -1)
-                }
+                DragGesture(minimumDistance: 0)
+                    .onChanged { value in
+                        tapIntent.touch(
+                            startX: value.startLocation.x, startY: value.startLocation.y,
+                            dx: value.translation.width, dy: value.translation.height
+                        )
+                    }
+                    .onEnded { value in
+                        tapIntent.touchEnded()
+                        let dx = value.translation.width
+                        guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                        showMonth(byAdding: dx < 0 ? 1 : -1)
+                    }
             )
 
             calendarOptions
@@ -252,6 +266,8 @@ struct CalendarView: View {
             ProgressPanel(today: today, filledDays: entriesByDay.keys)
                 .padding(.top, 8)
         }
+        // Here rather than on the grid, which is a new view for each month.
+        .onChange(of: month) { tapIntent.pageChanged() }
     }
 
 
@@ -377,7 +393,10 @@ struct CalendarView: View {
     private func dayCell(_ day: DayKey) -> some View {
         let entry = entriesByDay[day]
         let isFuture = day > today
-        Button { openDay = day } label: {
+        Button {
+            guard tapIntent.allowsTap() else { return }
+            openDay = day
+        } label: {
             DayCell(
                 day: day,
                 entry: entry,
