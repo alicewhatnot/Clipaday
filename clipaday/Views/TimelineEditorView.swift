@@ -205,18 +205,9 @@ struct TimelineEditorView: View {
                     zoom(by: factor)
                 }
 
-                // The tip, then the button under it, half the width so the panel stays compact.
+                // Just the button, half the width so the panel stays compact. (The hint that
+                // sat above it was removed: the export screen's Timeline row explains it.)
                 VStack(spacing: 8) {
-                    Text(music.song == nil
-                         ? "Moves Days to start where the playhead is. Drag the End line on the ruler to choose where the video finishes."
-                         : (music.effectiveBPM == nil
-                            ? "Start Days on a strong beat. Drag the End line on the ruler to choose where the video finishes."
-                            : "Start Days on a strong beat and the rest will follow it. Drag the End line to choose where the video finishes."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .fixedSize(horizontal: false, vertical: true)
-
                     Button {
                         startClipsHere()
                     } label: {
