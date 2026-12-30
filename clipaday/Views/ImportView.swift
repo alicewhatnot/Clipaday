@@ -38,6 +38,7 @@ struct ImportView: View {
     @State private var isAccessDenied = false
     /// Albums to offer, once access is granted; the source sheet shows while set.
     @State private var sourceChoice: SourceChoice?
+    @State private var isConfirmingStop = false
     @State private var errorMessage: String?
 
     private var service: ImportService { ImportService(context: modelContext) }
@@ -71,7 +72,20 @@ struct ImportView: View {
                         .disabled(isWorking || pendingBatch != nil)
                 }
             }
-            .interactiveDismissDisabled(isWorking || pendingBatch != nil)
+            // Swiping away mid-import asks first; while a batch waits on its own
+            // confirmation, that alert is already on screen.
+            .confirmsDismissal(when: isWorking || pendingBatch != nil) {
+                if isWorking { isConfirmingStop = true }
+            }
+            .alert("Stop Importing?", isPresented: $isConfirmingStop) {
+                Button("Stop and Close", role: .destructive) {
+                    work?.cancel()
+                    dismiss()
+                }
+                Button("Keep Importing", role: .cancel) {}
+            } message: {
+                Text("Clips already added stay. The rest aren't imported.")
+            }
             // A light tick for each choice: the range, and reordering the media types.
             .sensoryFeedback(.selection, trigger: rangeKind)
             .sensoryFeedback(.selection, trigger: priorityRaw)

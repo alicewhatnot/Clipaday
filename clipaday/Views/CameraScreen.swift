@@ -17,6 +17,7 @@ struct CameraScreen: View {
     @State private var isCapturing = false
     @State private var mode: LivePhotoCaptureService.Mode = .livePhoto
     @State private var recordingStartedAt: Date?
+    @State private var isConfirmingClose = false
     @State private var errorMessage: String?
 
     var body: some View {
@@ -28,7 +29,10 @@ struct CameraScreen: View {
 
             VStack {
                 HStack {
-                    Button("Close", systemImage: "xmark") { dismiss() }
+                    // Closing mid-recording asks first, so a clip isn't lost by accident.
+                    Button("Close", systemImage: "xmark") {
+                        if isRecording { isConfirmingClose = true } else { dismiss() }
+                    }
                         .labelStyle(.iconOnly)
                         .font(.title3.weight(.semibold))
                         .foregroundStyle(.white)
@@ -74,6 +78,13 @@ struct CameraScreen: View {
             }
         }
         .onDisappear { camera.stop() }
+        .alert("Stop Recording?", isPresented: $isConfirmingClose) {
+            // Stopping saves the clip, then closes the camera as a finished recording does.
+            Button("Save Clip and Close") { camera.stopRecording() }
+            Button("Keep Recording", role: .cancel) {}
+        } message: {
+            Text("You're recording a clip. Stopping now saves it.")
+        }
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),

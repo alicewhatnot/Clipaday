@@ -38,6 +38,8 @@ struct ExportView: View {
     @State private var isConfirmingShortExport = false
     /// What everything was when each open editor was opened, so Back can put it back.
     @State private var snapshots: [EditorSnapshot] = []
+    @State private var isConfirmingStop = false
+    @State private var isConfirmingLeave = false
     @State private var isConfirmingDiscard = false
     /// Set when Back restores the clip length, so the restored timeline isn't adjusted
     /// for the change a second time.
@@ -201,8 +203,8 @@ struct ExportView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close") {
-                        exportTask?.cancel()
-                        dismiss()
+                        // Closing mid-export asks first, as the export would stop.
+                        if isExporting { isConfirmingStop = true } else { dismiss() }
                     }
                 }
             }
@@ -277,6 +279,39 @@ struct ExportView: View {
             .task { await runDebugArguments() }
             #endif
         }
+        // Swiping Export away mid-export, or with an editor's changes not yet kept, asks first.
+        .confirmsDismissal(when: isExporting || editorHasChanges) {
+            if isExporting { isConfirmingStop = true } else { isConfirmingLeave = true }
+        }
+        .alert("Stop Exporting?", isPresented: $isConfirmingStop) {
+            Button("Stop and Close", role: .destructive) {
+                exportTask?.cancel()
+                dismiss()
+            }
+            Button("Keep Exporting", role: .cancel) {}
+        } message: {
+            Text("The clips rendered so far are kept, so you can carry on exporting later.")
+        }
+        .alert("Keep Your Changes?", isPresented: $isConfirmingLeave) {
+            Button("Keep Changes") { dismiss() }
+            Button("Discard Changes", role: .destructive) {
+                if let saved = snapshots.first { restore(saved) }
+                dismiss()
+            }
+            Button("Keep Editing", role: .cancel) {}
+        } message: {
+            Text("You're leaving Export with changes that haven't been kept with Done yet.")
+        }
+    }
+
+    private var isExporting: Bool {
+        if case .exporting = phase { true } else { false }
+    }
+
+    /// Whether an open editor has changes not yet kept with Done or undone with Back.
+    private var editorHasChanges: Bool {
+        guard !path.isEmpty, let first = snapshots.first else { return false }
+        return first != snapshot
     }
 
     // MARK: - Preview and Export
@@ -625,6 +660,12 @@ struct ExportView: View {
     /// Back, confirmed: everything goes back to how it was when this editor opened.
     private func discardEditor() {
         guard let saved = snapshots.last else { return }
+        restore(saved)
+        path.removeLast()
+    }
+
+    /// Puts back everything an editor can change, as it was in `saved`.
+    private func restore(_ saved: EditorSnapshot) {
         if saved.clipLength != clipLength {
             isRestoringClipLength = true
             clipLength = saved.clipLength
@@ -638,7 +679,6 @@ struct ExportView: View {
         positionRaw = saved.positionRaw
         styleRaw = saved.styleRaw
         timestampFontRaw = saved.timestampFontRaw
-        path.removeLast()
     }
 
     /// Everything an editor can change.

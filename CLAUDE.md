@@ -21,6 +21,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 
 - Native Apple polish matters. Prefer system components and behaviour.
 - Confirmations are centred alerts, never confirmation dialogs anchored to a button.
+- Never lose work to a swipe or Close: a page with something unsaved or running asks first in a centred alert. Sheets use `confirmsDismissal(when:onAttempt:)` (`DismissGuard.swift`), which blocks the swipe and reports it. Export asks when an export is running or an editor has changes not kept with Done; Import when an import is running; the camera's Close while recording. Work that carries on by itself after its page closes (a day's import, Save to Photos) needs no alert.
 - Give a selection haptic to every control that offers a choice (ranges, sliders, framing, month wheel, view toggle, theme, camera mode).
 - Private by default: no account or server in the iOS version.
 - Exporting original media is always free.
