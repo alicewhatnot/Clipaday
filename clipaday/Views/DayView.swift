@@ -303,6 +303,16 @@ private struct EntryView: View {
 
     var body: some View {
         VStack(spacing: 20) {
+            // At the top, so it's read before anything is changed: this page's settings
+            // aren't just for viewing here.
+            Text(entry.kind == .photo
+                 ? "Changes made here, like rotation, are used in your exported videos."
+                 : "Changes made here, including sound, rotation and the moment, are used in your exported videos.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 400)
+
             // The clip, its controls and its details stay together in the middle of the
             // page, so the details sit under the picture rather than at the bottom.
             VStack(spacing: 8) {
@@ -325,14 +335,6 @@ private struct EntryView: View {
                     momentControl(duration: clipDuration)
                 }
                 details
-                // Says that this page's settings aren't just for viewing here.
-                Text(entry.kind == .photo
-                     ? "Changes made here, like rotation, are used in your exported videos."
-                     : "Changes made here, including sound, rotation and the moment, are used in your exported videos.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: 400)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 12)
