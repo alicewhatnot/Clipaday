@@ -236,7 +236,7 @@ struct ImportView: View {
         } header: {
             Text("When a Day Has More Than One")
         } footer: {
-            Text("Drag to choose which kind is used first. Among those, the one taken closest to this time is used. Applies to Auto Import and Choose Photos.")
+            Text("Drag to choose which kind is used first. Among those, the one taken closest to this time is used, say a lunchtime clip over a late-night one. It only compares the times Photos already knows, so it doesn't slow down importing. Applies to Auto Import and Choose Photos.")
         }
     }
 
