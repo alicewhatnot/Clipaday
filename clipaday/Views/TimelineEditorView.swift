@@ -153,7 +153,9 @@ struct TimelineEditorView: View {
                 }
                 .labelStyle(.iconOnly)
                 .font(.title3)
-                .frame(width: 36, height: 44)
+                .frame(width: 32, height: 44)
+                // Sits close to Play, as its partner, rather than a row's spacing away.
+                .padding(.leading, -10)
                 .disabled(player.isPreparing && player.duration == 0)
                 .accessibilityHint("Plays the video from the start.")
                 VStack(alignment: .leading, spacing: 2) {
