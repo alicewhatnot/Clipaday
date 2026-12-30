@@ -4,7 +4,7 @@
 
 An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
 
-**Status:** Phases 0 and 1 are built and were tested on Viridis on 31 December 2026; what passed is ticked. Open items are the bug fixes from that test (calendar swipes, Fit, clip sound, export settings, music looping, the Timeline and Auto Import's starting day), listed in REVIEW.md with test steps; they need a recheck on the phone. Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (see Running for how to test it).
+**Status:** Phases 0 to 2 are built and tested on Viridis, and on iOS 18.6 in the simulator. Accessibility is done (see "Before release"). What's left before release is the App Store list under "Before release" and the Phase 3 unlock. The shared package is `ClipCore/` (see Running for how to test it).
 
 **Key date:** Phase 0 should be usable by 1 January 2027, so a full year can be collected. If it slips, days are backfilled by importing Live Photos taken with the normal Camera app.
 
@@ -21,6 +21,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 
 - Native Apple polish matters. Prefer system components and behaviour.
 - Confirmations are centred alerts, never confirmation dialogs anchored to a button.
+- Accessibility settings change the app only while they're on: at accessibility text sizes, with Reduce Motion or Increase Contrast. Without them the app looks exactly as designed.
 - Never lose work to a swipe or Close: a page with something unsaved or running asks first in a centred alert. Sheets use `confirmsDismissal(when:onAttempt:)` (`DismissGuard.swift`), which blocks the swipe and reports it. Export asks when an export is running or an editor has changes not kept with Done; Import when an import is running; the camera's Close while recording. Work that carries on by itself after its page closes (a day's import, Save to Photos) needs no alert.
 - Give a selection haptic to every control that offers a choice (ranges, sliders, framing, month wheel, view toggle, theme, camera mode).
 - Private by default: no account or server in the iOS version.
@@ -160,7 +161,7 @@ Do not add third-party dependencies without asking.
 ### Phase 0: usable by 1 January 2027
 - [x] In-app Live Photo capture
 - [x] Import a photo, video or Live Photo
-- [ ] One entry per day in a simple calendar (or a 4-wide gallery of clips, toggled beside the month strip and remembered), with a snapping month strip above it: the centred month is shown, others greyed out, a haptic tick per month, at least five years back
+- [x] One entry per day in a simple calendar (or a 4-wide gallery of clips, toggled beside the month strip and remembered), with a snapping month strip above it: the centred month is shown, others greyed out, a haptic tick per month, at least five years back
 - [x] Home page:
   - Top row: the month wheel, fading out before the calendar/gallery toggle on its right.
   - Calendar: a fixed six-week size, with Incomplete Days and Today under it, then the stats just below: month and year progress bars (how far through the month and year we are, both in the accent) taking two thirds of the width, and a clip count on the right that switches between this year and this month when tapped.
@@ -179,7 +180,7 @@ Do not add third-party dependencies without asking.
 - [x] In-app video recording
 - [x] In-app plain photos: the camera's modes are Live Photo (default), Video, Photo. Photo uses the same photo output with no movie, so switching from Live Photo is instant; the still is HEIC where the camera supports it
 - [x] Settings > Photos > Delete Clips: deletes every clip between two days (default the last seven, today included), or All Clips whatever the date. A centred alert confirms, saying how many in-app clips aren't in Photos and would be lost, and that it reaches other devices through iCloud. Clips from the library stay in Photos
-- [ ] Export ratios:
+- [x] Export ratios:
   - Horizontal: 16:9, 4:3, 3:2, 1:1. Vertical: 9:16, 3:4, 2:3, 1:1.
   - Ratios matching the preference show as "Recommended"; the rest go under "Other shapes" with a neutral note such as "Crops a lot". No red or warning styling.
   - Default to 4:3 for horizontal and 3:4 for vertical.
@@ -192,12 +193,12 @@ Do not add third-party dependencies without asking.
   - Add to One Day: opens `DayPhotoPicker` on the photos taken that day (by the day start, with nearby days around it and times shown), with "Browse All Photos" falling back to the system picker. The day page's Import and Choose from Library use it too.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
   - The summary stays a fixed size, with missing days grouped into runs.
-- [ ] Export screen (`ExportView`, built on `feature/export-flow`; checked in the simulator): one screen with a pinned preview and total length, then Period; Shape and Date on Clips; Timeline (with a line explaining it); Music and Length of Each Clip; Opening and Ending (each a switch and a summary); Reset to Defaults. Export Video is always visible at the bottom: a default export is still two taps from home. Rows open editors. Done keeps the changes and goes back to where the editor was opened from (the export screen, or the Timeline for Music, Opening and Ending). Back goes back without them, after a centred "Discard Changes?" alert if anything changed (a snapshot is taken as each editor opens).
-- [ ] Export preview: plays the Opening, the range's clips and the Ending in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation, date and fades), showing the first clip's first frame while loading. With a song it plays the song too (`SoundMix`, song only; the clips play their own sound) and keeps time by it, so the picture never drifts from the music. With a song it uses `.playback`, as the Timeline does, so the music is heard with the silent switch on; without one it stays `.ambient`. It pauses while an editor is open. Small by default beside the length, with a button to make it large (`PreviewSizeButton`); large, a tap anywhere makes it small. A mute button silences the preview. It starts muted, and opening any editor mutes it again, so Export never plays sound by surprise; unmuting switches to `.playback` so it's heard with the silent switch on
+- [x] Export screen (`ExportView`, built on `feature/export-flow`; checked in the simulator): one screen with a pinned preview and total length, then Period; Shape and Date on Clips; Timeline (with a line explaining it); Music and Length of Each Clip; Opening and Ending (each a switch and a summary); Reset to Defaults. Export Video is always visible at the bottom: a default export is still two taps from home. Rows open editors. Done keeps the changes and goes back to where the editor was opened from (the export screen, or the Timeline for Music, Opening and Ending). Back goes back without them, after a centred "Discard Changes?" alert if anything changed (a snapshot is taken as each editor opens).
+- [x] Export preview: plays the Opening, the range's clips and the Ending in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation, date and fades), showing the first clip's first frame while loading. With a song it plays the song too (`SoundMix`, song only; the clips play their own sound) and keeps time by it, so the picture never drifts from the music. With a song it uses `.playback`, as the Timeline does, so the music is heard with the silent switch on; without one it stays `.ambient`. It pauses while an editor is open. Small by default beside the length, with a button to make it large (`PreviewSizeButton`); large, a tap anywhere makes it small. A mute button silences the preview. It starts muted, and opening any editor mutes it again, so Export never plays sound by surprise; unmuting switches to `.playback` so it's heard with the silent switch on
 - [x] Opening and Ending: see "Opening, Days, Ending and the End line".
 - [x] Timestamp on exports: the year on top (optional, and only with the month on), the date below ("22 Dec" or "22nd December"; "22" or "22nd" with the month off), in any corner, or off, with its style and font in a Style section. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key. Proposed as part of the paid unlock in Phase 3.
-- [ ] Clip sound: videos and Live Photos record and keep their sound, with a mute button and volume slider on the day page, used in previews and exports (built on `feature/clip-sound-and-music`; needs a device test, especially the microphone)
-- [ ] Music (built on `feature/clip-sound-and-music`; checked in the simulator with a test file, needs a device test):
+- [x] Clip sound: videos and Live Photos record and keep their sound, with a mute button and volume slider on the day page, used in previews and exports (built on `feature/clip-sound-and-music`)
+- [x] Music (built on `feature/clip-sound-and-music`):
   - Export > Music opens the Music editor (`MusicEditorView`): song, tempo and fades. Without a song it lists the built-in songs with their BPM and a play/pause button each (`SongPreview`, `.playback`), under Add Your Own Song; tapping one uses it, its BPM shown greyed out. Removing a song asks first in a centred alert. Fade In and Fade Out (`songFadeIn`, `songFadeOut`; beats with a BPM, seconds without) apply where the music starts and stops, combined with the Opening's and Ending's "Fade Music Too". Your own song is chosen with the Files picker and copied into Application Support/Music (`MusicLibrary`), shown by its title and artist (or tidied file name), and can be replaced or removed. Copy-protected and unreadable files get a clear message.
   - An optional BPM (20–300, the user's decimal style) with a "?" popover and a "Look up this song's BPM" search that opens Safari with the user's own search engine (`x-web-search://?query`), or the web search in the default browser if that can't open.
   - Clip length is one stored value (`AppSettings.exportClipLength`) shown by the export screen's and the Timeline's sliders (`ClipLengthControl`). With a BPM it steps in whole beats, "2 beats · 1.04s"; a new tempo moves it to the nearest beat and says so; removing it rounds to a tenth. The exact value is stored.
@@ -213,14 +214,14 @@ Do not add third-party dependencies without asking.
   - Start at Playhead (works while playing), snapping to a strong waveform peak with a light haptic (the song also snaps back to 0:00 when dragged near it); fine placement is by zooming in, Sound Levels for Clips (default 20% with music, 100% without, times each clip's own) and Music, and a neutral note when the song ends before the video.
 
 ### Phase 2: safe to rely on
-- [ ] iCloud backup and sync (built; needs a test across two devices)
-- [ ] iPad layout (built; the calendar fits any screen, and the camera preview follows the iPad's orientation). Macs can run the iPad app but aren't a target.
+- [x] iCloud backup and sync
+- [x] iPad layout (the calendar fits any screen, and the camera preview follows the iPad's orientation). Macs can run the iPad app but aren't a target.
 - [x] Skip the reminder if today is done
 
 ### Before launch: features (planned from 31 December 2026)
-- [ ] Choose the moment (built; needs a device test): see "Moment" under Data model rules.
-- [ ] Exports that survive leaving the app (built; needs a device test, as the simulator has no background task scheduler): on iOS 26 an export is a `BGContinuedProcessingTask` (`ExportBackgroundTask`, identifiers `<bundle id>.export.*` in `clipaday-Info.plist`), so iOS keeps it running in the background with its own progress indicator; earlier iOS, or if it's turned down, gets the usual short burst of extra time. Without the GPU entitlement (not added), frames are drawn on the CPU while the app is in the background (`ExportService.rendersOnCPU`). `AppSettings.exportUnfinished` stays set when an export is stopped other than by the user's Cancel (iOS ending it, the app closing, an error), and Export Video becomes "Carry On Exporting" with a note; rendered segments are cached, so it skips them.
-- [ ] Export cache housekeeping (built; needs a device test): Settings > Storage (`CacheSettingsSection`) shows the space taken by rendered clips, clip sounds and waveforms, Openings and Endings, exported videos and clips fetched from Photos, with a bin on each row to clear just that one, and Clear All, each behind a centred alert. `ExportCache` measures, clears (never while an export runs) and trims at launch: anything unused for 30 days, and unfinished `.partial.` renders after a day (`CachePolicy`). A cache hit goes through `ExportCache.use`, which marks the file as used. Rendered Openings and Endings are named with `bookend-` so they can be told apart. All are in the system Caches folder, which iOS can also purge when space is low.
+- [x] Choose the moment: see "Moment" under Data model rules.
+- [x] Exports that survive leaving the app: on iOS 26 an export is a `BGContinuedProcessingTask` (`ExportBackgroundTask`, identifiers `<bundle id>.export.*` in `clipaday-Info.plist`), so iOS keeps it running in the background with its own progress indicator; earlier iOS, or if it's turned down, gets the usual short burst of extra time. Without the GPU entitlement (not added), frames are drawn on the CPU while the app is in the background (`ExportService.rendersOnCPU`). `AppSettings.exportUnfinished` stays set when an export is stopped other than by the user's Cancel (iOS ending it, the app closing, an error), and Export Video becomes "Carry On Exporting" with a note; rendered segments are cached, so it skips them.
+- [x] Export cache housekeeping: Settings > Storage (`CacheSettingsSection`) shows the space taken by rendered clips, clip sounds and waveforms, Openings and Endings, exported videos and clips fetched from Photos, with a bin on each row to clear just that one, and Clear All, each behind a centred alert. `ExportCache` measures, clears (never while an export runs) and trims at launch: anything unused for 30 days, and unfinished `.partial.` renders after a day (`CachePolicy`). A cache hit goes through `ExportCache.use`, which marks the file as used. Rendered Openings and Endings are named with `bookend-` so they can be told apart. All are in the system Caches folder, which iOS can also purge when space is low.
 
 ### Phase 3: polish and App Store
 - [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Date overlays and themes are already built and may move behind it.
@@ -232,9 +233,9 @@ Do not add third-party dependencies without asking.
 Everything here is needed before the app goes on the store, alongside the Phase 3 unlock.
 
 **Testing**
-- [ ] Test everything built in Phases 0–2 on Viridis and tick it off in the roadmap above.
-- [ ] Test iCloud backup and sync across two devices (see Data loss: no public release before this).
-- [ ] Test on iOS 18 (simulator or device). So far only iOS 26 has been run, and some code takes a different path on 18, such as the bottom button's shape.
+- [x] Test everything built in Phases 0–2 on Viridis and tick it off in the roadmap above.
+- [x] Test iCloud backup and sync across two devices (see Data loss: no public release before this).
+- [x] Test on iOS 18: run on an iPhone 16 Pro simulator with iOS 18.6 (home, Settings, Import, Export with a full export, the day page). The photo access prompt couldn't be answered from the command line there.
 
 **App Store requirements**
 - [ ] App icon. The asset catalog has none, and the store rejects an app without one.
@@ -251,12 +252,12 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [x] Export: the range's date is "Starting", and the range starts on it rather than covering the calendar week, month or year that contains it. A week from a Wednesday runs to the next Tuesday; a month from 15 March runs to 14 April (from 31 January, to the end of February); a year from 15 March 2026 to 14 March 2027. It never runs past today. Until the user picks a day, it starts at the last full period: the previous week's first day, the 1st of last month, or 1 January last year (`ExportRange.defaultStart`).
 
 **Accessibility**
-- [ ] Larger text sizes: the home page sizes the calendar from fixed measurements to fit one screen, so the month header, buttons and stats likely overflow or clip at the largest sizes. Check every screen at accessibility sizes and let the home page scroll or reflow when needed. The biggest gap.
-- [ ] Reduce Motion: only the export preview respects it. The day page should show a still instead of looping clips and Live Photos (play on tap), and the month wheel and calendar transitions should not slide.
-- [ ] VoiceOver: next and previous day actions on the day page, which today is swipe-only. The month swipe already has the arrow buttons.
-- [ ] VoiceOver: mark the gallery's month headings as headings, so users can jump between months.
-- [ ] Contrast: Orchid's white button text fails contrast; give it a darker shade for button text. Check the faded months on the wheel and faded future days, and respond to Increase Contrast.
-- [ ] Onboarding's large icon uses a fixed font size; let it scale with the text size.
+- [x] Larger text sizes: at accessibility sizes the home page and day page scroll (`ScrollsWhen`), the home stats stack, the month wheel grows and onboarding scrolls (`ViewThatFits`). Pinned panels cap their text (Export's preview and bar at xxxLarge, the Timeline panel at the default) so the form keeps its room; the bottom button stops at accessibility1, and day numbers at xxxLarge to fit their squares. Nothing changes below the accessibility sizes.
+- [x] Reduce Motion: the day page opens clips paused on their first frame with a play button, and Live Photos stay still (touch and hold plays them); changing day or month fades instead of sliding. The export preview already respected it.
+- [x] VoiceOver: Next Day and Previous Day actions, and the three-finger scroll, on the day's clip (`daySwipeArea()`).
+- [x] VoiceOver: the gallery's month headings and the calendar's month title are headings.
+- [x] Contrast: with Increase Contrast on, the accent is darkened in light mode (lightened in dark) until it reaches 4.5:1 (`Contrast` in `AppTheme.swift`), which fixes Orchid's white button text; empty days are stronger, and future days, faded days and the other months on the wheel less faint. Unchanged otherwise.
+- [x] Onboarding's icons scale with the text size (`@ScaledMetric`, 56 points at the default).
 
 ### Phase 4: expansion (out of scope for now)
 - [ ] Accounts and a backend
