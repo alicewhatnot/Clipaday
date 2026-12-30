@@ -78,6 +78,7 @@ struct ExportView: View {
     @AppStorage(AppSettings.timestampPosition) private var positionRaw = TimestampSettings.Position.bottomLeft.rawValue
     @AppStorage(AppSettings.timestampStyle) private var styleRaw = TimestampSettings.DateStyle.short.rawValue
     @AppStorage(AppSettings.timestampFont) private var timestampFontRaw = TextFont.system.rawValue
+    @AppStorage(AppSettings.fontForAllText) private var isFontForAllText = false
     /// How long the shortest video or Live Photo in the range moves for, to warn when
     /// the chosen length is longer.
     @State private var shortestDuration: Double?
@@ -882,6 +883,15 @@ struct ExportView: View {
         ratioRaw = ""
         framingRaw = Framing.fill.rawValue
         clipSoundData = Data()
+        // Date on Clips, with its font, is part of the export too.
+        let date = TimestampSettings()
+        showsTimestamp = date.isShown
+        showsYear = date.showsYear
+        showsMonth = date.showsMonth
+        positionRaw = date.position.rawValue
+        styleRaw = date.style.rawValue
+        timestampFontRaw = date.font.rawValue
+        isFontForAllText = false
     }
 
     private func resetResult() {
@@ -1026,6 +1036,8 @@ struct ExportView: View {
             try? await Task.sleep(for: .seconds(1))
             done(editor)
         }
+        // `-resetExport YES` presses Reset to Defaults (after confirming), for testing.
+        if defaults.bool(forKey: "resetExport") { resetToDefaults() }
         if defaults.bool(forKey: "runExport") { startExport() }
     }
     #endif
