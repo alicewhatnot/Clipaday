@@ -158,15 +158,16 @@ struct TimelineEditorView: View {
                 .padding(.leading, -10)
                 .disabled(player.isPreparing && player.duration == 0)
                 .accessibilityHint("Plays the video from the start.")
-                VStack(alignment: .leading, spacing: 2) {
+                // Centred in the space left after the buttons.
+                VStack(spacing: 2) {
                     Text("\(RulerScale.label(player.time, step: 0.1)) / \(RulerScale.label(layout.videoDuration, step: 1))")
                         .font(.subheadline.monospacedDigit())
                     if player.isPreparing {
                         Text("Preparing sound…").font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
-                Spacer()
             }
 
             if isSimple {
