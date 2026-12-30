@@ -160,12 +160,17 @@ nonisolated enum MediaStore {
         try cloudRoot.withLock { $0 } ?? localBaseURL()
     }
 
+    /// Found (and created) once: it's read for every clip on every redraw of the export
+    /// screen, and Application Support isn't removed while the app runs.
     private static func localBaseURL() throws -> URL {
-        try FileManager.default.url(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: true
-        )
+        if let url = localBase { return url }
+        throw CocoaError(.fileNoSuchFile)
     }
+
+    private static let localBase: URL? = try? FileManager.default.url(
+        for: .applicationSupportDirectory,
+        in: .userDomainMask,
+        appropriateFor: nil,
+        create: true
+    )
 }

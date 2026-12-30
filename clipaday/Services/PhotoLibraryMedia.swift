@@ -25,13 +25,18 @@ nonisolated enum PhotoLibraryMedia {
 
     /// The local cache the reference files live in. In Caches: iOS may clear it when space
     /// is low, and the files are fetched again from Photos when next needed.
+    ///
+    /// Only the path: it's looked up for every clip on every redraw of the export screen,
+    /// so it's worked out once and never touches the disk. Writing a file makes sure the
+    /// folder exists (iOS may have removed it with the rest of Caches).
     static func cacheFolder() throws -> URL {
-        let folder = try FileManager.default
-            .url(for: .cachesDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent(Self.folder, isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let folder = cacheFolderURL else { throw CocoaError(.fileNoSuchFile) }
         return folder
     }
+
+    private static let cacheFolderURL: URL? = FileManager.default
+        .urls(for: .cachesDirectory, in: .userDomainMask).first?
+        .appendingPathComponent(folder, isDirectory: true)
 
     static func isReference(_ path: String) -> Bool { path.hasPrefix(folder + "/") }
 
@@ -175,6 +180,7 @@ nonisolated enum PhotoLibraryMedia {
         options.isNetworkAccessAllowed = true
         try await PHAssetResourceManager.default().writeData(for: resource, toFile: temporary, options: options)
         try? FileManager.default.removeItem(at: url)
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: temporary, to: url)
     }
 }
