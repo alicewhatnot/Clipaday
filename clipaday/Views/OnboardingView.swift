@@ -5,8 +5,19 @@ import SwiftUI
 struct OnboardingView: View {
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = ""
     @State private var selection: FilmingPreference?
+    /// The option icons grow and shrink with the text size; 56 points at the default.
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 56
+    @ScaledMetric(relativeTo: .largeTitle) private var iconHeight: CGFloat = 72
 
     var body: some View {
+        // As laid out when it fits; at large text sizes, the same page in a scroll view.
+        ViewThatFits(in: .vertical) {
+            page
+            ScrollView { page }
+        }
+    }
+
+    private var page: some View {
         VStack(spacing: 32) {
             Spacer()
 
@@ -47,8 +58,8 @@ struct OnboardingView: View {
         } label: {
             VStack(spacing: 12) {
                 Image(systemName: option.systemImage)
-                    .font(.system(size: 56, weight: .light))
-                    .frame(height: 72)
+                    .font(.system(size: iconSize, weight: .light))
+                    .frame(height: iconHeight)
                 Text(option.title).font(.headline)
             }
             .frame(maxWidth: .infinity)

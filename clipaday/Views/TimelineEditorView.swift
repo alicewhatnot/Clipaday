@@ -59,6 +59,9 @@ struct TimelineEditorView: View {
                 .padding(.horizontal)
                 .padding(.vertical, 8)
                 .background(theme.canvas)
+                // Tracks and the ruler have fixed heights and it's pinned, so its text
+                // stays at the default size; the form below grows in full.
+                .dynamicTypeSize(...DynamicTypeSize.large)
         }
         .canvasFormBackground()
         .onAppear {

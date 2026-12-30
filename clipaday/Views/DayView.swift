@@ -294,6 +294,9 @@ private struct EntryView: View {
     @State private var livePhoto: PHLivePhoto?
     @State private var image: UIImage?
     @State private var player: AVQueuePlayer?
+    /// With Reduce Motion on, clips open paused and play from a button.
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var isPaused = false
     /// Keeps the video looping; playback stops if it's released.
     @State private var looper: AVPlayerLooper?
     @State private var isSaving = false
@@ -303,7 +306,11 @@ private struct EntryView: View {
     /// The movie's length, for choosing the moment. Nil for photos and until read.
     @State private var clipDuration: Double?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
+        // At accessibility text sizes the page scrolls, so the clip keeps its size.
+        ScrollsWhen(dynamicTypeSize.isAccessibilitySize) {
         VStack(spacing: 20) {
             // At the top, so it's read before anything is changed: this page's settings
             // aren't just for viewing here.
@@ -355,6 +362,7 @@ private struct EntryView: View {
             }
         }
         .padding()
+        }
         // Reloads when choosing the moment is turned on or off: a Live Photo then plays in
         // a player, which can show the chosen moment.
         .task(id: "\(entry.mediaPath)#\(entry.momentStart != nil)") { await load() }
@@ -470,7 +478,7 @@ private struct EntryView: View {
                     },
                     onScrubEnded: {
                         saveSound()
-                        player?.play()
+                        if !isPaused { player?.play() }
                     }
                 )
                 Text("Move the playhead to where this clip should start in your video.")
@@ -537,7 +545,7 @@ private struct EntryView: View {
                         // can be set; PHLivePhotoView can only mute.
                         QuarterTurned(quarterTurns: turns) { LoopingVideoView(player: player) }
                     } else if let livePhoto {
-                        QuarterTurned(quarterTurns: turns) { LivePhotoPlayer(livePhoto: livePhoto) }
+                        QuarterTurned(quarterTurns: turns) { LivePhotoPlayer(livePhoto: livePhoto, autoplays: !reduceMotion) }
                     }
                 }
                     .overlay(alignment: .topLeading) {
@@ -553,6 +561,7 @@ private struct EntryView: View {
                             .padding(8)
                             .accessibilityLabel("Live Photo")
                     }
+                    .overlay(alignment: .bottomTrailing) { playButton }
             } else {
                 ProgressView()
             }
@@ -567,9 +576,28 @@ private struct EntryView: View {
                 // A plain looping view rather than VideoPlayer, whose controls would turn
                 // sideways with the clip and fight the swipe between days.
                 QuarterTurned(quarterTurns: turns) { LoopingVideoView(player: player) }
+                    .overlay(alignment: .bottomTrailing) { playButton }
             } else {
                 ProgressView()
             }
+        }
+    }
+
+    /// Play and pause, shown only with Reduce Motion on, where clips don't play by themselves.
+    @ViewBuilder
+    private var playButton: some View {
+        if reduceMotion, let player {
+            Button(isPaused ? "Play" : "Pause", systemImage: isPaused ? "play.fill" : "pause.fill") {
+                if isPaused { player.play() } else { player.pause() }
+                isPaused.toggle()
+            }
+            .labelStyle(.iconOnly)
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 44)
+            .background(.ultraThinMaterial, in: .circle)
+            .environment(\.colorScheme, .dark)
+            .padding(8)
         }
     }
 
@@ -635,7 +663,9 @@ private struct EntryView: View {
         looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(url: url))
         self.player = player
         applySound()
-        player.play()
+        // With Reduce Motion on it waits on its first frame for the play button.
+        isPaused = reduceMotion
+        if !reduceMotion { player.play() }
     }
 
     private func saveToPhotos() async {

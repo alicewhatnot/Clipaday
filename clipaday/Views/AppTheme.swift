@@ -51,11 +51,69 @@ struct AppTheme: Identifiable, Hashable {
 
     // MARK: - Colours
 
-    var uiAccent: UIColor { .dynamic(light: accent, dark: accentDark) }
+    /// With Increase Contrast on, the accent is darkened in light mode until white text
+    /// on it, and it on the page, reach 4.5:1, and lightened in dark mode until it reads
+    /// on the dark page. Otherwise it's the theme's own colour, unchanged.
+    var uiAccent: UIColor {
+        let light = accent, dark = accentDark, canvasLight = canvasLight, canvasDark = canvasDark
+        return UIColor { traits in
+            let isDark = traits.userInterfaceStyle == .dark
+            guard traits.accessibilityContrast == .high else { return .hex(isDark ? dark : light) }
+            return isDark
+                ? .hex(Contrast.adjusted(dark, toward: 0xFFFFFF, against: [canvasDark]))
+                : .hex(Contrast.adjusted(light, toward: 0x000000, against: [0xFFFFFF, canvasLight]))
+        }
+    }
     var accentColor: Color { Color(uiColor: uiAccent) }
     var canvas: Color { Color(uiColor: .dynamic(light: canvasLight, dark: canvasDark)) }
-    var dayFill: Color { Color(uiColor: .dynamic(light: accent, lightAlpha: 0.12, dark: dayFillDark)) }
+    /// An empty day's square. With Increase Contrast on, a little stronger in light mode,
+    /// so the grid's squares stand out from the page.
+    var dayFill: Color {
+        let accent = accent, dayFillDark = dayFillDark
+        return Color(uiColor: UIColor { traits in
+            if traits.userInterfaceStyle == .dark { return .hex(dayFillDark) }
+            return .hex(accent, alpha: traits.accessibilityContrast == .high ? 0.22 : 0.12)
+        })
+    }
     var swatch: Color { Color(uiColor: .hex(accent)) }
+}
+
+/// WCAG contrast, for Increase Contrast's stronger accents.
+enum Contrast {
+    static let minimum = 4.5
+
+    /// The colour moved towards `target` in small steps until it reaches `minimum`
+    /// against every colour in `backgrounds` (or reaches `target`).
+    static func adjusted(_ color: UInt32, toward target: UInt32, against backgrounds: [UInt32]) -> UInt32 {
+        var amount = 0.0
+        var result = color
+        while amount < 1, backgrounds.contains(where: { ratio(result, $0) < minimum }) {
+            amount += 0.05
+            result = mix(color, target, amount)
+        }
+        return result
+    }
+
+    static func ratio(_ a: UInt32, _ b: UInt32) -> Double {
+        let (la, lb) = (luminance(a), luminance(b))
+        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+    }
+
+    private static func luminance(_ value: UInt32) -> Double {
+        func channel(_ shift: UInt32) -> Double {
+            let c = Double((value >> shift) & 0xFF) / 255
+            return c <= 0.03928 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(16) + 0.7152 * channel(8) + 0.0722 * channel(0)
+    }
+
+    private static func mix(_ a: UInt32, _ b: UInt32, _ amount: Double) -> UInt32 {
+        func channel(_ shift: UInt32) -> UInt32 {
+            let x = Double((a >> shift) & 0xFF), y = Double((b >> shift) & 0xFF)
+            return UInt32((x + (y - x) * amount).rounded()) << shift
+        }
+        return channel(16) | channel(8) | channel(0)
+    }
 }
 
 extension UIColor {

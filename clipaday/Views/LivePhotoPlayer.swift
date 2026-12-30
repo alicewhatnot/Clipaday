@@ -4,6 +4,8 @@ import SwiftUI
 /// Plays a Live Photo with the system view, looping until the day is closed.
 struct LivePhotoPlayer: UIViewRepresentable {
     let livePhoto: PHLivePhoto
+    /// Off with Reduce Motion: it stays still, and a touch and hold plays it as in Photos.
+    var autoplays = true
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -18,8 +20,10 @@ struct LivePhotoPlayer: UIViewRepresentable {
     }
 
     func updateUIView(_ view: PHLivePhotoView, context: Context) {
+        context.coordinator.loops = autoplays
         guard view.livePhoto !== livePhoto else { return }
         view.livePhoto = livePhoto
+        guard autoplays else { return }
         // Deferred a turn of the run loop: playback asked for before the view is on
         // screen is silently ignored.
         DispatchQueue.main.async {
@@ -28,9 +32,11 @@ struct LivePhotoPlayer: UIViewRepresentable {
     }
 
     final class Coordinator: NSObject, PHLivePhotoViewDelegate {
+        var loops = true
+
         /// Starts again whenever playback ends, including after a touch and hold.
         func livePhotoView(_ livePhotoView: PHLivePhotoView, didEndPlaybackWith playbackStyle: PHLivePhotoViewPlaybackStyle) {
-            guard livePhotoView.window != nil else { return }
+            guard loops, livePhotoView.window != nil else { return }
             livePhotoView.startPlayback(with: .full)
         }
     }

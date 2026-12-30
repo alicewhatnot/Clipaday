@@ -6,6 +6,8 @@ import SwiftUI
 struct CalendarView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.appTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @AppStorage(AppSettings.showButtonLabels) private var showButtonLabels = true
     /// Today's clip, once the user has confirmed replacing it from the bottom button.
@@ -39,7 +41,11 @@ struct CalendarView: View {
             // the height, so a six-week month always fits: the full width on an iPhone,
             // centred on an iPad.
             GeometryReader { geometry in
-                let width = calendarWidth(fitting: geometry.size)
+                // At accessibility text sizes a month can't fit one screen, so the page
+                // scrolls and the calendar takes the full width. Otherwise unchanged.
+                let scrolls = dynamicTypeSize.isAccessibilitySize && !isShowingGallery
+                let width = scrolls ? min(geometry.size.width, 700) : calendarWidth(fitting: geometry.size)
+                ScrollsWhen(scrolls) {
                 VStack(spacing: 12) {
                     // The month wheel with the view toggle beside it. The wheel fades out
                     // before the button, so they never overlap.
@@ -67,7 +73,8 @@ struct CalendarView: View {
                             .frame(width: width)
                     }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                .frame(maxWidth: .infinity, maxHeight: scrolls ? nil : .infinity, alignment: .top)
+                }
             }
             .padding()
             .clipped()
@@ -183,6 +190,8 @@ struct CalendarView: View {
                 .labelStyle(.titleAndIcon)
             }
             .buttonStyle(EdgeButtonStyle(tint: theme.accentColor))
+            // Large, but not so large that it hides most of the calendar.
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
         .frame(maxWidth: 520)
         .padding(.horizontal, EdgeButtonStyle.sideMargin)
@@ -239,7 +248,8 @@ struct CalendarView: View {
                 }
             }
             .id(month)
-            .transition(.push(from: isMovingForward ? .trailing : .leading))
+            // With Reduce Motion on, the new month fades in rather than sliding.
+            .transition(reduceMotion ? .opacity : .push(from: isMovingForward ? .trailing : .leading))
             // Swiping the grid changes month. Only the grid: on the whole page it also
             // caught flicks of the month strip, cutting them short after one month.
             .contentShape(.rect)
@@ -295,6 +305,7 @@ struct CalendarView: View {
             Spacer()
             Text(month.firstDay.startDate(in: .current), format: .dateTime.month(.wide).year())
                 .font(.title2.bold())
+                .accessibilityAddTraits(.isHeader)
             Spacer()
             Button("Next Month", systemImage: "chevron.right") { showMonth(byAdding: 1) }
                 .labelStyle(.iconOnly)
@@ -424,8 +435,25 @@ private struct ProgressPanel: View {
     let filledDays: Dictionary<DayKey, Entry>.Keys
 
     @State private var isShowingMonth = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // Too big for a row of fixed height: the bars, then the count, each full width.
+            VStack(spacing: 12) {
+                bar(title: monthTitle, value: today.monthProgress, tint: theme.accentColor)
+                bar(title: yearTitle, value: today.yearProgress, tint: theme.accentColor)
+                countButton
+            }
+        } else {
+            row
+        }
+    }
+
+    private var monthTitle: String { today.startDate(in: .current).formatted(.dateTime.month(.abbreviated)) }
+    private var yearTitle: String { today.startDate(in: .current).formatted(.dateTime.year()) }
+
+    private var row: some View {
         GeometryReader { geometry in
             HStack(spacing: 16) {
                 VStack(spacing: 10) {
@@ -442,27 +470,31 @@ private struct ProgressPanel: View {
                 }
                 .frame(width: geometry.size.width * 2 / 3)
 
-                Button {
-                    withAnimation(.snappy) { isShowingMonth.toggle() }
-                } label: {
-                    VStack(spacing: 0) {
-                        Text(clipCount, format: .number)
-                            .font(.title.bold())
-                            .monospacedDigit()
-                            .contentTransition(.numericText(value: Double(clipCount)))
-                        Text(isShowingMonth ? "clips this month" : "clips this year")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .sensoryFeedback(.selection, trigger: isShowingMonth)
-                .accessibilityHint("Switches between this year and this month")
+                countButton
             }
         }
         .frame(height: Self.height)
+    }
+
+    private var countButton: some View {
+        Button {
+            withAnimation(.snappy) { isShowingMonth.toggle() }
+        } label: {
+            VStack(spacing: 0) {
+                Text(clipCount, format: .number)
+                    .font(.title.bold())
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: Double(clipCount)))
+                Text(isShowingMonth ? "clips this month" : "clips this year")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .sensoryFeedback(.selection, trigger: isShowingMonth)
+        .accessibilityHint("Switches between this year and this month")
     }
 
     private func bar(title: String, value: Double, tint: Color) -> some View {
@@ -470,7 +502,8 @@ private struct ProgressPanel: View {
             Text(title)
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.secondary)
-                .frame(width: 38, alignment: .leading)
+                .frame(width: dynamicTypeSize.isAccessibilitySize ? nil : 38, alignment: .leading)
+                .fixedSize(horizontal: dynamicTypeSize.isAccessibilitySize, vertical: false)
             ProgressView(value: value)
                 .tint(tint)
         }
@@ -550,6 +583,8 @@ private struct GalleryGrid: View {
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.vertical, 6)
                                         .background(theme.canvas)
+                                        // So VoiceOver's rotor can jump between months.
+                                        .accessibilityAddTraits(.isHeader)
                                 }
                                 .id(section.month)
                             }
@@ -662,6 +697,12 @@ private struct MonthStrip: View {
     static let height: CGFloat = 44
     private static let itemWidth: CGFloat = 76
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.colorSchemeContrast) private var contrast
+    /// Larger at accessibility text sizes, so month names aren't cut off.
+    private var itemWidth: CGFloat { dynamicTypeSize.isAccessibilitySize ? 150 : Self.itemWidth }
+    private var height: CGFloat { dynamicTypeSize.isAccessibilitySize ? 72 : Self.height }
+
     /// The month on show, which the strip follows when it changes elsewhere.
     let month: CalendarMonth
     let first: CalendarMonth
@@ -684,10 +725,10 @@ private struct MonthStrip: View {
             }
             // Margins of half the width either side let the first and last months reach
             // the middle, and make "aligned to a view" mean centred.
-            .contentMargins(.horizontal, max(0, (geometry.size.width - Self.itemWidth) / 2), for: .scrollContent)
+            .contentMargins(.horizontal, max(0, (geometry.size.width - itemWidth) / 2), for: .scrollContent)
             // The system's own momentum decides where a flick ends; that point is only
             // rounded to the nearest month, so a hard swipe glides through the years.
-            .scrollTargetBehavior(MonthSnap(itemWidth: Self.itemWidth))
+            .scrollTargetBehavior(MonthSnap(itemWidth: itemWidth))
             // Starts at the end, where this month is: setting the position alone sometimes
             // ran before layout, leaving this month at the edge instead of the middle.
             .defaultScrollAnchor(.trailing)
@@ -707,7 +748,7 @@ private struct MonthStrip: View {
                 )
             }
         }
-        .frame(height: Self.height)
+        .frame(height: height)
         .onAppear { centred = month }
         .onChange(of: month) { _, newMonth in
             // Chevrons, swipes, Today and reminders move the calendar; the strip follows.
@@ -743,10 +784,12 @@ private struct MonthStrip: View {
         } label: {
             Text(title(for: item, date: date))
                 .font(.body.weight(isCentred ? .semibold : .regular))
-                .foregroundStyle(isCentred ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+                // Other months are faint, or secondary with Increase Contrast on.
+                .foregroundStyle(isCentred ? AnyShapeStyle(.primary)
+                    : contrast == .increased ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-                .frame(width: Self.itemWidth, height: Self.height)
+                .frame(width: itemWidth, height: height)
             .contentShape(.rect)
         }
         .buttonStyle(.plain)
@@ -770,6 +813,7 @@ private struct DayCell: View {
     var thumbnailPixels = 200
 
     @State private var thumbnail: UIImage?
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         RoundedRectangle(cornerRadius: 8)
@@ -787,6 +831,8 @@ private struct DayCell: View {
             .overlay(alignment: .topLeading) {
                 Text("\(day.day)")
                     .font(.caption2.weight(isToday ? .bold : .regular))
+                    // Grows with the text size up to what fits in a day's square.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .foregroundStyle(entry == nil || isFadedOut ? AnyShapeStyle(.primary) : AnyShapeStyle(.white))
                     .shadow(color: entry == nil || isFadedOut ? .clear : .black.opacity(0.5), radius: 2)
                     .padding(4)
@@ -800,7 +846,9 @@ private struct DayCell: View {
                         .strokeBorder(theme.accentColor.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
                 }
             }
-            .opacity(isFuture ? 0.4 : isFadedOut ? 0.25 : 1)
+            // With Increase Contrast on, future and faded days are less faint.
+            .opacity(isFuture ? (contrast == .increased ? 0.6 : 0.4)
+                : isFadedOut ? (contrast == .increased ? 0.45 : 0.25) : 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(accessibilityText)
             .task(id: entry?.mediaPath) { await loadThumbnail() }

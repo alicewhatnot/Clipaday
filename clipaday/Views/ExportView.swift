@@ -162,9 +162,15 @@ struct ExportView: View {
             }
             }
             // Pinned above the form, so every change can be seen while scrolling the options.
-            .safeAreaInset(edge: .top, spacing: 0) { previewPanel }
+            // Pinned, so their text stops at the largest standard size: at accessibility
+            // sizes they'd leave no room for the form, which grows in full.
+            .safeAreaInset(edge: .top, spacing: 0) {
+                previewPanel.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
             // Always on screen, so the defaults are one tap away.
-            .safeAreaInset(edge: .bottom, spacing: 0) { exportBar }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                exportBar.dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            }
             .canvasFormBackground()
             .navigationDestination(for: ExportEditor.self) { editor in
                 editorView(editor)

@@ -5,6 +5,7 @@ import SwiftUI
 /// same gesture that changes month on the calendar. No swiping past today.
 struct DayPager: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var day: DayKey
     /// Which way the page slides when the day changes.
     @State private var isMovingForward = true
@@ -19,7 +20,8 @@ struct DayPager: View {
         DayView(day: day)
             // A fresh view per day, so one day's playback and dialogs never carry over.
             .id(day)
-            .transition(.push(from: isMovingForward ? .trailing : .leading))
+            // With Reduce Motion on, the next day fades in rather than sliding.
+            .transition(reduceMotion ? .opacity : .push(from: isMovingForward ? .trailing : .leading))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // Only the clip (or an empty day's placeholder) takes the swipe, through
             // `daySwipeArea()`: on the whole page, dragging the volume slider changed day.
@@ -71,5 +73,15 @@ private struct DaySwipeArea: ViewModifier {
                     daySwipe?.change(dx < 0 ? 1 : -1)
                 }
             )
+            // The swipe for VoiceOver: actions, and its three-finger scroll.
+            .accessibilityAction(named: "Next Day") { daySwipe?.change(1) }
+            .accessibilityAction(named: "Previous Day") { daySwipe?.change(-1) }
+            .accessibilityScrollAction { edge in
+                switch edge {
+                case .trailing: daySwipe?.change(1)
+                case .leading: daySwipe?.change(-1)
+                default: break
+                }
+            }
     }
 }
