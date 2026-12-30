@@ -20,6 +20,8 @@ nonisolated struct ExportItem: Sendable {
     var sound: SoundLevel = .full
     /// False when the clip is known to have no sound track, so none is read.
     var hasAudio = true
+    /// The moment chosen on the day page, or nil for the middle. Never set for a photo.
+    var momentStart: Double?
 
     /// The file holding the clip's sound, if it can have any.
     var soundURL: URL? {
@@ -343,7 +345,7 @@ nonisolated enum ExportService {
     /// framing doesn't redo it, and volumes are only applied in the final mix.
     static func audioSegment(for item: ExportItem, frames: Int) async throws -> URL? {
         guard let source = item.soundURL else { return nil }
-        let key = ExportSettings.audioCacheKey(mediaPath: item.mediaPath, kind: item.kind, frameCount: frames)
+        let key = ExportSettings.audioCacheKey(mediaPath: item.mediaPath, kind: item.kind, frameCount: frames, chosenStart: item.momentStart)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("caf")
         let silentMarker = url.appendingPathExtension("silent")
@@ -354,7 +356,7 @@ nonisolated enum ExportService {
         let partial = url.deletingPathExtension().appendingPathExtension("partial.caf")
         try? FileManager.default.removeItem(at: partial)
         do {
-            guard try await ClipAudio.render(source, frames: frames, to: partial) else {
+            guard try await ClipAudio.render(source, frames: frames, chosenStart: item.momentStart, to: partial) else {
                 FileManager.default.createFile(atPath: silentMarker.path, contents: nil)
                 return nil
             }
@@ -391,7 +393,8 @@ nonisolated enum ExportService {
 
     private static func segment(for item: ExportItem, frames: Int, settings: ExportSettings) async throws -> URL {
         let key = settings.segmentCacheKey(
-            mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns, caption: item.caption?.lines ?? [], frameCount: frames
+            mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns, caption: item.caption?.lines ?? [], frameCount: frames,
+            chosenStart: item.momentStart
         )
         let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
@@ -410,12 +413,12 @@ nonisolated enum ExportService {
                 try await renderStill(item.mediaURL, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
             case .livePhoto:
                 if let movie = item.pairedVideoURL {
-                    try await renderMovie(movie, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
+                    try await renderMovie(movie, turn: turn, overlay: overlay, frames: frames, chosenStart: item.momentStart, settings: settings, to: partial)
                 } else {
                     try await renderStill(item.mediaURL, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
                 }
             case .video:
-                try await renderMovie(item.mediaURL, turn: turn, overlay: overlay, frames: frames, settings: settings, to: partial)
+                try await renderMovie(item.mediaURL, turn: turn, overlay: overlay, frames: frames, chosenStart: item.momentStart, settings: settings, to: partial)
             }
         } catch {
             try? FileManager.default.removeItem(at: partial)
@@ -460,7 +463,7 @@ nonisolated enum ExportService {
 
     /// Uses the middle of the clip. A clip shorter than the chosen length holds its last
     /// frame to the end, so every segment is the same length and the rhythm stays even.
-    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, frames frameCount: Int, settings: ExportSettings, to output: URL) async throws {
+    private static func renderMovie(_ url: URL, turn: CGImagePropertyOrientation, overlay: CIImage?, frames frameCount: Int, chosenStart: Double?, settings: ExportSettings, to output: URL) async throws {
         let asset = AVURLAsset(url: url)
         guard let track = try await asset.loadTracks(withMediaType: .video).first else {
             throw ExportError.writerFailed("No video track.")
@@ -468,7 +471,7 @@ nonisolated enum ExportService {
         let duration = try await asset.load(.duration).seconds
         let transform = try await track.load(.preferredTransform)
         // The segment's own length, which can differ from the clip length by part of a frame.
-        let window = ExportTiming.window(clipLength: Double(frameCount) / Double(ExportSettings.framesPerSecond), sourceDuration: duration)
+        let window = ExportTiming.window(clipLength: Double(frameCount) / Double(ExportSettings.framesPerSecond), sourceDuration: duration, chosenStart: chosenStart)
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(

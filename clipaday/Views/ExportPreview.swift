@@ -263,7 +263,7 @@ struct PreviewBookends: Sendable {
 
         let asset = AVURLAsset(url: movieURL)
         let duration = (try? await asset.load(.duration).seconds) ?? 0
-        let window = ExportTiming.window(clipLength: clipLength, sourceDuration: duration)
+        let window = ExportTiming.window(clipLength: clipLength, sourceDuration: duration, chosenStart: item.momentStart)
         let start = CMTime(seconds: window.start, preferredTimescale: 600)
 
         let generator = AVAssetImageGenerator(asset: asset)

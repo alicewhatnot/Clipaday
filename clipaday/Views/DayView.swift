@@ -298,6 +298,9 @@ private struct EntryView: View {
     @State private var errorMessage: String?
     /// The volume when the slider was picked up, restored on unmute if it's dragged to zero.
     @State private var volumeAtDragStart: Double?
+    /// The movie's length, for choosing the moment. Nil for photos and until read.
+    @State private var clipDuration: Double?
+    @AppStorage(AppSettings.exportClipLength) private var clipLength = ExportSettings.defaultClipLength
 
     var body: some View {
         VStack(spacing: 20) {
@@ -319,6 +322,9 @@ private struct EntryView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                if entry.kind != .photo, let clipDuration {
+                    momentControl(duration: clipDuration)
+                }
                 details
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -338,7 +344,9 @@ private struct EntryView: View {
             }
         }
         .padding()
-        .task(id: entry.mediaPath) { await load() }
+        // Reloads when choosing the moment is turned on or off: a Live Photo then plays in
+        // a player, which can show the chosen moment.
+        .task(id: "\(entry.mediaPath)#\(entry.momentStart != nil)") { await load() }
         // Follows changes made elsewhere, such as a replace resetting the turn.
         .onChange(of: entry.quarterTurns) { _, new in
             if Self.clockwise(turns) != new { turns = new }
@@ -424,6 +432,52 @@ private struct EntryView: View {
         .frame(maxWidth: 400)
         .padding(.horizontal, 4)
         .animation(.snappy, value: level.isMuted)
+    }
+
+    // MARK: - Choose the moment
+
+    /// A switch to choose where the clip's stretch starts in exports, rather than its
+    /// middle. On, it starts at 0:00 until the playhead is moved.
+    private func momentControl(duration: Double) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Toggle("Choose the Moment", isOn: Binding(
+                get: { entry.momentStart != nil },
+                set: { isOn in
+                    entry.momentStart = isOn ? 0 : nil
+                    saveSound()
+                }
+            ))
+            .font(.subheadline)
+            .sensoryFeedback(.selection, trigger: entry.momentStart != nil)
+            if entry.momentStart != nil {
+                MomentPicker(
+                    duration: duration,
+                    clipLength: clipLength,
+                    start: Binding(get: { entry.momentStart ?? 0 }, set: { entry.momentStart = $0 }),
+                    onScrub: { time in
+                        player?.pause()
+                        player?.seek(to: CMTime(seconds: time, preferredTimescale: 600), toleranceBefore: .zero, toleranceAfter: .zero)
+                    },
+                    onScrubEnded: {
+                        saveSound()
+                        player?.play()
+                    }
+                )
+                // A clip no longer than the clip length is used whole, so there's nothing to move.
+                Text(duration <= clipLength + 0.0005
+                     ? "This clip is no longer than your clip length, so all of it is used."
+                     : "Move the playhead to where this clip should start in your video.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Exports use the middle of the clip.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: 400)
+        .padding(.horizontal, 4)
+        .animation(.snappy, value: entry.momentStart != nil)
     }
 
     private var volumeBinding: Binding<Double> {
@@ -546,7 +600,8 @@ private struct EntryView: View {
             case .livePhoto:
                 guard let path = entry.pairedVideoPath else { throw PhotoLibraryService.SaveError.missingPairedVideo }
                 let movieURL = try MediaStore.url(for: path)
-                if entry.hasAudio == true {
+                clipDuration = await MediaInspector.duration(of: movieURL)
+                if entry.hasAudio == true || entry.momentStart != nil {
                     startLooping(movieURL)
                 } else {
                     livePhoto = try await LivePhotoLoader.load(stillURL: mediaURL, movieURL: movieURL)
@@ -556,6 +611,7 @@ private struct EntryView: View {
             case .video:
                 // Opening a day plays its clip straight away and keeps it looping, like the
                 // Live Photo does.
+                clipDuration = await MediaInspector.duration(of: mediaURL)
                 startLooping(mediaURL)
             }
         } catch {

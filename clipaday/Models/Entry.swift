@@ -36,6 +36,9 @@ final class Entry {
     /// the file's audio is never changed. See `soundLevel`.
     var isSoundMuted: Bool = false
     var soundVolume: Double = 1
+    /// Where in a video or Live Photo's movie its stretch starts, in seconds, chosen on its
+    /// day page. Nil uses the middle (`ExportTiming.window`). Reset when the clip is replaced.
+    var momentStart: Double?
 
     init(
         day: DayKey,

@@ -77,6 +77,8 @@ struct EntryStore {
         // Nor does its sound: checked again for the new file, and back to full.
         entry.hasAudio = kind == .photo ? false : nil
         entry.soundLevel = .full
+        // A moment chosen in the old clip doesn't exist in the new one.
+        entry.momentStart = nil
         try context.save()
 
         MediaStore.deleteFiles(oldMedia)

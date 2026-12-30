@@ -220,7 +220,7 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     /// it sits re-renders the segment.
     /// `frameCount` is the segment's own length, which `ClipTimeline` can vary by a frame
     /// between clips; it defaults to the clip length's.
-    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0, caption: [String] = [], frameCount: Int? = nil) -> String {
+    public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0, caption: [String] = [], frameCount: Int? = nil, chosenStart: Double? = nil) -> String {
         let turns = ((quarterTurns % 4) + 4) % 4
         // The font is only named when it isn't the system's, so segments already cached
         // with the system font stay valid.
@@ -228,14 +228,15 @@ public struct ExportSettings: Hashable, Codable, Sendable {
         let captionPart = caption.isEmpty ? "-" : "\(timestampPosition.rawValue):\(fontPart)" + caption.joined(separator: "/")
         let frames = frameCount ?? ExportTiming.frameCount(duration: clipLength)
         return "v5|\(mediaPath)|\(kind.rawValue)|\(turns)|\(frames)f|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
+            + ExportTiming.momentKey(chosenStart)
     }
 
     /// Identifies a clip's cached sound: only the clip and how many frames it fills
     /// matter, so changing the shape, framing, date or any volume never redoes it.
     /// Volumes are applied when the final video is mixed.
-    public static func audioCacheKey(mediaPath: String, kind: MediaKind, frameCount: Int) -> String {
+    public static func audioCacheKey(mediaPath: String, kind: MediaKind, frameCount: Int, chosenStart: Double? = nil) -> String {
         // a2: only the clip's enabled sound track is read.
-        "a2|\(mediaPath)|\(kind.rawValue)|\(frameCount)f|\(framesPerSecond)"
+        "a2|\(mediaPath)|\(kind.rawValue)|\(frameCount)f|\(framesPerSecond)" + ExportTiming.momentKey(chosenStart)
     }
 }
 
@@ -244,10 +245,19 @@ public enum ExportTiming {
     /// The stretch of a source clip to use: the middle `clipLength` seconds, which for a
     /// Live Photo is around its still. A clip shorter than `clipLength` is used whole, and
     /// its segment holds the last frame for the rest of the time (see `freezesAtEnd`).
-    public static func window(clipLength: Double, sourceDuration: Double) -> (start: Double, duration: Double) {
+    /// `chosenStart` is the moment the user picked on the day page; the stretch starts
+    /// there, moved back only as far as needed to fit before the clip ends.
+    public static func window(clipLength: Double, sourceDuration: Double, chosenStart: Double? = nil) -> (start: Double, duration: Double) {
         guard sourceDuration > 0, clipLength > 0 else { return (0, 0) }
         let duration = min(clipLength, sourceDuration)
-        return ((sourceDuration - duration) / 2, duration)
+        guard let chosenStart else { return ((sourceDuration - duration) / 2, duration) }
+        return (min(max(0, chosenStart), sourceDuration - duration), duration)
+    }
+
+    /// The chosen moment as part of a cache key, to the millisecond. Empty for the middle,
+    /// so segments and sounds cached before moments could be chosen stay valid.
+    public static func momentKey(_ chosenStart: Double?) -> String {
+        chosenStart.map { "|@\(Int(($0 * 1000).rounded()))ms" } ?? ""
     }
 
     /// Whether a clip is too short to fill `clipLength`, so its last frame is held at the

@@ -60,6 +60,7 @@ Do not add third-party dependencies without asking.
 - **Display size:** store each item's display width and height after applying rotation metadata (EXIF orientation for stills, the track's transform for video), for captures and imports alike. Derive orientation from these values; never store it separately.
 - **User rotation:** each entry has `quarterTurns` (0–3, clockwise), set from a day's Options menu. It's applied when showing (day, calendar, export preview) and exporting, and reset when the clip is replaced. Use `shownSize` for the shape the user sees. Saving to Photos keeps the original unrotated.
 - **Clip sound:** each entry has `hasAudio` (nil until `AudioScanner` or the day page checks the file), `isSoundMuted` and `soundVolume` (default unmuted at 100%), set from the sound control on the day page and read as `soundLevel` (`SoundLevel` in ClipCore). Dragging to zero mutes; unmuting restores the volume from before the drag. They're applied wherever the clip plays with sound and in exports, never to the file, and reset when the clip is replaced. The calendar, gallery and thumbnails are always silent.
+- **Moment:** each video or Live Photo entry has `momentStart` (seconds into its movie, nil for the middle), set on its day page by Choose the Moment (`MomentPicker`: the clip as a line from 0:00 to its end, with a small playhead, starting at 0:00 when switched on, and the used stretch shaded). Exports, the export preview, the Timeline's playback, clip sound and freeze-frame bookends use it (`ExportTiming.window(chosenStart:)`), moved back only as far as needed for a whole clip length to fit; a clip no longer than the clip length is used whole. It's in the segment, sound and freeze-frame cache keys only when set (`ExportTiming.momentKey`), so older caches stay valid, and it's reset when the clip is replaced. While it's on, a Live Photo plays its movie in a player on the day page so dragging can show the moment.
 - **CloudKit-ready from the start:** give every property a default or make it optional, make relationships optional, and do not use `@Attribute(.unique)`.
 
 ## Known pitfalls
@@ -129,7 +130,7 @@ Do not add third-party dependencies without asking.
 - The cache key must include the entry, its rotation, its segment's frame count, export ratio and Fit/Fill choice, so changing any of them invalidates it (now `v5`).
 - Cuts come from `ClipTimeline`: cut i is at `clipsStart + i × clipLength`, rounded to a frame only then, so segments can differ by a frame and nothing drifts. Never add up rounded lengths. The Opening, or black frames, fill any time before Days start.
 - Sound: each clip's sound is cached on its own (`ExportSettings.audioCacheKey`, 48 kHz PCM at full volume, from the same middle stretch as its picture, with ~10 ms fades at each cut against clicks). `SoundMix` lays them out with the song, applies volumes (clip level × the export's clip sound) as an audio mix, and encodes once to AAC; the video segments are then joined passthrough with it. Changing a volume never re-renders a segment. Keep every `AVURLAsset` alive until its track is inserted into a composition, or the insert fails with -12780.
-- Each clip uses its middle part (`ExportTiming.window`). A clip shorter than the chosen length is used whole and holds its last frame, so every segment is exactly the clip length; Export warns when any clip in the range will freeze. Bump the cache key version when this changes (now `v3`).
+- Each clip uses its middle part, or its chosen moment (`ExportTiming.window`). A clip shorter than the chosen length is used whole and holds its last frame, so every segment is exactly the clip length; Export warns when any clip in the range will freeze. Bump the cache key version when this changes (now `v3`).
 - Clip length is a slider from 0.1 to 3 seconds in 0.1 s steps. `ExportSettings` snaps it to a tenth, so float noise from the slider never changes the cache key.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
 
@@ -215,7 +216,7 @@ Do not add third-party dependencies without asking.
 - [x] Skip the reminder if today is done
 
 ### Before launch: features (planned from 31 December 2026)
-- [ ] Choose the moment: on the day page, slide to pick which part of a video or Live Photo is used, stored per entry (like `quarterTurns`) and reset when the clip is replaced. Exports and previews use it instead of the middle part (`ExportTiming.window`); part of the segment and sound cache keys.
+- [ ] Choose the moment (built; needs a device test): see "Moment" under Data model rules.
 - [ ] Exports that survive leaving the app: a background task for long renders, and carrying on from the cached segments if an export is interrupted.
 - [ ] Export cache housekeeping: a Settings row showing the size of the rendered segment, sound and bookend caches with a Clear button, and trimming entries not used for a while. They're in the system Caches folder, which iOS can already purge when space is low.
 

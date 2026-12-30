@@ -274,3 +274,31 @@ struct ExportSettingsTests {
         #expect(ExportSettings(clipLength: 1, ratio: .standard4x3).segmentCacheKey(mediaPath: "a", kind: .video).hasPrefix("v5|"))
     }
 }
+
+@Suite struct ChosenMomentTests {
+    @Test func startsAtTheChosenMoment() {
+        let window = ExportTiming.window(clipLength: 1, sourceDuration: 3, chosenStart: 0.5)
+        #expect(window.start == 0.5 && window.duration == 1)
+    }
+
+    @Test func movesBackOnlyEnoughToFitBeforeTheEnd() {
+        #expect(ExportTiming.window(clipLength: 1, sourceDuration: 3, chosenStart: 2.8).start == 2)
+        #expect(ExportTiming.window(clipLength: 1, sourceDuration: 3, chosenStart: -1).start == 0)
+        // A clip shorter than the length is used whole, wherever the moment is.
+        #expect(ExportTiming.window(clipLength: 5, sourceDuration: 3, chosenStart: 1).start == 0)
+    }
+
+    @Test func withoutAMomentItUsesTheMiddle() {
+        #expect(ExportTiming.window(clipLength: 1, sourceDuration: 3).start == 1)
+    }
+
+    @Test func theMomentIsInTheCacheKeysOnlyWhenChosen() {
+        let settings = ExportSettings(clipLength: 1, ratio: .standard4x3)
+        let middle = settings.segmentCacheKey(mediaPath: "a.mov", kind: .video)
+        #expect(!middle.contains("@"), "keys from before moments stay valid")
+        let chosen = settings.segmentCacheKey(mediaPath: "a.mov", kind: .video, chosenStart: 0.5)
+        #expect(chosen != middle && chosen != settings.segmentCacheKey(mediaPath: "a.mov", kind: .video, chosenStart: 0.6))
+        #expect(ExportSettings.audioCacheKey(mediaPath: "a.mov", kind: .video, frameCount: 30)
+            != ExportSettings.audioCacheKey(mediaPath: "a.mov", kind: .video, frameCount: 30, chosenStart: 0))
+    }
+}

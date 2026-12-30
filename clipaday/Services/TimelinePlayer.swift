@@ -62,7 +62,7 @@ final class TimelinePlayer {
             guard let volume = volumes[index], let url = item.soundURL, MediaStore.isOnDevice(url) else { continue }
             let length = Double(frameCounts[index]) / Double(ExportSettings.framesPerSecond)
             let sourceDuration = await self.sourceDuration(of: url)
-            let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration)
+            let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration, chosenStart: item.momentStart)
             clips.append(SoundMix.Clip(
                 url: url, startFrame: timeline.cutFrame(index), volume: Float(volume),
                 sourceRange: (window.start, min(window.duration, length))

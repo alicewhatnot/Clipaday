@@ -232,7 +232,7 @@ struct ExportView: View {
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
             // Paused while an editor is open, so it never plays over the Timeline.
-            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music, isPaused: !path.isEmpty)) {
+            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)#\($0.momentStart ?? -1)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music, isPaused: !path.isEmpty)) {
                 guard path.isEmpty else { return }
                 await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound, bookends: previewBookends, music: soundPlan.music)
             }
@@ -692,7 +692,8 @@ struct ExportView: View {
                 pairedVideoURL: entry.pairedVideoPath.flatMap { try? MediaStore.url(for: $0) },
                 quarterTurns: entry.quarterTurns,
                 sound: entry.soundLevel,
-                hasAudio: entry.hasAudio != false
+                hasAudio: entry.hasAudio != false,
+                momentStart: entry.kind == .photo ? nil : entry.momentStart
             )
         }
     }

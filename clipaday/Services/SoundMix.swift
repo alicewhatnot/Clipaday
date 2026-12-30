@@ -12,14 +12,14 @@ nonisolated enum ClipAudio {
     /// Writes the middle stretch of `source`'s sound, exactly `frames` video frames long,
     /// as 48 kHz stereo PCM at full volume. A clip shorter than that goes quiet for the
     /// rest, while its picture holds. Returns false, writing nothing, when it has no sound.
-    static func render(_ source: URL, frames: Int, to output: URL) async throws -> Bool {
+    static func render(_ source: URL, frames: Int, chosenStart: Double? = nil, to output: URL) async throws -> Bool {
         let asset = AVURLAsset(url: source)
         // Only the clip's own sound track: an iPhone video's spatial copy would double it.
         guard let track = try await MediaInspector.soundTrack(of: asset) else { return false }
         let tracks = [track]
         let sourceDuration = try await asset.load(.duration).seconds
         let length = Double(frames) / Double(ExportSettings.framesPerSecond)
-        let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration)
+        let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration, chosenStart: chosenStart)
 
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(

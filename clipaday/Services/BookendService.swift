@@ -122,7 +122,7 @@ nonisolated enum FreezeFrame {
         let asset = AVURLAsset(url: movie)
         guard let duration = try? await asset.load(.duration).seconds else { return nil }
         let fps = Double(ExportSettings.framesPerSecond)
-        let window = ExportTiming.window(clipLength: Double(clipFrames) / fps, sourceDuration: duration)
+        let window = ExportTiming.window(clipLength: Double(clipFrames) / fps, sourceDuration: duration, chosenStart: item.momentStart)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         if let maxPixelSize { generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize) }
@@ -219,7 +219,7 @@ nonisolated struct BookendPlan: Sendable {
     func cacheKey(settings: ExportSettings, background: Background) -> String {
         let backgroundPart: String = switch background {
         case .black: "black"
-        case .freezeFrame(let item, let clipFrames, let last): "freeze|\(item.mediaPath)|\(item.kind.rawValue)|\(item.quarterTurns)|\(clipFrames)|\(last)"
+        case .freezeFrame(let item, let clipFrames, let last): "freeze|\(item.mediaPath)|\(item.kind.rawValue)|\(item.quarterTurns)|\(clipFrames)|\(last)" + ExportTiming.momentKey(item.momentStart)
         case .media(let item): "media|\(item.mediaPath)|\(item.kind.rawValue)|\(item.quarterTurns)"
         }
         // Named only when it isn't the system's, so segments cached before fonts stay valid.

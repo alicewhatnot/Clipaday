@@ -42,6 +42,13 @@ nonisolated enum MediaInspector {
     /// many downloaded videos, have none. Nil when the file can't be read right now (being
     /// moved into iCloud, or still downloading), so it's checked again later rather than
     /// marked silent for good.
+    /// A movie's length in seconds, or nil if it can't be read yet.
+    static func duration(of url: URL) async -> Double? {
+        guard let seconds = try? await AVURLAsset(url: url).load(.duration).seconds,
+              seconds.isFinite, seconds > 0 else { return nil }
+        return seconds
+    }
+
     static func hasAudio(at url: URL) async -> Bool? {
         guard let tracks = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio) else { return nil }
         return !tracks.isEmpty
