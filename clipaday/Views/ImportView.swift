@@ -143,6 +143,7 @@ struct ImportView: View {
             #if DEBUG
             .onAppear {
                 // `-autoImport week|month|year` runs Auto Import straight away.
+                guard DebugLaunch.once("import") else { return }
                 if let raw = UserDefaults.standard.string(forKey: "autoImport"), let kind = ExportRange.Kind(rawValue: raw), work == nil {
                     rangeKind = kind
                     importFromLibrary(source: LibrarySource(storageString: sourceRaw))

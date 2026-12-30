@@ -100,7 +100,7 @@ struct MusicEditorView: View {
             if let importError {
                 Text(importError)
             } else if music.song == nil {
-                Text("Choose an audio file you own, such as an MP3 or M4A, from Files. Songs from Apple Music can't be used.")
+                Text("Choose an audio file you own, such as an MP3 or M4A, from Files.")
             }
         }
     }
@@ -116,7 +116,7 @@ struct MusicEditorView: View {
             bpmText = ""
             bpmError = nil
             // A tempo from the old song no longer applies, so lengths go back to tenths.
-            clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+            clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
         } catch {
             importError = error.localizedDescription
         }
@@ -143,7 +143,13 @@ struct MusicEditorView: View {
                         chooseBuiltIn(builtIn)
                     } label: {
                         HStack {
-                            Text(builtIn.name).foregroundStyle(.primary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(builtIn.name).foregroundStyle(.primary)
+                                Text(Duration.seconds(builtIn.duration).formatted(.time(pattern: .minuteSecond)))
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
                             Spacer()
                             Text("\(Self.bpmString(builtIn.bpm)) BPM")
                                 .foregroundStyle(.secondary)
@@ -153,14 +159,20 @@ struct MusicEditorView: View {
                         }
                         .contentShape(.rect)
                     }
-                    .buttonStyle(.borderless)
-                    .accessibilityLabel("Use \(builtIn.name), \(Self.bpmString(builtIn.bpm)) BPM")
+                    // Plain, so the name reads as text rather than taking the tint.
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Use \(builtIn.name), \(Duration.seconds(builtIn.duration).formatted(.units(allowed: [.minutes, .seconds], width: .wide))), \(Self.bpmString(builtIn.bpm)) BPM")
                 }
             }
         } header: {
-            Text("Built-in Songs")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Built-in Songs")
+                Text("Their length doesn't matter much: they loop easily to cover a video of any length.")
+                    .font(.footnote)
+                    .textCase(nil)
+            }
         } footer: {
-            Text("Tap play to listen, or tap a song to use it. Built-in songs are made to loop, so they can cover a video of any length.")
+            Text("Tap play to listen, or tap a song to use it.")
         }
         .sensoryFeedback(.selection, trigger: preview.playingID)
     }
@@ -171,7 +183,7 @@ struct MusicEditorView: View {
         music.setSong(builtIn.song)
         bpmText = Self.bpmString(builtIn.bpm)
         bpmError = nil
-        applyTempoChange(to: music.effectiveBPM)
+        applyTempoChange()
     }
 
     // MARK: - Fades
@@ -205,7 +217,7 @@ struct MusicEditorView: View {
         music.removeSong()
         bpmText = ""
         bpmError = nil
-        if hadTempo { applyTempoChange(to: nil) }
+        if hadTempo { applyTempoChange() }
     }
 
     // MARK: - Tempo
@@ -228,6 +240,10 @@ struct MusicEditorView: View {
                     .disabled(music.song?.isBuiltIn == true)
                     .foregroundStyle(music.song?.isBuiltIn == true ? .secondary : .primary)
             }
+            if music.effectiveBPM != nil {
+                Toggle("Half Beats", isOn: $music.halfBeats)
+                    .onChange(of: music.halfBeats) { applyTempoChange() }
+            }
         } header: {
             Text("Tempo")
         } footer: {
@@ -236,13 +252,14 @@ struct MusicEditorView: View {
             } else if let lengthNotice {
                 Text(lengthNotice).transition(.opacity)
             } else if music.song?.isBuiltIn == true {
-                Text("Built-in songs come with their tempo, so clips change in time with the music.")
+                Text("Built-in songs come with their tempo, so clips change in time with the music. Half Beats lets clips change twice as often, for slower songs.")
             } else if music.effectiveBPM != nil {
-                Text("Clips change in time with the music.")
+                Text("Clips change in time with the music. Half Beats lets clips change twice as often, for slower songs.")
             } else {
                 Text("Add the song's tempo so clips can change on the beat.")
             }
         }
+        .sensoryFeedback(.selection, trigger: music.halfBeats)
     }
 
     private var bpmHelp: some View {
@@ -285,7 +302,7 @@ struct MusicEditorView: View {
             let old = music.effectiveBPM
             music.bpm = nil
             music.tempoChanged(from: old)
-            applyTempoChange(to: music.effectiveBPM)
+            applyTempoChange()
             return
         }
         guard let bpm = Tempo.parseBPM(trimmed) else {
@@ -298,16 +315,17 @@ struct MusicEditorView: View {
         let old = music.effectiveBPM
         music.bpm = bpm
         music.tempoChanged(from: old)
-        applyTempoChange(to: bpm)
+        applyTempoChange()
     }
 
     /// Moves the clip length onto the new tempo's beats, or back to tenths without one,
     /// and briefly says so.
-    private func applyTempoChange(to bpm: Double?) {
-        let snapped = Tempo.snapped(clipLength, bpm: bpm)
+    private func applyTempoChange() {
+        let bpm = music.effectiveBPM
+        let snapped = Tempo.snapped(clipLength, bpm: music.clipBPM)
         let moved = abs(snapped - clipLength) > 0.0005
         clipLength = snapped
-        let text = ClipLengthControl.text(snapped, bpm: bpm)
+        let text = ClipLengthControl.text(snapped, bpm: bpm, halfBeats: music.halfBeats)
         let notice = bpm == nil
             ? String(localized: "Clip length rounded to \(text).")
             : (moved ? String(localized: "Clip length moved to \(text) to fit the beat.") : String(localized: "Clip length is \(text), on the beat."))

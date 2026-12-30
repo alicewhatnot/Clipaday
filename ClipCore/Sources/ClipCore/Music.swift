@@ -12,6 +12,8 @@ public struct Song: Hashable, Codable, Sendable {
     public var duration: Double
     /// Set for songs that come with the app, whose tempo is known. Nil for the user's own.
     public var knownBPM: Double?
+    /// True for a built-in song cut to repeat without a join, so it loops with no fade.
+    public var loopsSeamlessly: Bool?
 
     public init(path: String, title: String?, artist: String?, fileName: String, duration: Double, knownBPM: Double? = nil) {
         self.path = path
@@ -62,18 +64,24 @@ public struct BuiltInSong: Codable, Hashable, Sendable, Identifiable {
     public let bpm: Double
     /// Seconds, exactly as the file plays.
     public let duration: Double
+    /// False for a song with no clean loop point, which fades between repeats. Missing
+    /// means it loops cleanly.
+    public let loops: Bool?
 
     public var id: String { file }
 
-    public init(name: String, file: String, bpm: Double, duration: Double) {
+    public init(name: String, file: String, bpm: Double, duration: Double, loops: Bool? = nil) {
         self.name = name
         self.file = file
         self.bpm = bpm
         self.duration = duration
+        self.loops = loops
     }
 
     public var song: Song {
-        Song(path: file, title: name, artist: nil, fileName: file, duration: duration, knownBPM: bpm)
+        var song = Song(path: file, title: name, artist: nil, fileName: file, duration: duration, knownBPM: bpm)
+        song.loopsSeamlessly = loops ?? true
+        return song
     }
 }
 
@@ -126,13 +134,20 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// How long each repeat fades into the next. None for built-in songs, which are cut to
     /// loop cleanly; a second for the user's own.
     public var loopFade: FadeOption = .none
+    /// Clips can change every half beat rather than every beat: for slow songs, where one
+    /// beat is a long clip.
+    public var halfBeats = false
+
+    /// The tempo clip lengths step in: the song's, or twice it with half beats. Fades and
+    /// snapping still use the song's own beats.
+    public var clipBPM: Double? { effectiveBPM.map { halfBeats ? $0 * 2 : $0 } }
 
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
         case opening, ending, openingIsDefaultLength, openingAddedSpace, endingLength, isEndingJoined, endingIsDefaultLength, endingAddedSpace
-        case songFadeIn, songFadeOut, loopsSong, loopFade
+        case songFadeIn, songFadeOut, loopsSong, loopFade, halfBeats
     }
 
     /// What the timeline preview's sound depends on, apart from track positions (which
@@ -195,6 +210,7 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         songFadeOut = try container.decodeIfPresent(FadeOption.self, forKey: .songFadeOut) ?? .none
         loopsSong = try container.decodeIfPresent(Bool.self, forKey: .loopsSong) ?? false
         loopFade = try container.decodeIfPresent(FadeOption.self, forKey: .loopFade) ?? .none
+        halfBeats = try container.decodeIfPresent(Bool.self, forKey: .halfBeats) ?? false
     }
 
     /// The default level for clips' sound when there's music: quiet enough to hear the song.
@@ -216,7 +232,7 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         songFadeIn = .none
         songFadeOut = .none
         loopsSong = false
-        loopFade = new.isBuiltIn ? .none : .seconds(1)
+        loopFade = new.loopsSeamlessly == true ? .none : .seconds(1)
         tempoChanged(from: oldBPM)
     }
 
@@ -244,6 +260,8 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         var kept = MusicSettings()
         kept.clipSound = song == nil ? clipSound : .full
         kept.musicSound = musicSound
+        // A preference rather than part of the song, so the next song keeps it.
+        kept.halfBeats = halfBeats
         for side in [BookendSide.opening, .ending] {
             var bookend = side == .opening ? opening : ending
             bookend.isOn = false
@@ -383,6 +401,12 @@ public enum Tempo {
         let range = beatRange(bpm: bpm)
         let beats = Int((length / beatLength(bpm: bpm)).rounded())
         return min(max(beats, range.lowerBound), range.upperBound)
+    }
+
+    /// A clip length in beats, to the nearest half beat with `halfBeats`, otherwise the
+    /// nearest whole beat (within range).
+    public static func beatCount(nearest length: Double, bpm: Double, halfBeats: Bool) -> Double {
+        halfBeats ? Double(beats(nearest: length, bpm: bpm * 2)) / 2 : Double(beats(nearest: length, bpm: bpm))
     }
 
     /// `beats × 60 / BPM`, exact. Never rounded to a tenth.

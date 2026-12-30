@@ -124,6 +124,7 @@ struct CalendarView: View {
             #if DEBUG
             // Testing aid: `simctl launch <device> <bundle id> -openDay 2027-01-01` opens that day.
             .onAppear {
+                guard DebugLaunch.once("calendar") else { return }
                 if let key = UserDefaults.standard.string(forKey: "openDay"), let day = DayKey(key), openDay == nil {
                     month = CalendarMonth(containing: day)
                     openDay = day

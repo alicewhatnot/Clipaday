@@ -34,7 +34,7 @@ struct TimelineEditorView: View {
     var body: some View {
         Form {
             Section {
-                ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM)
+                ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM, halfBeats: music.halfBeats)
             } header: {
                 Text("Length of Each Clip")
             } footer: {
@@ -80,6 +80,7 @@ struct TimelineEditorView: View {
         // `-songOffset " -2.5"` places the song (the space stops it reading as a flag);
         // `-endPadding 2` moves the End line 2 s after the last clip; `-smallPreview YES`.
         .task {
+            guard DebugLaunch.once("timeline") else { return }
             let defaults = UserDefaults.standard
             if defaults.object(forKey: "songOffset") != nil {
                 var layout = layout
@@ -287,9 +288,12 @@ struct TimelineEditorView: View {
                 }
             }
         } footer: {
-            Text(music.song?.isBuiltIn == true
-                 ? "Repeats the song until the video ends. Built-in songs are made to loop, so they need no fade."
-                 : "Repeats the song until the video ends. A short fade smooths the join if the song wasn't made to loop.")
+            // Only once it's on, beside the fade it explains.
+            if music.loopsSong {
+                Text(music.song?.loopsSeamlessly == true
+                     ? "Repeats the song until the video ends. This song is made to loop, so it needs no fade."
+                     : "Repeats the song until the video ends. A short fade smooths the join if the song wasn't made to loop.")
+            }
         }
         .sensoryFeedback(.selection, trigger: music.loopsSong)
         .sensoryFeedback(.selection, trigger: music.loopFade)

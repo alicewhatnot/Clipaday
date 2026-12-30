@@ -95,10 +95,10 @@ Do not add third-party dependencies without asking.
 
 ### Music
 - A song is the user's own file or a built-in one. Never alter the user's file: trimming its start, delaying it, looping, fades and cutting it off at the video's end are all done in the mix.
-- Built-in songs are in `Resources/BuiltInMusic` with their catalogue `BuiltInSongs.json` (name, file, BPM, exact duration). Each was cut from its source MP3 at the encoder delay (1105 samples) to a whole number of beats so it loops without a gap, then encoded to AAC with `afconvert` (which writes gapless priming info). Piano and Senses are only trimmed at the start: their loop points and tempos (measured 84.5 and 119.4, against 85 and 118) weren't certain. A built-in `Song` has `knownBPM` set (`isBuiltIn`); its tempo can't be edited, and its file is never deleted.
+- Built-in songs are in `Resources/BuiltInMusic` with their catalogue `BuiltInSongs.json` (name, file, BPM, exact duration). Each was cut from its source MP3 at the encoder delay (1105 samples) to a whole number of beats so it loops without a gap, then encoded to AAC with `afconvert` (which writes gapless priming info). Piano was cut at 144 s (204 beats), where its opening comes back sample for sample. Senses has no part that repeats exactly, so it's only trimmed at the start and marked `"loops": false` in the catalogue, giving it a fade between loops (`Song.loopsSeamlessly`). A built-in `Song` has `knownBPM` set (`isBuiltIn`); its tempo can't be edited, and its file is never deleted.
 - Track positions live in `TrackLayout` (ClipCore): `clipsStart` (where Days start; the Opening or black before it) and `songOffset` (negative cuts off the song's start, positive starts it later). The video and music end at the End line, `endPadding` after Days. With the Opening off, at least one track starts at 0:00: `closeGap()` moves both back together after a drag; with it on, the Opening fills the space instead. Songs shorter than the video are allowed; never change the clip length for one. Looping (`MusicSettings.loopsSong`, Timeline > Loop Music, or the button on the "Music ends" note) repeats it to the End line, each repeat fading into the next over `loopFade` (none for built-in songs, a second for the user's own). `MusicSchedule` (ClipCore) lays out the repeats and every fade's level, and `SoundMix` follows it with volume ramps; repeats that overlap alternate between two tracks. The End line's 10 s reach counts a single play, so turning looping on never moves it.
 - Dragging and zooming only redraw the visible part of the timeline (cuts and waveform columns on screen), so a year of clips stays smooth. The preview's sound is rebuilt when a drag ends, not during it.
-- With a BPM, clip length is `beats × 60 / BPM` (`Tempo`), stored exactly, never rounded to a tenth.
+- With a BPM, clip length is `beats × 60 / BPM` (`Tempo`), stored exactly, never rounded to a tenth. Half Beats (Music editor, `MusicSettings.halfBeats`, any song) lets it step in half beats: clip lengths use `clipBPM` (twice the tempo), while fades, the Ending's default and snapping keep the song's own beats.
 
 ### Opening, Days, Ending and the End line
 - **Names**, in the UI and code: the **Opening** (before the daily clips), **Days** (the daily clips), the **Ending** (after them) and the **End line** (where the video and music stop). Opening and Ending are both a `Bookend` (ClipCore `Bookends.swift`) inside `MusicSettings`, which holds the whole timeline for one export.
@@ -244,7 +244,6 @@ Do not build ahead for Phase 4 beyond keeping the shared package free of UI code
 ## Future ideas (out of scope for now)
 
 - Creative transitions between clips
-- Changing clips every half beat, for slow songs (the slowest built-in songs are 80 and 85 BPM, so one beat is 0.71–0.75 s)
 - Tap tempo
 - Automatic BPM detection
 
@@ -262,7 +261,7 @@ Users supply their own audio files. There is no licensed music library, and DRM-
 
 - **Simulator:** `scripts/run-sim.sh` builds, boots the simulator if needed, installs and launches. Pass a name to choose another simulator, e.g. `scripts/run-sim.sh "iPhone 17e"`. The default is iPhone 18 Pro.
 - **Unit tests:** in `ClipCore/`, run `swift test --scratch-path ~/Library/Developer/Xcode/DerivedData/clipcore-swift-test`. A plain `swift test` builds into `.build/` here and fails code signing for the same iCloud reason as below.
-- **Debug launch arguments** (Debug builds only), e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
+- **Debug launch arguments** (Debug builds only) act once per launch (`DebugLaunch.once`), since views that run them reappear, e.g. `xcrun simctl launch booted <bundle id> -openDay 2026-12-27`:
   - `-openDay yyyy-MM-dd` opens that day
   - `-openExport YES` opens the export screen; add `-clipLength 2.5` to set the clip length and `-runExport YES` to start exporting straight away
   - `-openImport YES` opens the import screen; add `-autoImport week|month|year` to run Auto Import straight away, from the last source chosen

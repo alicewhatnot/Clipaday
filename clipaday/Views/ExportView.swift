@@ -109,7 +109,7 @@ struct ExportView: View {
                 // Clip length follows Music, because a tempo turns its steps into beats.
                 Section {
                     musicRow
-                    ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM)
+                    ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM, halfBeats: music.halfBeats)
                 } footer: {
                     clipLengthFooter
                 }
@@ -638,7 +638,7 @@ struct ExportView: View {
         let title: LocalizedStringKey = side == .opening ? "Opening" : "Ending"
         return HStack(spacing: 12) {
             Button {
-                path.append(side == .opening ? .opening : .ending)
+                open(side == .opening ? .opening : .ending)
             } label: {
                 HStack(spacing: 12) {
                     Image(systemName: side == .opening ? "text.below.photo" : "photo.badge.checkmark")
@@ -748,7 +748,7 @@ struct ExportView: View {
         music.opening.applyOpeningDefaults(for: rangeKind, range: range)
         // A length saved before a tempo was set, or from an older version, lands on the
         // slider's steps.
-        clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+        clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
     }
 
     private static func exists(_ url: URL?) -> Bool {
@@ -851,13 +851,15 @@ struct ExportView: View {
     /// Testing aids:
     /// - `-clipLength 2.5` sets the slider; `-exportStart yyyy-MM-dd` starts the period there.
     /// - `-importSong /path/to/file` adds that song; `-songBPM 120` sets its tempo.
-    /// - `-builtInSong Rock` uses a built-in song; `-loopSong YES` loops the song.
+    /// - `-builtInSong Rock` uses a built-in song; `-loopSong YES` loops the song;
+    ///   `-halfBeats YES` turns on Half Beats; `-noSong YES` removes the song.
     /// - `-openEditor music|shape|date|opening|ending|timeline` opens an editor
     ///   (`-openMusic YES` is the same as `-openEditor timeline` with a song).
     /// - `-runExport YES` starts the export as soon as the screen opens.
     private func runDebugArguments() async {
         // The draft loads first, so these apply on top of it and are saved.
         startFresh()
+        guard DebugLaunch.once("export") else { return }
         let defaults = UserDefaults.standard
         let length = defaults.double(forKey: "clipLength")
         if length > 0 { clipLength = ExportSettings.normalisedClipLength(length) }
@@ -869,15 +871,16 @@ struct ExportView: View {
             music.setSong(song)
             let bpm = defaults.double(forKey: "songBPM")
             if bpm > 0 { music.bpm = bpm; music.tempoChanged(from: nil) }
-            clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+            clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
         }
         // `-builtInSong Rock` uses that built-in song; `-loopSong YES` loops it.
         if let name = defaults.string(forKey: "builtInSong"),
            let builtIn = MusicLibrary.builtInSongs.first(where: { $0.name == name }) {
             music.setSong(builtIn.song)
-            clipLength = Tempo.snapped(clipLength, bpm: music.effectiveBPM)
+            clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
         }
         if defaults.bool(forKey: "loopSong") { music.loopsSong = true }
+        if defaults.bool(forKey: "halfBeats") { music.halfBeats = true; clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM) }
         // `-noSong YES` starts without a song, to see the song list.
         if defaults.bool(forKey: "noSong"), music.song != nil { music.removeSong() }
         // `-opening YES` / `-ending YES` turn them on; `-openingText "Hi"` sets its text.
@@ -918,6 +921,11 @@ struct ExportView: View {
             try? await Task.sleep(for: .seconds(1))
             music.clipSound = SoundLevel(volume: 0.33)
             isConfirmingDiscard = true
+        }
+        // `-pressDone YES`: after opening an editor, press Done.
+        if defaults.bool(forKey: "pressDone"), !path.isEmpty {
+            try? await Task.sleep(for: .seconds(1))
+            path.removeLast()
         }
         if defaults.bool(forKey: "runExport") { startExport() }
     }

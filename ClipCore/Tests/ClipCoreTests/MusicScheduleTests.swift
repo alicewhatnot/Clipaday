@@ -79,10 +79,24 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(settings.song?.isBuiltIn == true)
         #expect(settings.effectiveBPM == 103)
         #expect(settings.loopFade == .none)
+        settings.setSong(BuiltInSong(name: "Senses", file: "senses.m4a", bpm: 118, duration: 64.9, loops: false).song)
+        #expect(settings.loopFade == .beats(2), "no clean loop point, so a fade of about a second")
         settings.setSong(Song(path: "mine.mp3", title: nil, artist: nil, fileName: "mine.mp3", duration: 30))
         #expect(settings.loopFade == .seconds(1))
         settings.bpm = 120
         settings.tempoChanged(from: nil)
         #expect(settings.loopFade == .beats(2), "a second at 120 BPM")
+    }
+
+    @Test func halfBeatsStepTwiceAsOften() {
+        var settings = MusicSettings()
+        settings.bpm = 80
+        #expect(settings.clipBPM == 80)
+        settings.halfBeats = true
+        #expect(settings.clipBPM == 160)
+        #expect(close(Tempo.snapped(0.4, bpm: settings.clipBPM), 0.375), "half a beat at 80 BPM")
+        #expect(Tempo.beatCount(nearest: 1.125, bpm: 80, halfBeats: true) == 1.5)
+        #expect(Tempo.beatCount(nearest: 1.125, bpm: 80, halfBeats: false) == 2)
+        #expect(settings.keptAfterExport(clipLength: 1).halfBeats)
     }
 }
