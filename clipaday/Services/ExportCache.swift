@@ -42,13 +42,16 @@ nonisolated enum ExportCache {
         return sizes
     }
 
-    /// Removes everything, unless an export is running. Returns whether it did.
+    /// Removes everything of the given kinds (all of them by default), unless an export
+    /// is running. Returns whether it did.
     @concurrent
     @discardableResult
-    static func clear() async -> Bool {
+    static func clear(_ kinds: Set<Kind> = Set(Kind.allCases)) async -> Bool {
         guard !isExporting else { return false }
-        for (_, file) in files() { try? FileManager.default.removeItem(at: file) }
-        log.info("Cleared the export caches")
+        for (folder, file) in files() where kinds.contains(kind(of: file, in: folder)) {
+            try? FileManager.default.removeItem(at: file)
+        }
+        log.info("Cleared \(kinds.count) export caches")
         return true
     }
 
