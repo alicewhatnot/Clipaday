@@ -2,10 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Keys Xcode can't generate from build settings. Merged with the generated Info.plist. -->
 	<key>UIBackgroundModes</key>
 	<array>
-		<!-- CloudKit's silent pushes, so changes from other devices sync in the background. -->
 		<string>remote-notification</string>
 	</array>
 </dict>
