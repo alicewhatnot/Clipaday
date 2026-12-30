@@ -1,11 +1,12 @@
 import ClipCore
 import SwiftUI
 
-/// The Timeline's Simple mode: one thing to change. The Opening, Start at Playhead, Days
-/// and the Ending sit in a fixed row; under them the song scrolls past a fixed line where
-/// Days start, so whatever part of the song is under the line is where the clips begin.
-/// It settles on a strong hit or a beat. Nothing else moves: the Opening, Days and the
-/// End line keep their places, which Advanced mode can change.
+/// The Timeline's Simple mode: one thing to change. The song scrolls past a fixed line
+/// that marks the start of the video (0:00, where the Opening starts if there is one), so
+/// whatever part of the song is under the line is what plays as the video begins. It
+/// settles on a strong hit or a beat. Only the song moves: the Opening, Days and the End
+/// line keep their places, which Advanced mode can change. Both modes edit the same
+/// settings, so a change in one shows in the other.
 struct SimpleTimelineView: View {
     @Binding var music: MusicSettings
     let clipLength: Double
@@ -13,10 +14,8 @@ struct SimpleTimelineView: View {
     let waveform: Waveform?
     let player: TimelinePlayer
     let onOpenMusic: () -> Void
-    let onAddBookend: (BookendSide) -> Void
-    let onOpenBookend: (BookendSide) -> Void
-    /// The song moved: rebuilds the sound, with the playhead moved by `shift`.
-    let onCommit: (Double) -> Void
+    /// The song moved: rebuilds the sound.
+    let onCommit: () -> Void
     /// The song settled on a hit or beat, for a light tick.
     let onSnap: () -> Void
 
@@ -27,137 +26,47 @@ struct SimpleTimelineView: View {
 
     /// A fixed scale, so the song always moves at the same speed under a finger.
     static let pointsPerSecond: Double = 40
-    static let bookendWidth: CGFloat = 62
-    static let buttonWidth: CGFloat = 132
-    static let rowHeight: CGFloat = 40
     static let trackHeight: CGFloat = 76
-    static let spacing: CGFloat = 6
 
-    /// Where the fixed line is: under the middle of Start at Playhead.
-    private var lineX: CGFloat { Self.bookendWidth + Self.spacing + Self.buttonWidth / 2 }
+    /// The fixed line, a quarter of the way in, so most of the view shows what follows it.
+    private var lineX: CGFloat { (width * 0.25).rounded() }
 
     private var layout: TrackLayout {
         TrackLayout(music: music, clipLength: clipLength, clipCount: clipCount)
     }
 
-    /// The song's moment under the line, where Days start.
-    private var songTimeAtLine: Double { music.clipsStart - music.songOffset }
+    /// The song's moment at 0:00. A song placed to start later (in Advanced) reads as 0.
+    private var songTimeAtStart: Double { max(0, -music.songOffset) }
 
-    /// The latest moment Days can start in the song, leaving a little of it to hear.
+    /// The latest moment the video can start in the song, leaving a little of it to hear.
     private var latestSongTime: Double { max(0, (music.song?.duration ?? 0) - 0.5) }
 
     var body: some View {
-        VStack(spacing: 0) {
-            blocksRow
-            ZStack(alignment: .topLeading) {
-                if music.song == nil {
-                    addMusicLane
-                } else {
-                    Canvas { context, size in draw(in: &context, size: size) }
-                        .allowsHitTesting(false)
-                    scroller
-                }
+        ZStack(alignment: .topLeading) {
+            if music.song == nil {
+                addMusicLane
+            } else {
+                Canvas { context, size in draw(in: &context, size: size) }
+                    .allowsHitTesting(false)
+                scroller
                 line
             }
-            .frame(height: Self.trackHeight)
         }
+        .frame(height: Self.trackHeight)
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         #if DEBUG
-        // Testing aids: `-simpleSongTime 12.5` puts that moment of the song where Days
-        // start, as a scroll would; `-simpleStartAfter 2` plays, then presses Start at
-        // Playhead 2 s in.
+        // Testing aid: `-simpleSongTime 12.5` starts the video at that moment of the song,
+        // as a scroll would.
         .task {
             guard DebugLaunch.once("simpleTimeline") else { return }
             let defaults = UserDefaults.standard
             if defaults.object(forKey: "simpleSongTime") != nil {
                 setSongTime(defaults.double(forKey: "simpleSongTime"))
-                onCommit(0)
+                onCommit()
             }
-            let after = defaults.double(forKey: "simpleStartAfter")
-            guard after > 0 else { return }
-            while player.duration == 0 { try? await Task.sleep(for: .milliseconds(100)) }
-            player.play()
-            try? await Task.sleep(for: .seconds(after))
-            startAtPlayhead()
         }
         #endif
     }
-
-    // MARK: - The fixed row
-
-    private var blocksRow: some View {
-        HStack(spacing: Self.spacing) {
-            bookend(.opening)
-                .frame(width: Self.bookendWidth)
-            Button(action: startAtPlayhead) {
-                Label("Start at Playhead", systemImage: "arrow.right.to.line")
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .buttonBorderShape(.capsule)
-            .frame(width: Self.buttonWidth)
-            .disabled(music.song == nil || abs(player.time - music.clipsStart) < 0.05)
-            .accessibilityLabel("Start Days at Playhead")
-            .accessibilityHint("Moves the music so the moment that's playing is where the daily clips start.")
-            daysBlock
-            bookend(.ending)
-                .frame(width: Self.bookendWidth)
-        }
-        .frame(height: Self.rowHeight)
-        .padding(.bottom, 6)
-    }
-
-    private var daysBlock: some View {
-        RoundedRectangle(cornerRadius: 6)
-            .fill(theme.accentColor)
-            .overlay {
-                Text(clipCount == 1 ? "1 clip" : "\(clipCount) clips")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                    .padding(.horizontal, 4)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityLabel(clipCount == 1 ? "Days, 1 clip" : "Days, \(clipCount) clips")
-    }
-
-    /// The Opening or Ending: a bar that opens its settings, or a dashed hint that adds it.
-    private func bookend(_ side: BookendSide) -> some View {
-        let isOn = side == .opening ? music.opening.isOn : music.ending.isOn
-        let title: LocalizedStringKey = side == .opening ? "Opening" : "Ending"
-        return Button {
-            if isOn { onOpenBookend(side) } else { onAddBookend(side) }
-        } label: {
-            Group {
-                if isOn {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(theme.accentColor.opacity(0.35))
-                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(theme.accentColor, lineWidth: 1))
-                        .overlay { Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.primary) }
-                } else {
-                    RoundedRectangle(cornerRadius: 6)
-                        .stroke(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                        .overlay {
-                            VStack(spacing: 1) {
-                                Image(systemName: "plus.circle")
-                                Text(title)
-                            }
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                        }
-                }
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(isOn ? Text(title) : Text("Add \(Text(title))"))
-    }
-
-    // MARK: - The song
 
     private var addMusicLane: some View {
         Button(action: onOpenMusic) {
@@ -175,7 +84,7 @@ struct SimpleTimelineView: View {
     }
 
     /// An empty scroll view over the drawing: it gives the drag its feel (momentum, and
-    /// settling on a hit or beat), and its offset is the song's moment under the line.
+    /// settling on a hit or beat), and its offset is the song's moment at 0:00.
     private var scroller: some View {
         ScrollView(.horizontal) {
             Color.clear
@@ -195,52 +104,34 @@ struct SimpleTimelineView: View {
             phase = new
             if new == .idle, old != .idle, old != .animating {
                 onSnap()
-                onCommit(0)
+                onCommit()
             }
         }
-        .onAppear { scrollToSong(animated: false) }
-        .onChange(of: music.songOffset) { if phase == .idle { scrollToSong(animated: false) } }
-        .onChange(of: music.clipsStart) { if phase == .idle { scrollToSong(animated: false) } }
+        .onAppear(perform: scrollToSong)
+        // Follows changes made in Advanced, or anywhere else.
+        .onChange(of: music.songOffset) { if phase == .idle { scrollToSong() } }
+        .onChange(of: width) { if phase == .idle { scrollToSong() } }
         .accessibilityElement()
         .accessibilityLabel("Music")
-        .accessibilityValue(Text("Days start \(RulerScale.label(songTimeAtLine, step: 0.1)) into the song"))
+        .accessibilityValue(Text("The video starts \(RulerScale.label(songTimeAtStart, step: 0.1)) into the song"))
         .accessibilityAdjustableAction { direction in
             let step = music.effectiveBPM.map { Tempo.beatLength(bpm: $0) } ?? 0.1
-            setSongTime(songTimeAtLine + (direction == .increment ? step : -step))
-            onCommit(0)
+            setSongTime(songTimeAtStart + (direction == .increment ? step : -step))
+            onCommit()
         }
     }
 
-    private func scrollToSong(animated: Bool) {
-        let x = CGFloat(min(max(0, songTimeAtLine), latestSongTime) * Self.pointsPerSecond)
-        if animated {
-            withAnimation(.snappy) { position.scrollTo(x: x) }
-        } else {
-            position.scrollTo(x: x)
-        }
+    private func scrollToSong() {
+        position.scrollTo(x: CGFloat(min(songTimeAtStart, latestSongTime) * Self.pointsPerSecond))
     }
 
-    /// Puts the song's moment `time` where Days start. Days, the Opening and the End line
+    /// Starts the video at the song's moment `time`. The Opening, Days and the End line
     /// stay where they are; the End line is only pulled in if the song no longer reaches it.
     private func setSongTime(_ time: Double) {
         var layout = layout
-        layout.setSongOffset(music.clipsStart - min(max(0, time), latestSongTime))
+        layout.setSongOffset(-min(max(0, time), latestSongTime))
         layout.clampEnd()
         layout.apply(to: &music)
-    }
-
-    /// The moment playing now becomes where Days start, settling on a hit or beat close by.
-    private func startAtPlayhead() {
-        let playing = player.time
-        var target = songTimeAtLine + (playing - music.clipsStart)
-        if let snapped = SongSnap.snap(target, bpm: music.effectiveBPM, waveform: waveform) {
-            target = snapped
-        }
-        setSongTime(target)
-        scrollToSong(animated: true)
-        onSnap()
-        // Keeps playing the same moment of the song, now at the start of Days.
-        onCommit(playing - music.clipsStart)
     }
 
     // MARK: - Drawing
@@ -250,20 +141,14 @@ struct SimpleTimelineView: View {
         let pps = Self.pointsPerSecond
         let top: CGFloat = 4
         let height = size.height - 8
-        func x(_ videoTime: Double) -> CGFloat { lineX + CGFloat((videoTime - layout.clipsStart) * pps) }
+        func x(_ videoTime: Double) -> CGFloat { lineX + CGFloat(videoTime * pps) }
 
-        // The song's extent, and Days behind it, so it's clear which part plays under the clips.
         let songStart = x(layout.songOffset)
         let songEnd = x(layout.songEnd ?? layout.songOffset)
         context.fill(
             Path(roundedRect: CGRect(x: songStart, y: top, width: max(2, songEnd - songStart), height: height), cornerRadius: 6),
             with: .color(.secondary.opacity(0.18))
         )
-        let daysEnd = min(size.width, x(layout.clipsEnd))
-        if daysEnd > lineX {
-            context.fill(Path(CGRect(x: lineX, y: top, width: daysEnd - lineX, height: height)), with: .color(theme.accentColor.opacity(0.12)))
-        }
-
         guard let waveform else {
             context.draw(Text("Loading waveform…").font(.caption2).foregroundStyle(.secondary), at: CGPoint(x: size.width / 2, y: size.height / 2))
             return
@@ -272,11 +157,12 @@ struct SimpleTimelineView: View {
         let middle = top + height / 2
         var columnX = max(0, songStart)
         while columnX < min(size.width, songEnd) {
-            let videoTime = layout.clipsStart + Double(columnX - lineX) / pps
+            let videoTime = Double(columnX - lineX) / pps
             let songTime = layout.songTime(at: videoTime)
             let amplitude = CGFloat(waveform.peak(from: songTime, to: songTime + Double(column) / pps))
             let barHeight = max(1, amplitude * (height - 8))
-            // Heard only inside the video; the cut-off start is faint.
+            // Heard only inside the video: the part before the line, and after the End
+            // line, is faint.
             let isHeard = videoTime >= 0 && videoTime <= layout.videoDuration
             context.fill(
                 Path(CGRect(x: columnX, y: middle - barHeight / 2, width: column - 0.5, height: barHeight)),
@@ -285,26 +171,26 @@ struct SimpleTimelineView: View {
             columnX += column
         }
 
-        // Where playback is, when it's away from the start of Days.
+        // Where playback is, once it's moved off the start.
         let playX = x(player.time)
-        if abs(playX - lineX) > 1, playX >= 0, playX <= size.width {
+        if playX - lineX > 1, playX <= size.width {
             context.fill(Path(CGRect(x: playX - 1, y: top, width: 2, height: height)), with: .color(theme.accentColor))
         }
     }
 
-    /// The fixed line where Days start, from the button down through the song.
+    /// The fixed line: the start of the video.
     private var line: some View {
         Rectangle()
             .fill(.primary)
-            .frame(width: 2, height: Self.trackHeight + 6)
-            .offset(x: lineX - 1, y: -6)
+            .frame(width: 2, height: Self.trackHeight)
+            .offset(x: lineX - 1)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
 /// Where the song settles after a scroll: on a strong hit close by, otherwise (with a
-/// tempo) on the nearest beat, so Days always start on the music.
+/// tempo) on the nearest beat, so the video always starts on the music.
 struct SongSnap: ScrollTargetBehavior {
     let pointsPerSecond: Double
     let bpm: Double?

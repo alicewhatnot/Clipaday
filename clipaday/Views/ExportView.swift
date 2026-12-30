@@ -31,6 +31,9 @@ struct ExportView: View {
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
     @State private var path: [ExportEditor] = []
+    /// The Timeline's mode: in Simple, Done warns when the music stops before the video.
+    @AppStorage(AppSettings.timelineSimple) private var isTimelineSimple = false
+    @State private var isConfirmingMusicEnd = false
     /// What everything was when each open editor was opened, so Back can put it back.
     @State private var snapshots: [EditorSnapshot] = []
     @State private var isConfirmingDiscard = false
@@ -149,6 +152,19 @@ struct ExportView: View {
                         Button("Keep Editing", role: .cancel) {}
                     } message: {
                         Text("Going back undoes the changes made here. Tap Done to keep them.")
+                    }
+                    .alert("Music Ends Early", isPresented: Binding(
+                        get: { isConfirmingMusicEnd && path.last == editor },
+                        set: { isConfirmingMusicEnd = $0 }
+                    )) {
+                        Button("Loop Music") {
+                            music.loopsSong = true
+                            path.removeLast()
+                        }
+                        Button("Done") { path.removeLast() }
+                        Button("Keep Editing", role: .cancel) {}
+                    } message: {
+                        Text(musicEndsEarlyNote ?? "")
                     }
 
             }
@@ -499,9 +515,23 @@ struct ExportView: View {
             .accessibilityHint("Goes back without the changes made here.")
         }
         ToolbarItem(placement: .confirmationAction) {
-            Button("Done") { path.removeLast() }
-                .accessibilityHint("Keeps the changes and goes back.")
+            Button("Done") { done(editor) }
+            .accessibilityHint("Keeps the changes and goes back.")
         }
+    }
+
+    /// Keeps the changes and goes back. Simple hides most of the timeline, so a song that
+    /// stops before the video is said once more, with a way to loop it.
+    private func done(_ editor: ExportEditor) {
+        if editor == .timeline, isTimelineSimple, musicEndsEarlyNote != nil {
+            isConfirmingMusicEnd = true
+        } else {
+            path.removeLast()
+        }
+    }
+
+    private var musicEndsEarlyNote: String? {
+        TimelineEditorView.musicEndsEarlyNote(TrackLayout(music: music, clipLength: clipLength, clipCount: items.count))
     }
 
     /// Opens an editor on top of the current one, or goes back to it if it's already open
@@ -923,9 +953,9 @@ struct ExportView: View {
             isConfirmingDiscard = true
         }
         // `-pressDone YES`: after opening an editor, press Done.
-        if defaults.bool(forKey: "pressDone"), !path.isEmpty {
+        if defaults.bool(forKey: "pressDone"), let editor = path.last {
             try? await Task.sleep(for: .seconds(1))
-            path.removeLast()
+            done(editor)
         }
         if defaults.bool(forKey: "runExport") { startExport() }
     }

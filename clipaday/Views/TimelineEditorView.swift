@@ -112,6 +112,11 @@ struct TimelineEditorView: View {
 
     private var timelinePanel: some View {
         VStack(spacing: 8) {
+            Text("Simple lines up the music. Advanced also moves the Opening, Days and the End line.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
             Picker("Timeline", selection: $isSimple) {
                 Text("Simple").tag(true)
                 Text("Advanced").tag(false)
@@ -154,13 +159,12 @@ struct TimelineEditorView: View {
             if isSimple {
                 SimpleTimelineView(
                     music: $music, clipLength: clipLength, clipCount: items.count, waveform: waveform,
-                    player: player, onOpenMusic: onOpenMusic, onAddBookend: onAddBookend,
-                    onOpenBookend: onOpenBookend, onCommit: { shift in reloadPlayer(shift: shift) },
-                    onSnap: { snapCount += 1 }
+                    player: player, onOpenMusic: onOpenMusic,
+                    onCommit: { reloadPlayer(shift: 0) }, onSnap: { snapCount += 1 }
                 )
                 Text(music.song == nil
-                     ? "Add music, then scroll it to choose where Days start."
-                     : "Scroll the music to choose where Days start. Advanced moves the Opening, Days and the End line too.")
+                     ? "Add music, then scroll it to choose what plays as your video starts."
+                     : "Scroll the music to choose what plays as your video starts. The line is the very start of the video, including any Opening.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -215,13 +219,9 @@ struct TimelineEditorView: View {
             VStack(alignment: .leading, spacing: 2) {
                 // Only when it reads differently: a song a fraction of a second short of
                 // the video isn't worth a note.
-                if let end = layout.musicEndsEarly, RulerScale.label(end, step: 1) != RulerScale.label(layout.videoDuration, step: 1) {
+                if let note = Self.musicEndsEarlyNote(layout) {
                     HStack(alignment: .center, spacing: 12) {
-                        if end < layout.clipsEnd {
-                            Text("Music ends at \(RulerScale.label(end, step: 1)). Your video is \(RulerScale.label(layout.videoDuration, step: 1)) long, so the clips will carry on without it.")
-                        } else {
-                            Text("Music ends at \(RulerScale.label(end, step: 1)), before the video ends at \(RulerScale.label(layout.videoDuration, step: 1)).")
-                        }
+                        Text(note)
                         Spacer(minLength: 0)
                         Button("Loop Music", systemImage: "repeat") { music.loopsSong = true }
                             .buttonStyle(.bordered)
@@ -296,6 +296,19 @@ struct TimelineEditorView: View {
         if !player.isPlaying, !viewport.contains(music.clipsStart) {
             withAnimation(.snappy) { viewport.scroll(toStart: music.clipsStart - viewport.visibleDuration * 0.1) }
         }
+    }
+
+    /// Said when the song stops before the video does, beside the timeline and (in
+    /// Simple) as Done is pressed. Nil when it doesn't, or it's only a fraction of a
+    /// second short: not worth a note.
+    static func musicEndsEarlyNote(_ layout: TrackLayout) -> String? {
+        guard let end = layout.musicEndsEarly,
+              RulerScale.label(end, step: 1) != RulerScale.label(layout.videoDuration, step: 1) else { return nil }
+        let endText = RulerScale.label(end, step: 1)
+        let videoText = RulerScale.label(layout.videoDuration, step: 1)
+        return end < layout.clipsEnd
+            ? String(localized: "Music ends at \(endText). Your video is \(videoText) long, so the clips will carry on without it.")
+            : String(localized: "Music ends at \(endText), before the video ends at \(videoText).")
     }
 
     // MARK: - Looping
