@@ -88,16 +88,12 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(settings.loopFade == .beats(2), "a second at 120 BPM")
     }
 
-    @Test func halfBeatsStepTwiceAsOften() {
+    @Test func beatsStepInHalves() {
         var settings = MusicSettings()
         settings.bpm = 80
-        #expect(settings.clipBPM == 80)
-        settings.halfBeats = true
         #expect(settings.clipBPM == 160)
         #expect(close(Tempo.snapped(0.4, bpm: settings.clipBPM), 0.375), "half a beat at 80 BPM")
         #expect(Tempo.beatCount(nearest: 1.125, bpm: 80, halfBeats: true) == 1.5)
-        #expect(Tempo.beatCount(nearest: 1.125, bpm: 80, halfBeats: false) == 2)
-        #expect(settings.keptAfterExport(clipLength: 1).halfBeats)
         #expect(close(settings.clipLengthAfterTempoChange(0.4), 0.75), "a tempo change never lands on half a beat")
         #expect(close(settings.clipLengthAfterTempoChange(1.1), 1.125), "but keeps longer half-beat lengths")
     }
@@ -105,7 +101,6 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
     @Test func clipsCanStayInSeconds() {
         var settings = MusicSettings()
         settings.bpm = 120
-        settings.halfBeats = true
         settings.clipsInSeconds = true
         #expect(settings.clipBPM == nil, "steps in tenths, whatever the tempo")
         #expect(close(settings.clipLengthAfterTempoChange(1.04), 1.0))

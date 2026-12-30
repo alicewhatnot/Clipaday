@@ -190,9 +190,12 @@ struct SimpleTimelineView: View {
             barX += spacing
         }
 
-        // Playback: a needle from the box's left edge to its right.
+        // Playback: a needle from the box's left edge to its right, cut to the inside of
+        // the box so its rounded corners trim it at the very start and end.
         if player.time > 0.01 || player.isPlaying {
             let playX = x(player.time)
+            let inside = Self.boxRect(left: boxLeft, right: boxRight).insetBy(dx: 1.25, dy: 1.25)
+            context.clip(to: Path(roundedRect: inside, cornerRadius: Self.boxCorner - 1.25))
             context.fill(
                 Path(roundedRect: CGRect(x: playX - 1, y: 4, width: 2, height: size.height - 8), cornerRadius: 1),
                 with: .color(theme.accentColor)
@@ -231,12 +234,20 @@ struct SimpleTimelineView: View {
         return high > low ? low...high : 0...max(high, 0.0001)
     }
 
+    static let boxCorner: CGFloat = 10
+
+    /// Where the box is drawn, in the track.
+    static func boxRect(left: CGFloat, right: CGFloat) -> CGRect {
+        CGRect(x: left, y: 2, width: right - left, height: trackHeight - 4)
+    }
+
     /// The video: an outline in the accent, laid over the song.
     private var box: some View {
-        RoundedRectangle(cornerRadius: 10)
+        let rect = Self.boxRect(left: boxLeft, right: boxRight)
+        return RoundedRectangle(cornerRadius: Self.boxCorner)
             .stroke(theme.accentColor, lineWidth: 2.5)
-            .frame(width: boxRight - boxLeft, height: Self.trackHeight - 4)
-            .offset(x: boxLeft, y: 2)
+            .frame(width: rect.width, height: rect.height)
+            .offset(x: rect.minX, y: rect.minY)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }

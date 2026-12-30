@@ -182,7 +182,7 @@ struct TimelineEditorView: View {
                 )
                 Text(music.song == nil
                      ? "Add music, then slide it under the box to choose what plays."
-                     : "Slide the music under the box to choose what plays. The box is your whole video, from the start of any Opening to the end.")
+                     : "Slide the music under the box to choose what plays.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

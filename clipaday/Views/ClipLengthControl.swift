@@ -3,7 +3,7 @@ import SwiftUI
 
 /// The clip length rows: a label and a slider. The export screen and the Timeline both
 /// show one, on the same stored length, so moving either moves both. With a tempo it steps
-/// in whole beats (or half beats) and shows both units, unless the user keeps it in
+/// in half beats and shows both units, unless the user keeps it in
 /// seconds; without, it steps in tenths of a second. With a tempo the value is a menu for
 /// the unit, so the choice needs no row of its own.
 struct ClipLengthControl: View {
@@ -12,7 +12,7 @@ struct ClipLengthControl: View {
 
     /// How clip lengths step when there's a tempo.
     enum Unit: Hashable {
-        case beats, halfBeats, seconds
+        case beats, seconds
     }
 
     /// The tempo the length is shown in beats of; nil when it's in seconds.
@@ -20,10 +20,9 @@ struct ClipLengthControl: View {
 
     private var unit: Binding<Unit> {
         Binding {
-            music.clipsInSeconds ? .seconds : (music.halfBeats ? .halfBeats : .beats)
+            music.clipsInSeconds ? .seconds : .beats
         } set: { new in
             music.clipsInSeconds = new == .seconds
-            if new != .seconds { music.halfBeats = new == .halfBeats }
             clipLength = music.clipLengthAfterTempoChange(clipLength)
         }
     }
@@ -36,7 +35,6 @@ struct ClipLengthControl: View {
                 Menu {
                     Picker("Clip Length In", selection: unit) {
                         Text("Beats").tag(Unit.beats)
-                        Text("Half Beats").tag(Unit.halfBeats)
                         Text("Seconds").tag(Unit.seconds)
                     }
                 } label: {
@@ -48,7 +46,7 @@ struct ClipLengthControl: View {
                 }
                 .tint(.secondary)
                 .accessibilityLabel("Clip length unit")
-                .accessibilityValue(Self.text(clipLength, bpm: bpm, halfBeats: music.halfBeats))
+                .accessibilityValue(Self.text(clipLength, bpm: bpm, halfBeats: true))
                 .sensoryFeedback(.selection, trigger: unit.wrappedValue)
             } else {
                 valueText
@@ -68,7 +66,7 @@ struct ClipLengthControl: View {
         } maximumValueLabel: {
             Text(endText(scale.range.upperBound))
         }
-        .accessibilityValue(Self.text(clipLength, bpm: bpm, halfBeats: music.halfBeats))
+        .accessibilityValue(Self.text(clipLength, bpm: bpm, halfBeats: true))
         .font(.footnote)
         .foregroundStyle(.secondary)
         // One tick per step: a tenth, or a beat.
@@ -76,7 +74,7 @@ struct ClipLengthControl: View {
     }
 
     private var valueText: some View {
-        Text(Self.text(clipLength, bpm: bpm, halfBeats: music.halfBeats))
+        Text(Self.text(clipLength, bpm: bpm, halfBeats: true))
             .monospacedDigit()
             .contentTransition(.numericText(value: clipLength))
     }
@@ -106,9 +104,9 @@ struct ClipLengthControl: View {
         value.formatted(.number.precision(.fractionLength(digits))) + "s"
     }
 
-    /// The slider's ends: seconds, or beats (the slider counts half beats with `halfBeats`).
+    /// The slider's ends: seconds, or beats (the slider counts half beats).
     private func endText(_ value: Double) -> String {
         guard bpm != nil else { return Self.seconds(value, digits: 1) }
-        return Self.beatsText(music.halfBeats ? value / 2 : value)
+        return Self.beatsText(value / 2)
     }
 }

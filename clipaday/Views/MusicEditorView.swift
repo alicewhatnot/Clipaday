@@ -322,7 +322,7 @@ struct MusicEditorView: View {
         // Kept in seconds, the length doesn't follow the tempo, so there's nothing to say.
         guard !music.clipsInSeconds else { return }
         let bpm = music.effectiveBPM
-        let text = ClipLengthControl.text(snapped, bpm: bpm, halfBeats: music.halfBeats)
+        let text = ClipLengthControl.text(snapped, bpm: bpm, halfBeats: true)
         let notice = bpm == nil
             ? String(localized: "Clip length rounded to \(text).")
             : (moved ? String(localized: "Clip length moved to \(text) to fit the beat.") : String(localized: "Clip length is \(text), on the beat."))

@@ -134,25 +134,23 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// How long each repeat fades into the next. None for built-in songs, which are cut to
     /// loop cleanly; a second for the user's own.
     public var loopFade: FadeOption = .none
-    /// Clips can change every half beat rather than every beat: for slow songs, where one
-    /// beat is a long clip.
-    public var halfBeats = false
     /// Clip lengths in tenths of a second even with a tempo, for an exact length. Clips
     /// then don't change in time with the music.
     public var clipsInSeconds = false
 
-    /// The tempo clip lengths step in: the song's, twice it with half beats, or none when
-    /// they're in seconds. Fades and snapping still use the song's own beats.
+    /// The tempo clip lengths step in: twice the song's, so lengths go in half beats (for
+    /// slow songs, where one beat is a long clip), or none when they're in seconds. Fades
+    /// and snapping still use the song's own beats.
     public var clipBPM: Double? {
         guard !clipsInSeconds else { return nil }
-        return effectiveBPM.map { halfBeats ? $0 * 2 : $0 }
+        return effectiveBPM.map { $0 * 2 }
     }
 
-    /// The clip length after the song, tempo or Half Beats change: on the slider's steps,
-    /// and never under one whole beat, so half a beat is only ever the user's own choice.
+    /// The clip length after the song, tempo or unit change: on the slider's steps, and
+    /// never under one whole beat, so half a beat is only ever the user's own choice.
     public func clipLengthAfterTempoChange(_ length: Double) -> Double {
         let snapped = Tempo.snapped(length, bpm: clipBPM)
-        guard let bpm = effectiveBPM, halfBeats, !clipsInSeconds else { return snapped }
+        guard let bpm = effectiveBPM, !clipsInSeconds else { return snapped }
         return max(snapped, Tempo.snapped(Tempo.beatLength(bpm: bpm), bpm: clipBPM))
     }
 
@@ -161,7 +159,7 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
         case opening, ending, openingIsDefaultLength, openingAddedSpace, endingLength, isEndingJoined, endingIsDefaultLength, endingAddedSpace
-        case songFadeIn, songFadeOut, loopsSong, loopFade, halfBeats, clipsInSeconds
+        case songFadeIn, songFadeOut, loopsSong, loopFade, clipsInSeconds
     }
 
     /// What the timeline preview's sound depends on, apart from track positions (which
@@ -224,7 +222,6 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         songFadeOut = try container.decodeIfPresent(FadeOption.self, forKey: .songFadeOut) ?? .none
         loopsSong = try container.decodeIfPresent(Bool.self, forKey: .loopsSong) ?? false
         loopFade = try container.decodeIfPresent(FadeOption.self, forKey: .loopFade) ?? .none
-        halfBeats = try container.decodeIfPresent(Bool.self, forKey: .halfBeats) ?? false
         clipsInSeconds = try container.decodeIfPresent(Bool.self, forKey: .clipsInSeconds) ?? false
     }
 
@@ -276,7 +273,6 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         kept.clipSound = song == nil ? clipSound : .full
         kept.musicSound = musicSound
         // A preference rather than part of the song, so the next song keeps it.
-        kept.halfBeats = halfBeats
         kept.clipsInSeconds = clipsInSeconds
         for side in [BookendSide.opening, .ending] {
             var bookend = side == .opening ? opening : ending
