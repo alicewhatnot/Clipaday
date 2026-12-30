@@ -75,6 +75,7 @@ struct ExportView: View {
     @AppStorage(AppSettings.timestampShown) private var showsTimestamp = true
     @AppStorage(AppSettings.timestampPosition) private var positionRaw = TimestampSettings.Position.bottomLeft.rawValue
     @AppStorage(AppSettings.timestampStyle) private var styleRaw = TimestampSettings.DateStyle.short.rawValue
+    @AppStorage(AppSettings.timestampFont) private var timestampFontRaw = TextFont.system.rawValue
     /// How long the shortest video or Live Photo in the range moves for, to warn when
     /// the chosen length is longer.
     @State private var shortestDuration: Double?
@@ -311,6 +312,7 @@ struct ExportView: View {
             ratio: ratio,
             framing: framing,
             timestampPosition: timestamp.position,
+            timestampFont: timestamp.font,
             maxHeight: maxHeight
         ) { day in
             Caption(day: day, settings: timestamp)
@@ -532,7 +534,7 @@ struct ExportView: View {
         case .music:
             MusicEditorView(music: $music, clipLength: $clipLength)
         case .date:
-            DateEditorView(firstDay: range.start)
+            DateEditorView(firstDay: range.start, music: $music)
         case .opening, .ending:
             BookendEditorView(
                 side: editor == .opening ? .opening : .ending,
@@ -613,6 +615,7 @@ struct ExportView: View {
         showsTimestamp = saved.showsTimestamp
         positionRaw = saved.positionRaw
         styleRaw = saved.styleRaw
+        timestampFontRaw = saved.timestampFontRaw
         path.removeLast()
     }
 
@@ -621,7 +624,7 @@ struct ExportView: View {
         EditorSnapshot(
             music: music, clipLength: clipLength, ratioRaw: ratioRaw, framingRaw: framingRaw,
             showsYear: showsYear, showsMonth: showsMonth, showsTimestamp: showsTimestamp,
-            positionRaw: positionRaw, styleRaw: styleRaw
+            positionRaw: positionRaw, styleRaw: styleRaw, timestampFontRaw: timestampFontRaw
         )
     }
 
@@ -635,6 +638,7 @@ struct ExportView: View {
     private var settings: ExportSettings {
         var settings = ExportSettings(clipLength: clipLength, ratio: ratio, framing: framing)
         settings.timestampPosition = timestamp.position
+        settings.timestampFont = timestamp.font
         return settings
     }
 
@@ -644,7 +648,8 @@ struct ExportView: View {
             showsYear: showsYear,
             showsMonth: showsMonth,
             position: TimestampSettings.Position(rawValue: positionRaw) ?? .bottomLeft,
-            style: TimestampSettings.DateStyle(rawValue: styleRaw) ?? .short
+            style: TimestampSettings.DateStyle(rawValue: styleRaw) ?? .short,
+            font: TextFont(rawValue: timestampFontRaw) ?? .system
         )
     }
 
@@ -1020,6 +1025,7 @@ private struct EditorSnapshot: Equatable {
     let showsTimestamp: Bool
     let positionRaw: String
     let styleRaw: String
+    let timestampFontRaw: String
 }
 
 private struct PreviewKey: Equatable {

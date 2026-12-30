@@ -108,3 +108,30 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(settings.keptAfterExport(clipLength: 1).clipsInSeconds)
     }
 }
+
+@Suite struct TextFontTests {
+    @Test func everyFontHasAName() {
+        #expect(TextFont.allCases.allSatisfy { !$0.name.isEmpty })
+        #expect(TextFont.system.boldFaceName == nil)
+        #expect(TextFont.georgia.boldFaceName == "Georgia-Bold")
+    }
+
+    @Test func aBookendSavedBeforeFontsKeepsItsSettings() throws {
+        let old = #"{"isOn":true,"background":"black","showsText":true,"text":"2027","isTextEdited":true,"isShowsTextEdited":true,"fade":{"none":{}},"fadesMusic":false}"#
+        let bookend = try JSONDecoder().decode(Bookend.self, from: Data(old.utf8))
+        #expect(bookend.isOn && bookend.text == "2027" && bookend.font == .system)
+        var changed = bookend
+        changed.font = .futura
+        let again = try JSONDecoder().decode(Bookend.self, from: JSONEncoder().encode(changed))
+        #expect(again.font == .futura)
+    }
+
+    @Test func theDateFontChangesTheSegmentKeyOnlyWhenNotSystem() {
+        var settings = ExportSettings(clipLength: 1, ratio: .standard4x3)
+        let plain = settings.segmentCacheKey(mediaPath: "a", kind: .photo, caption: ["22 Dec"])
+        #expect(!plain.contains("system"), "keys cached before fonts stay the same")
+        settings.timestampFont = .didot
+        #expect(settings.segmentCacheKey(mediaPath: "a", kind: .photo, caption: ["22 Dec"]) != plain)
+        #expect(settings.segmentCacheKey(mediaPath: "a", kind: .photo) == ExportSettings(clipLength: 1, ratio: .standard4x3).segmentCacheKey(mediaPath: "a", kind: .photo), "no date, no change")
+    }
+}

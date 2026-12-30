@@ -52,6 +52,10 @@ enum AppSettings {
     static let exportCustomEndDay = "exportCustomEndDay"
     /// The Timeline's Simple or Advanced mode. A preference, so it's kept after exporting.
     static let timelineSimple = "timelineSimple"
+    /// `TextFont` raw value: the date's typeface on clips.
+    static let timestampFont = "timestampFont"
+    /// A font chosen for any text is used for all of them (Opening, Ending, date).
+    static let fontForAllText = "fontForAllText"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.

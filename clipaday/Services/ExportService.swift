@@ -235,7 +235,7 @@ nonisolated enum ExportService {
         let size = settings.ratio.renderSize
         let target = CGRect(x: 0, y: 0, width: size.width, height: size.height)
         let black = CIImage(color: .black).cropped(to: target)
-        let overlay = await titleImage(plan.text, settings: settings)
+        let overlay = await titleImage(plan.text, font: plan.font, settings: settings)
         func finished(_ frame: CIImage, index: Int) -> CIImage {
             let titled = overlay.map { $0.composited(over: frame) } ?? frame
             return faded(titled, alpha: alpha(plan, index: index))
@@ -320,12 +320,12 @@ nonisolated enum ExportService {
 
     /// The Opening's or Ending's text as a transparent image the size of a segment, drawn
     /// by the same view as the preview.
-    private static func titleImage(_ text: String?, settings: ExportSettings) async -> CIImage? {
+    private static func titleImage(_ text: String?, font: TextFont, settings: ExportSettings) async -> CIImage? {
         guard let text else { return nil }
         let size = settings.ratio.renderSize
         let image = await MainActor.run { () -> CGImage? in
             let renderer = ImageRenderer(
-                content: BookendTitleView(text: text)
+                content: BookendTitleView(text: text, font: font)
                     .frame(width: CGFloat(size.width), height: CGFloat(size.height))
             )
             renderer.scale = 1
@@ -430,9 +430,10 @@ nonisolated enum ExportService {
         guard let caption else { return nil }
         let size = settings.ratio.renderSize
         let position = settings.timestampPosition
+        let font = settings.timestampFont
         let image = await MainActor.run { () -> CGImage? in
             let renderer = ImageRenderer(
-                content: TimestampOverlay(caption: caption, position: position)
+                content: TimestampOverlay(caption: caption, position: position, font: font)
                     .frame(width: CGFloat(size.width), height: CGFloat(size.height))
             )
             renderer.scale = 1

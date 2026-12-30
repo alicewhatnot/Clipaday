@@ -21,19 +21,22 @@ public struct TimestampSettings: Hashable, Codable, Sendable {
     public var showsMonth: Bool
     public var position: Position
     public var style: DateStyle
+    public var font: TextFont
 
     public init(
         isShown: Bool = true,
         showsYear: Bool = true,
         showsMonth: Bool = true,
         position: Position = .bottomLeft,
-        style: DateStyle = .short
+        style: DateStyle = .short,
+        font: TextFont = .system
     ) {
         self.isShown = isShown
         self.showsYear = showsYear
         self.showsMonth = showsMonth
         self.position = position
         self.style = style
+        self.font = font
     }
 
     /// Whether the year line is drawn, which needs the month too.

@@ -132,6 +132,8 @@ public struct Bookend: Hashable, Codable, Sendable {
     public var fade: FadeOption
     /// Fades the song with the picture, when there is one and a fade is chosen.
     public var fadesMusic: Bool
+    /// The text's typeface.
+    public var font: TextFont = .system
 
     public init(side: BookendSide) {
         switch side {
@@ -142,6 +144,26 @@ public struct Bookend: Hashable, Codable, Sendable {
             fade = .fullLength
             fadesMusic = true
         }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case isOn, background, media, showsText, text, isTextEdited, isShowsTextEdited, fade, fadesMusic, font
+    }
+
+    /// Saved by an earlier version, it lacks newer keys; those take their defaults rather
+    /// than losing the whole draft.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        isOn = try container.decodeIfPresent(Bool.self, forKey: .isOn) ?? false
+        background = try container.decodeIfPresent(BookendBackground.self, forKey: .background) ?? .freezeFrame
+        media = try container.decodeIfPresent(BookendMedia.self, forKey: .media)
+        showsText = try container.decodeIfPresent(Bool.self, forKey: .showsText) ?? false
+        text = try container.decodeIfPresent(String.self, forKey: .text) ?? ""
+        isTextEdited = try container.decodeIfPresent(Bool.self, forKey: .isTextEdited) ?? false
+        isShowsTextEdited = try container.decodeIfPresent(Bool.self, forKey: .isShowsTextEdited) ?? false
+        fade = try container.decodeIfPresent(FadeOption.self, forKey: .fade) ?? .none
+        fadesMusic = try container.decodeIfPresent(Bool.self, forKey: .fadesMusic) ?? false
+        font = try container.decodeIfPresent(TextFont.self, forKey: .font) ?? .system
     }
 
     /// The custom media, if that's the background in use.

@@ -46,6 +46,7 @@ struct BookendEditorView: View {
     }
 
     var body: some View {
+        ScrollViewReader { proxy in
         Form {
             Section {
                 Toggle(side == .opening ? "Show Opening" : "Show Ending", isOn: Binding(
@@ -65,9 +66,18 @@ struct BookendEditorView: View {
                     lengthSection
                 }
                 backgroundSection
-                textSection
+                textSection.id("text")
                 fadeSection
             }
+        }
+        #if DEBUG
+        // Testing aid: `-openFonts opening|ending` scrolls to the text, where the font row is.
+        .task {
+            guard UserDefaults.standard.string(forKey: "openFonts") != nil else { return }
+            try? await Task.sleep(for: .seconds(0.5))
+            proxy.scrollTo("text", anchor: .center)
+        }
+        #endif
         }
         .canvasFormBackground()
         .photosPicker(isPresented: $isChoosingPhoto, selection: $pickedPhoto, matching: .any(of: [.images, .videos]))
@@ -112,6 +122,7 @@ struct BookendEditorView: View {
                 image: background.flatMap { stills.image(for: $0) },
                 quarterTurns: background.map(Self.quarterTurns) ?? 0,
                 text: bookend.wrappedValue.shownText,
+                font: bookend.wrappedValue.font,
                 blackness: 0,
                 ratio: settings.ratio,
                 framing: settings.framing
@@ -242,6 +253,11 @@ struct BookendEditorView: View {
                 .lineLimit(1...4)
                 .focused($isEditingText)
                 .accessibilityLabel(side == .opening ? "Opening text" : "Closing text")
+                FontRow(
+                    target: side == .opening ? .opening : .ending, music: $music,
+                    sample: bookend.wrappedValue.shownText ?? (side == .opening ? String(localized: "Opening") : String(localized: "Ending")),
+                    current: bookend.wrappedValue.font
+                )
             }
         } footer: {
             if bookend.wrappedValue.showsText {

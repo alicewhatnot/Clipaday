@@ -46,6 +46,7 @@ struct PreviewBookends: Sendable {
         let player: AVPlayer?
         let quarterTurns: Int
         let text: String?
+        var font: TextFont = .system
         let length: Double
         let fade: Double
         let startedAt: Date
@@ -229,7 +230,7 @@ struct PreviewBookends: Sendable {
         card?.player?.pause()
         // Dated from where the song is, so the fade lines up with it.
         let startedAt = Date.now.addingTimeInterval(-(now() - (end - length)))
-        card = Card(side: plan.side, image: image, player: player, quarterTurns: turns, text: plan.text, length: length, fade: Double(plan.fadeFrames) / fps, startedAt: startedAt)
+        card = Card(side: plan.side, image: image, player: player, quarterTurns: turns, text: plan.text, font: plan.font, length: length, fade: Double(plan.fadeFrames) / fps, startedAt: startedAt)
         applyMute()
         player?.play()
         await wait(until: end)
@@ -302,6 +303,7 @@ struct ExportPreview: View {
     let ratio: ExportRatio
     let framing: Framing
     let timestampPosition: TimestampSettings.Position
+    var timestampFont: TextFont = .system
     var maxHeight: CGFloat = 190
     /// The date for a day, from the current timestamp settings, so changing them doesn't
     /// restart playback.
@@ -332,7 +334,7 @@ struct ExportPreview: View {
         } else if let card = playback.card {
             TimelineView(.animation(paused: card.fade == 0)) { context in
                 BookendCardView(
-                    image: card.image, player: card.player, quarterTurns: card.quarterTurns, text: card.text,
+                    image: card.image, player: card.player, quarterTurns: card.quarterTurns, text: card.text, font: card.font,
                     blackness: card.blackness(at: context.date.timeIntervalSince(card.startedAt)),
                     ratio: ratio, framing: framing
                 )
@@ -344,7 +346,7 @@ struct ExportPreview: View {
                         FramedMedia(poster: shown.poster, player: shown.player, ratio: ratio, framing: framing, outputWidth: geometry.size.width)
                     }
                     if let caption = caption(shown.item.day) {
-                        TimestampOverlay(caption: caption, position: timestampPosition)
+                        TimestampOverlay(caption: caption, position: timestampPosition, font: timestampFont)
                     }
                 }
             }

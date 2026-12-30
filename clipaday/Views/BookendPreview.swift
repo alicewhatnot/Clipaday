@@ -52,6 +52,7 @@ struct BookendCardView: View {
     var player: AVPlayer?
     let quarterTurns: Int
     let text: String?
+    var font: TextFont = .system
     let blackness: Double
     let ratio: ExportRatio
     let framing: Framing
@@ -66,7 +67,7 @@ struct BookendCardView: View {
                     }
                 }
                 if let text {
-                    BookendTitleView(text: text)
+                    BookendTitleView(text: text, font: font)
                 }
                 Color.black.opacity(min(1, max(0, blackness)))
             }

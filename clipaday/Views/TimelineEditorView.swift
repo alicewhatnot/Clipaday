@@ -437,6 +437,7 @@ private struct TimelineFrame: View {
                 image: stills.image(for: plan.background) ?? stills.image(for: plan.fallback),
                 quarterTurns: Self.quarterTurns(plan.background),
                 text: plan.text,
+                font: plan.font,
                 blackness: 1 - ExportService.alpha(plan, index: frame - plan.startFrame),
                 ratio: settings.ratio,
                 framing: settings.framing

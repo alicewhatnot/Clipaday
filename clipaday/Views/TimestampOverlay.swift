@@ -7,16 +7,17 @@ import SwiftUI
 struct TimestampOverlay: View {
     let caption: Caption
     let position: TimestampSettings.Position
+    var font: TextFont = .system
 
     var body: some View {
         GeometryReader { geometry in
             let unit = min(geometry.size.width, geometry.size.height)
             VStack(alignment: position.isLeading ? .leading : .trailing, spacing: 0) {
                 if let top = caption.top {
-                    Text(top).font(.system(size: unit * 0.05, weight: .semibold))
+                    Text(top).font(font.font(size: unit * 0.05, weight: .semibold))
                 }
                 if let day = caption.day {
-                    Text(day).font(.system(size: unit * 0.09, weight: .bold))
+                    Text(day).font(font.font(size: unit * 0.09))
                 }
             }
             .multilineTextAlignment(position.isLeading ? .leading : .trailing)

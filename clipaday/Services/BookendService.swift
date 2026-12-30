@@ -172,6 +172,7 @@ nonisolated enum FreezeFrame {
 /// background. Drawn by the preview and, through `ImageRenderer`, the export, so they match.
 struct BookendTitleView: View {
     let text: String
+    var font: TextFont = .system
 
     var body: some View {
         GeometryReader { geometry in
@@ -179,7 +180,7 @@ struct BookendTitleView: View {
             ZStack {
                 Color.black.opacity(0.25)
                 Text(text)
-                    .font(.system(size: unit * 0.11, weight: .bold))
+                    .font(font.font(size: unit * 0.11))
                     .multilineTextAlignment(.center)
                     .lineLimit(6)
                     .minimumScaleFactor(0.25)
@@ -208,6 +209,7 @@ nonisolated struct BookendPlan: Sendable {
     let frames: Int
     let background: Background
     let text: String?
+    var font: TextFont = .system
     let fadeFrames: Int
     /// What to use if the chosen media can't be read.
     let fallback: Background
@@ -220,7 +222,9 @@ nonisolated struct BookendPlan: Sendable {
         case .freezeFrame(let item, let clipFrames, let last): "freeze|\(item.mediaPath)|\(item.kind.rawValue)|\(item.quarterTurns)|\(clipFrames)|\(last)"
         case .media(let item): "media|\(item.mediaPath)|\(item.kind.rawValue)|\(item.quarterTurns)"
         }
-        return "b1|\(side.rawValue)|\(frames)f|\(fadeFrames)|\(settings.ratio.rawValue)|\(settings.framing.rawValue)|\(backgroundPart)|\(text ?? "")"
+        // Named only when it isn't the system's, so segments cached before fonts stay valid.
+        let fontPart = text == nil || font == .system ? "" : "|\(font.rawValue)"
+        return "b1|\(side.rawValue)|\(frames)f|\(fadeFrames)|\(settings.ratio.rawValue)|\(settings.framing.rawValue)|\(backgroundPart)|\(text ?? "")\(fontPart)"
     }
 }
 
@@ -267,7 +271,7 @@ nonisolated enum ExportComposer {
             let fade = settings.fade.duration(bpm: bpm, segment: segment)
             return BookendPlan(
                 side: side, startFrame: startFrame, frames: frames, background: background,
-                text: settings.shownText, fadeFrames: min(frames, Int((fade * fps).rounded())), fallback: freeze
+                text: settings.shownText, font: settings.font, fadeFrames: min(frames, Int((fade * fps).rounded())), fallback: freeze
             )
         }
 

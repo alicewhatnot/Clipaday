@@ -165,6 +165,8 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     public var framing: Framing
     /// Where the date sits, if there is one. The text itself comes with each clip.
     public var timestampPosition: TimestampSettings.Position = .bottomLeft
+    /// The date's typeface.
+    public var timestampFont: TextFont = .system
 
     public init(clipLength: Double = 1, ratio: ExportRatio, framing: Framing = .fill) {
         self.clipLength = Self.tidiedClipLength(clipLength)
@@ -200,7 +202,10 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     /// between clips; it defaults to the clip length's.
     public func segmentCacheKey(mediaPath: String, kind: MediaKind, quarterTurns: Int = 0, caption: [String] = [], frameCount: Int? = nil) -> String {
         let turns = ((quarterTurns % 4) + 4) % 4
-        let captionPart = caption.isEmpty ? "-" : "\(timestampPosition.rawValue):" + caption.joined(separator: "/")
+        // The font is only named when it isn't the system's, so segments already cached
+        // with the system font stay valid.
+        let fontPart = timestampFont == .system ? "" : "\(timestampFont.rawValue):"
+        let captionPart = caption.isEmpty ? "-" : "\(timestampPosition.rawValue):\(fontPart)" + caption.joined(separator: "/")
         let frames = frameCount ?? ExportTiming.frameCount(duration: clipLength)
         return "v4|\(mediaPath)|\(kind.rawValue)|\(turns)|\(frames)f|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
     }

@@ -73,7 +73,10 @@ struct ShapeEditorView: View {
 struct DateEditorView: View {
     /// The first day of the period, for the style examples.
     let firstDay: DayKey
+    /// For the font list, which can set the Opening's and Ending's font too.
+    @Binding var music: MusicSettings
 
+    @AppStorage(AppSettings.timestampFont) private var fontRaw = TextFont.system.rawValue
     @AppStorage(AppSettings.timestampYear) private var showsYear = true
     @AppStorage(AppSettings.timestampMonth) private var showsMonth = true
     @AppStorage(AppSettings.timestampShown) private var showsTimestamp = true
@@ -86,7 +89,8 @@ struct DateEditorView: View {
             showsYear: showsYear,
             showsMonth: showsMonth,
             position: TimestampSettings.Position(rawValue: positionRaw) ?? .bottomLeft,
-            style: TimestampSettings.DateStyle(rawValue: styleRaw) ?? .short
+            style: TimestampSettings.DateStyle(rawValue: styleRaw) ?? .short,
+            font: TextFont(rawValue: fontRaw) ?? .system
         )
     }
 
@@ -101,12 +105,6 @@ struct DateEditorView: View {
                     if showsMonth {
                         Toggle("Year", isOn: $showsYear)
                     }
-                    Picker("Date Style", selection: $styleRaw) {
-                        ForEach(TimestampSettings.DateStyle.allCases, id: \.self) { style in
-                            Text(example(style)).tag(style.rawValue)
-                        }
-                    }
-                    .pickerStyle(.segmented)
                     Picker("Position", selection: $positionRaw) {
                         ForEach(TimestampSettings.Position.allCases, id: \.self) { position in
                             Text(position.title).tag(position.rawValue)
@@ -118,6 +116,17 @@ struct DateEditorView: View {
                     Text("No date is shown on the clips.")
                 } else if timestamp.includesYear {
                     Text("The year goes on top, with the date underneath.")
+                }
+            }
+            if showsTimestamp {
+                Section("Style") {
+                    Picker("Date Style", selection: $styleRaw) {
+                        ForEach(TimestampSettings.DateStyle.allCases, id: \.self) { style in
+                            Text(example(style)).tag(style.rawValue)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    FontRow(target: .date, music: $music, sample: example(timestamp.style), current: timestamp.font)
                 }
             }
         }
