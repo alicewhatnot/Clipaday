@@ -137,6 +137,10 @@ struct SettingsView: View {
                 } header: {
                     Text("Theme")
                 }
+
+                Section {
+                    NavigationLink("Acknowledgements") { AcknowledgementsView() }
+                }
             }
             .alert(
                 "Save \(unsavedEntries.count) clips to Photos?",
