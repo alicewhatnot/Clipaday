@@ -2,8 +2,9 @@ import AVFoundation
 import ClipCore
 import os
 
-/// The app's copies of songs the user adds to exports. Kept on this device in Application
-/// Support: songs are the user's own files, and aren't synced or backed up like clips.
+/// The app's copies of songs the user adds to exports. With iCloud they're in the app's
+/// iCloud Drive folder beside the clips, so export settings synced to another device have
+/// their song; otherwise in Application Support.
 nonisolated enum MusicLibrary {
     enum ImportError: LocalizedError {
         case protected
@@ -22,11 +23,7 @@ nonisolated enum MusicLibrary {
     private static let log = Logger(subsystem: "clipaday", category: "export")
 
     static func folder() throws -> URL {
-        let folder = try FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Music", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
+        try MediaStore.syncedFolder("Music")
     }
 
     /// A built-in song's file is in the app; the user's own is the app's copy.
@@ -95,11 +92,8 @@ nonisolated enum MusicLibrary {
     /// Clears copies no export uses any more, keeping the files named in `keeping`. The
     /// user's own files are never touched.
     static func removeAll(keeping: Set<String>) {
-        guard let folder = try? folder(),
-              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
-        for file in files where !keeping.contains(file.lastPathComponent) {
-            try? FileManager.default.removeItem(at: file)
-        }
+        guard let folder = try? folder() else { return }
+        MediaStore.removeUnused(in: folder, keeping: keeping)
     }
 
     /// Clears every copied song. Each export starts without music, so copies from earlier

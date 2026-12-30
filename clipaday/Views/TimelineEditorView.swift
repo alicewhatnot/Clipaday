@@ -141,6 +141,8 @@ private struct TimelineEditorContent: View {
         .task(id: music.song?.path) {
             waveform = nil
             guard let song = music.song, let url = try? MusicLibrary.url(for: song) else { return }
+            // A song synced from another device may still be in iCloud.
+            await MediaStore.download([url])
             waveform = try? await WaveformService.waveform(for: url, cacheKey: song.path)
         }
         // The preview's sound follows everything except dragging, which reloads when it ends.

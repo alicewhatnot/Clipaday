@@ -914,8 +914,9 @@ struct ExportView: View {
         clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
     }
 
+    /// Here or in iCloud: a copy synced from another device may not have downloaded yet.
     private static func exists(_ url: URL?) -> Bool {
-        url.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        url.map(MediaStore.exists) ?? false
     }
 
     /// Saves the period's days, which are kept after exporting too.

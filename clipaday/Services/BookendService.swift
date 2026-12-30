@@ -9,22 +9,16 @@ import SwiftUI
 /// so they can be read at export time. Like songs they're per export: copies from earlier
 /// exports are cleared when a new one starts. The library's originals are never touched.
 nonisolated enum BookendLibrary {
+    /// Beside the clips in iCloud Drive when it's in use, so synced export settings find them.
     static func folder() throws -> URL {
-        let folder = try FileManager.default
-            .url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-            .appendingPathComponent("Bookends", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        return folder
+        try MediaStore.syncedFolder("Bookends")
     }
 
     /// Clears copies no export uses any more, keeping the files named in `keeping`. The
     /// user's own files are never touched.
     static func removeAll(keeping: Set<String>) {
-        guard let folder = try? folder(),
-              let files = try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil) else { return }
-        for file in files where !keeping.contains(file.lastPathComponent) {
-            try? FileManager.default.removeItem(at: file)
-        }
+        guard let folder = try? folder() else { return }
+        MediaStore.removeUnused(in: folder, keeping: keeping)
     }
 
     static func removeAll() {

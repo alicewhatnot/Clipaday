@@ -34,6 +34,8 @@ struct ContentView: View {
             // Finds iCloud and moves any local media into it, before anything is shown
             // from another device.
             await MediaStore.prepareCloud()
+            // Export settings from the user's other devices, and theirs from here.
+            SettingsSync.shared.start()
             // Removes cached renders and copies not used for a month.
             await ExportCache.trim()
         }

@@ -37,17 +37,23 @@ nonisolated enum MediaStore {
         guard !isUsingCloud,
               let root = FileManager.default.url(forUbiquityContainerIdentifier: iCloudContainer) else { return }
         let fileManager = FileManager.default
-        let cloudFolder = root.appendingPathComponent(mediaFolder, isDirectory: true)
         do {
-            try fileManager.createDirectory(at: cloudFolder, withIntermediateDirectories: true)
-            let localFolder = try localBaseURL().appendingPathComponent(mediaFolder, isDirectory: true)
-            let names = (try? fileManager.contentsOfDirectory(atPath: localFolder.path)) ?? []
-            for name in names {
-                let destination = cloudFolder.appendingPathComponent(name)
-                guard !fileManager.fileExists(atPath: destination.path) else { continue }
-                try fileManager.setUbiquitous(true, itemAt: localFolder.appendingPathComponent(name), destinationURL: destination)
+            // Clips, and the song and Opening or Ending copies export settings use, so
+            // settings synced to another device find their files there.
+            var moved = 0
+            for folderName in [mediaFolder] + syncedFolders {
+                let cloudFolder = root.appendingPathComponent(folderName, isDirectory: true)
+                try fileManager.createDirectory(at: cloudFolder, withIntermediateDirectories: true)
+                let localFolder = try localBaseURL().appendingPathComponent(folderName, isDirectory: true)
+                let names = (try? fileManager.contentsOfDirectory(atPath: localFolder.path)) ?? []
+                for name in names {
+                    let destination = cloudFolder.appendingPathComponent(name)
+                    guard !fileManager.fileExists(atPath: destination.path) else { continue }
+                    try fileManager.setUbiquitous(true, itemAt: localFolder.appendingPathComponent(name), destinationURL: destination)
+                    moved += 1
+                }
             }
-            if !names.isEmpty { log.info("Moved \(names.count) files into iCloud") }
+            if moved > 0 { log.info("Moved \(moved) files into iCloud") }
             // Only now, so nothing looks in iCloud for a file that's still local.
             cloudRoot.withLock { $0 = root }
         } catch {
@@ -140,6 +146,44 @@ nonisolated enum MediaStore {
         let folder = try baseURL().appendingPathComponent(mediaFolder, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         return fileExtension.isEmpty ? "\(mediaFolder)/\(name)" : "\(mediaFolder)/\(name).\(fileExtension)"
+    }
+
+    /// Folders beside Media that sync with it: copies of songs and of Opening and Ending
+    /// media, used by the synced export settings.
+    static let syncedFolders = ["Music", "Bookends"]
+
+    /// One of `syncedFolders`: in iCloud Drive when it's in use, otherwise Application Support.
+    static func syncedFolder(_ name: String) throws -> URL {
+        let folder = try baseURL().appendingPathComponent(name, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
+    }
+
+    /// Whether a file exists here or in iCloud, downloaded or not. Settings synced from
+    /// another device can name a file that hasn't arrived yet: it isn't missing.
+    static func exists(_ url: URL) -> Bool {
+        if FileManager.default.fileExists(atPath: url.path) { return true }
+        guard isUsingCloud else { return false }
+        // Not yet downloaded: iCloud keeps a placeholder beside it.
+        let placeholder = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        if FileManager.default.fileExists(atPath: placeholder.path) { return true }
+        var url = url
+        url.removeAllCachedResourceValues()
+        return (try? url.resourceValues(forKeys: [.isUbiquitousItemKey]))?.isUbiquitousItem == true
+    }
+
+    /// Removes copies in `folder` that the export settings no longer use, once they're a
+    /// week old. The folder is shared with the user's other devices, whose settings may
+    /// not have arrived here yet: a copy just added on one of them mustn't be cleared.
+    static func removeUnused(in folder: URL, keeping: Set<String>) {
+        let weekAgo = Date.now.addingTimeInterval(-7 * 24 * 60 * 60)
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: folder, includingPropertiesForKeys: [.contentModificationDateKey], options: .skipsHiddenFiles
+        ) else { return }
+        for file in files where !keeping.contains(file.lastPathComponent) {
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+            if modified < weekAgo { try? FileManager.default.removeItem(at: file) }
+        }
     }
 
     /// Whether a file can be read now without waiting for iCloud.

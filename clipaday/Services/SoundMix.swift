@@ -192,6 +192,8 @@ nonisolated enum SoundMix {
     /// ramps that follow every fade. Repeats that overlap alternate between two tracks, so
     /// each fades on its own.
     private static func insertMusic(_ music: MusicPlacement, into composition: AVMutableComposition, duration: CMTime, keeping sources: inout [AVURLAsset]) async throws -> [AVMutableAudioMixInputParameters] {
+        // A song synced from another device may still be in iCloud.
+        await MediaStore.download([music.url])
         let asset = AVURLAsset(url: music.url)
         sources.append(asset)
         guard let source = try await asset.loadTracks(withMediaType: .audio).first else { return [] }
