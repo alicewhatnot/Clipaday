@@ -206,6 +206,11 @@ Do not add third-party dependencies without asking.
 - [ ] iPad layout (built; the calendar fits any screen, and the camera preview follows the iPad's orientation). Macs can run the iPad app but aren't a target.
 - [ ] Skip the reminder if today is done (built; tapping a reminder opens the camera; needs a device test)
 
+### Before launch: features (planned from 31 December 2026)
+- [ ] Choose the moment: on the day page, slide to pick which part of a video or Live Photo is used, stored per entry (like `quarterTurns`) and reset when the clip is replaced. Exports and previews use it instead of the middle part (`ExportTiming.window`); part of the segment and sound cache keys.
+- [ ] Exports that survive leaving the app: a background task for long renders, and carrying on from the cached segments if an export is interrupted.
+- [ ] Export cache housekeeping: a Settings row showing the size of the rendered segment, sound and bookend caches with a Clear button, and trimming entries not used for a while. They're in the system Caches folder, which iOS can already purge when space is low.
+
 ### Phase 3: polish and App Store
 - [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Date overlays and themes are already built and may move behind it.
 - [ ] TestFlight, then release
@@ -228,6 +233,8 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [ ] App Privacy details in App Store Connect: Data Not Collected.
 - [ ] Settings' Backup section warns clearly when iCloud is off that deleting the app deletes clips taken in it.
 - [ ] Store screenshots and description.
+- [ ] Logo design (for the app icon and the store).
+- [ ] Advertising plan (optional for launch).
 
 **Wording**
 - [x] Export: the range's date is "Starting", and the range starts on it rather than covering the calendar week, month or year that contains it. A week from a Wednesday runs to the next Tuesday; a month from 15 March runs to 14 April (from 31 January, to the end of February); a year from 15 March 2026 to 14 March 2027. It never runs past today. Until the user picks a day, it starts at the last full period: the previous week's first day, the 1st of last month, or 1 January last year (`ExportRange.defaultStart`).
@@ -252,6 +259,12 @@ Do not build ahead for Phase 4 beyond keeping the shared package free of UI code
 - Creative transitions between clips
 - Tap tempo
 - Automatic BPM detection
+- Share sheet straight after an export, beside Save to Photos (check first whether it's already there)
+- Export quality: a 4K option, or a smaller size for messaging
+- Localisation: strings already use `String(localized:)`
+- A short note per day
+- "On this day" from past years
+- Camera controls: front/back switch and flash, if not already there
 
 ## Pricing (proposed, not final)
 
