@@ -1,4 +1,4 @@
-# Clipaday
+# EveryFrame
 
 An iPhone and iPad app for keeping one clip from every day of the year (a photo, video or Live Photo), then turning a week, month, year or any stretch of days into a single video.
 
@@ -37,7 +37,7 @@ An iPhone and iPad app for keeping one clip from every day of the year (a photo,
 
 ## Free and Plus
 
-Clipaday is free, with no adverts, no account and no watermark. Capturing, importing, the calendar, saving to Photos and exporting a year are always free.
+EveryFrame is free, with no adverts, no account and no watermark. Capturing, importing, the calendar, saving to Photos and exporting a year are always free.
 
 **Plus** is a one-off purchase for extras: week, month and custom exports, the date on clips, clips in time with your own songs, your own picture and words on the Opening and Ending, the daily reminder, choosing when a day starts, and more control over imports. Export extras can be tried in the preview before buying.
 

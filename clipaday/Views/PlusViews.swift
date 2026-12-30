@@ -271,7 +271,7 @@ struct PlusSettingsSection: View {
         let store = PlusStore.shared
         Section {
             if store.isUnlocked {
-                Label("Thank you for supporting Clipaday!", systemImage: "heart.fill")
+                Label("Thank you for supporting EveryFrame!", systemImage: "heart.fill")
                     .foregroundStyle(.tint)
             }
             NavigationLink {

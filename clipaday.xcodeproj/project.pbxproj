@@ -274,7 +274,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "clipaday-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Clipaday;
+				INFOPLIST_KEY_CFBundleDisplayName = EveryFrame;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound with your videos and Live Photos. Without it, clips are silent.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";
@@ -321,7 +321,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "clipaday-Info.plist";
-				INFOPLIST_KEY_CFBundleDisplayName = Clipaday;
+				INFOPLIST_KEY_CFBundleDisplayName = EveryFrame;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound with your videos and Live Photos. Without it, clips are silent.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "This lets you save your clips to your photo library.";

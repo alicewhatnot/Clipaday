@@ -245,7 +245,7 @@ nonisolated enum ExportService {
         }
         await progress(0.97)
 
-        let output = try exportsFolder().appendingPathComponent("Clipaday \(items.first!.day.string) to \(items.last!.day.string).mov")
+        let output = try exportsFolder().appendingPathComponent("EveryFrame \(items.first!.day.string) to \(items.last!.day.string).mov")
         try? FileManager.default.removeItem(at: output)
         do {
             try await join(segments, sound: mixed, duration: duration, to: output)
