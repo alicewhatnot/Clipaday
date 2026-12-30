@@ -185,3 +185,32 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(music.isOpeningJoined)
     }
 }
+
+@Suite struct BookendMinimumTests {
+    @Test func aDraggedOpeningOrEndingNeverGoesBelowOneBeat() {
+        var music = MusicSettings()
+        music.song = Song(path: "s", title: nil, artist: nil, fileName: "s.m4a", duration: 60)
+        music.bpm = 120
+        music.setOpening(true, clipLength: 1)
+        music.endPadding = 4
+        music.setEnding(true)
+        var layout = TrackLayout(music: music, clipLength: 1, clipCount: 5)
+        #expect(abs(layout.minimumBookendLength - 0.5) < 0.0001)
+        layout.setOpeningEdge(layout.clipsStart - 0.05)
+        #expect(abs(layout.openingShownLength - 0.5) < 0.0001)
+        layout.setEndingEdge(layout.clipsEnd + 0.01)
+        #expect(abs(layout.endingShownLength - 0.5) < 0.0001)
+    }
+
+    @Test func withoutATempoItsHalfASecond() {
+        #expect(TrackLayout.minimumBookendLength(bpm: nil) == 0.5)
+        #expect(abs(TrackLayout.minimumBookendLength(bpm: 60) - 1) < 0.0001)
+    }
+
+    @Test func withLessRoomThanTheMinimumItFillsTheRoom() {
+        var layout = TrackLayout(clipsStart: 0.3, songOffset: 0, clipsDuration: 10, songDuration: nil)
+        layout.isOpeningOn = true
+        layout.setOpeningEdge(0.25)
+        #expect(layout.isOpeningJoined && layout.openingRange == 0...0.3)
+    }
+}

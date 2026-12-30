@@ -565,10 +565,11 @@ struct MusicTimelineView: View {
            abs(point.x - x(ending.upperBound, width: width)) <= 16 {
             return .endingEdge
         }
-        // The Opening's grip, unless it's so narrow that Days' own edge is right there.
+        // The Opening's grip: near its left edge, and before Days start, so even a thin
+        // Opening can be grabbed and lengthened again.
         if point.y >= clipsTop, point.y < songTop, let opening = layout.openingRange,
            abs(point.x - x(opening.lowerBound, width: width)) <= 16,
-           x(opening.upperBound, width: width) - x(opening.lowerBound, width: width) > 24 {
+           point.x < x(opening.upperBound, width: width) {
             return .openingEdge
         }
         if point.y >= clipsTop, point.y < songTop, time >= layout.clipsStart, time <= layout.clipsEnd {

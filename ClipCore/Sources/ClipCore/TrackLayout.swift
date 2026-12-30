@@ -24,6 +24,9 @@ public struct TrackLayout: Hashable, Sendable {
     /// The Ending's own length, used when it isn't joined to the End line.
     public var endingLength: Double = 0
     public var isEndingJoined = true
+    /// The shortest a dragged Opening or Ending can be, so it's never too thin to grab
+    /// and lengthen again: a beat with a tempo, otherwise `minimumBookendSeconds`.
+    public var minimumBookendLength = TrackLayout.minimumBookendSeconds
     /// With the song looping, seconds from the start of one repeat to the next (its length
     /// less the fade between repeats). Nil when it plays once.
     public var songLoopPeriod: Double?
@@ -34,6 +37,13 @@ public struct TrackLayout: Hashable, Sendable {
         self.clipsDuration = max(0, clipsDuration)
         self.songDuration = songDuration
         self.endPadding = max(0, endPadding)
+    }
+
+    /// The shortest a dragged Opening or Ending can be without a tempo.
+    public static let minimumBookendSeconds = 0.5
+
+    public static func minimumBookendLength(bpm: Double?) -> Double {
+        bpm.map { Tempo.beatLength(bpm: $0) } ?? minimumBookendSeconds
     }
 
     /// Shorter than this, an Opening or Ending is hidden (its settings stay).
@@ -57,14 +67,14 @@ public struct TrackLayout: Hashable, Sendable {
     /// Returns true when the drag tried to go past 0:00, for a haptic.
     @discardableResult
     public mutating func setOpeningEdge(_ time: Double, snap: Double = 0) -> Bool {
-        let length = clipsStart - time
+        let length = max(minimumBookendLength, clipsStart - time)
         if length >= clipsStart - snap {
             isOpeningJoined = true
             openingLength = clipsStart
             return time < -0.0005
         }
         isOpeningJoined = false
-        openingLength = max(0.1, length)
+        openingLength = length
         return false
     }
 
@@ -86,14 +96,14 @@ public struct TrackLayout: Hashable, Sendable {
     /// again. Returns true when the drag tried to go past the line, for a haptic.
     @discardableResult
     public mutating func setEndingEdge(_ time: Double, snap: Double = 0) -> Bool {
-        let length = time - clipsEnd
+        let length = max(minimumBookendLength, time - clipsEnd)
         if length >= endPadding - snap {
             isEndingJoined = true
             endingLength = endPadding
-            return length > endPadding + 0.0005
+            return time - clipsEnd > endPadding + 0.0005
         }
         isEndingJoined = false
-        endingLength = max(0.1, length)
+        endingLength = length
         return false
     }
 
@@ -145,6 +155,7 @@ public struct TrackLayout: Hashable, Sendable {
         isEndingOn = music.ending.isOn
         openingLength = music.openingLength
         isOpeningJoined = music.isOpeningJoined
+        minimumBookendLength = Self.minimumBookendLength(bpm: music.effectiveBPM)
         endingLength = music.endingLength
         isEndingJoined = music.isEndingJoined
         if music.loopsSong, let duration = music.song?.duration {
