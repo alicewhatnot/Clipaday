@@ -24,7 +24,7 @@ struct CameraScreen: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            CameraPreview(session: camera.session)
+            cameraFeed
                 .ignoresSafeArea()
 
             VStack {
@@ -69,6 +69,10 @@ struct CameraScreen: View {
         .onChange(of: mode) { _, mode in camera.setMode(mode) }
         .task {
             camera.setMode(mode)
+            #if DEBUG
+            // A stand-in picture means there's no camera to start (see `cameraFeed`).
+            if UserDefaults.standard.string(forKey: "cameraStandIn") != nil { return }
+            #endif
             do {
                 try await camera.start { angle in captureAngle = angle }
             } catch is CancellationError {
@@ -301,5 +305,25 @@ private struct RotateHintView: View {
         case .horizontal: String(localized: "Turn sideways for horizontal")
         case .vertical: String(localized: "Turn upright for vertical")
         }
+    }
+}
+
+extension CameraScreen {
+    /// The live feed. In Debug, `-cameraStandIn <file>` shows a picture from the app's
+    /// Documents folder instead, for store screenshots: the simulator has no camera.
+    @ViewBuilder
+    fileprivate var cameraFeed: some View {
+        #if DEBUG
+        if let name = UserDefaults.standard.string(forKey: "cameraStandIn"),
+           let image = UIImage(contentsOfFile: URL.documentsDirectory.appending(path: name).path) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFill()
+        } else {
+            CameraPreview(session: camera.session)
+        }
+        #else
+        CameraPreview(session: camera.session)
+        #endif
     }
 }

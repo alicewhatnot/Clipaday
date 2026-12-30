@@ -35,7 +35,13 @@ struct ContentView: View {
             // from another device.
             await MediaStore.prepareCloud()
             // Export settings from the user's other devices, and theirs from here.
+            #if DEBUG
+            // `-noSettingsSync YES` keeps settings set for screenshots from being
+            // replaced by the simulator's copy in iCloud.
+            if !UserDefaults.standard.bool(forKey: "noSettingsSync") { SettingsSync.shared.start() }
+            #else
             SettingsSync.shared.start()
+            #endif
             PlusStore.shared.start()
             // Removes cached renders and copies not used for a month.
             await ExportCache.trim()

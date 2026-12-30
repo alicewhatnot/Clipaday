@@ -147,6 +147,16 @@ struct CalendarView: View {
                 if UserDefaults.standard.bool(forKey: "openImport") { isShowingImport = true }
                 // `-openSettings YES` opens Settings (`-settingsAtBottom YES` scrolls to its end).
                 if UserDefaults.standard.bool(forKey: "openSettings") { isShowingSettings = true }
+                // `-openMonth 2026-10` shows that month, in the calendar or the gallery.
+                // After a moment, so the gallery has laid out and scrolls to it like a pick on the wheel.
+                if let key = UserDefaults.standard.string(forKey: "openMonth"), let day = DayKey(key + "-01") {
+                    Task {
+                        try? await Task.sleep(for: .seconds(1))
+                        month = CalendarMonth(containing: day)
+                    }
+                }
+                // `-openCamera YES` opens the camera (with `-cameraStandIn`, for screenshots).
+                if UserDefaults.standard.bool(forKey: "openCamera") { isShowingCamera = true }
             }
             #endif
             .onChange(of: scenePhase) { _, phase in

@@ -112,6 +112,14 @@ struct DayView: View {
         .fullScreenCover(isPresented: $isShowingCamera, onDismiss: { isReplacing = false }) {
             CameraScreen(replacing: isReplacing ? shownEntry : nil)
         }
+        #if DEBUG
+        // `-openDay … -openDayPicker YES` opens the day's photo picker, for screenshots.
+        .onAppear {
+            if UserDefaults.standard.bool(forKey: "openDayPicker"), DebugLaunch.once("dayPicker") {
+                isShowingDayPicker = true
+            }
+        }
+        #endif
         .sheet(isPresented: $isShowingDayPicker, onDismiss: {
             // Cancelled: forget that this was a replacement, unless the system picker is next.
             if !isShowingReplacePicker && !isImporting { isReplacing = false }
