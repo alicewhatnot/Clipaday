@@ -133,7 +133,9 @@ struct DayView: View {
             isPresented: $isShowingReplacePicker,
             selection: $pickerItem,
             matching: .any(of: [.images, .videos, .livePhotos]),
-            preferredItemEncoding: .current
+            preferredItemEncoding: .current,
+            // Names the library item, so it can be kept as a reference rather than copied.
+            photoLibrary: .shared()
         )
         .onChange(of: pickerItem) { _, item in
             guard let item else { return }
@@ -594,6 +596,9 @@ private struct EntryView: View {
             let mediaURL = try MediaStore.url(for: entry.mediaPath)
             let pairedURL = try entry.pairedVideoPath.map(MediaStore.url(for:))
             await MediaStore.download([mediaURL, pairedURL].compactMap { $0 })
+            if PhotoLibraryMedia.isReference(entry.mediaPath), !FileManager.default.fileExists(atPath: mediaURL.path) {
+                throw PhotoLibraryMedia.UnreachableError()
+            }
             // Checked here for clips the launch scan skipped, such as ones only in iCloud.
             if entry.hasAudio == nil, let path = entry.soundPath,
                let hasAudio = await MediaInspector.hasAudio(at: try MediaStore.url(for: path)) {

@@ -58,8 +58,12 @@ nonisolated enum MediaStore {
 
     /// Makes sure files are on this device before they're read. A file synced from another
     /// device, or evicted to save space, may only be in iCloud. Waits up to two minutes.
+    /// A clip kept as a reference to the photo library is fetched from Photos instead.
     static func download(_ urls: [URL]) async {
-        for url in urls where isUsingCloud {
+        for url in urls where isLibraryCache(url) && !FileManager.default.fileExists(atPath: url.path) {
+            _ = await PhotoLibraryMedia.restore(url)
+        }
+        for url in urls where isUsingCloud && !isLibraryCache(url) {
             if isDownloaded(url) { continue }
             try? FileManager.default.startDownloadingUbiquitousItem(at: url)
             for _ in 0..<240 {
@@ -110,8 +114,18 @@ nonisolated enum MediaStore {
         }
     }
 
+    /// A reference to the photo library (`Library/…`) is in the local cache, never synced.
     static func url(for relativePath: String) throws -> URL {
-        try baseURL().appendingPathComponent(relativePath)
+        if PhotoLibraryMedia.isReference(relativePath) {
+            return try PhotoLibraryMedia.cacheFolder()
+                .appendingPathComponent(String(relativePath.dropFirst(PhotoLibraryMedia.folder.count + 1)))
+        }
+        return try baseURL().appendingPathComponent(relativePath)
+    }
+
+    private static func isLibraryCache(_ url: URL) -> Bool {
+        guard let folder = try? PhotoLibraryMedia.cacheFolder() else { return false }
+        return url.deletingLastPathComponent().standardizedFileURL.path == folder.standardizedFileURL.path
     }
 
     // MARK: - Private

@@ -119,7 +119,9 @@ struct ImportView: View {
                 isPresented: $isPickingSingle,
                 selection: $singleItem,
                 matching: .any(of: [.images, .videos, .livePhotos]),
-                preferredItemEncoding: .current
+                preferredItemEncoding: .current,
+                // Names the library item, so it can be kept as a reference rather than copied.
+                photoLibrary: .shared()
             )
             .onChange(of: singleItem) { _, item in
                 guard let item else { return }
@@ -149,7 +151,19 @@ struct ImportView: View {
                 if let raw = UserDefaults.standard.string(forKey: "autoImport"), let kind = ExportRange.Kind(rawValue: raw), work == nil {
                     rangeKind = kind
                     periodStart = Self.defaultStart(for: kind)
+                    // `-autoImportStart yyyy-MM-dd` picks the starting day.
+                    if let start = UserDefaults.standard.string(forKey: "autoImportStart").flatMap(DayKey.init) {
+                        periodStart = start.startDate(in: .current)
+                    }
                     importFromLibrary(source: LibrarySource(storageString: sourceRaw))
+                }
+                // `-importLivePhotoTo yyyy-MM-dd` puts the library's first Live Photo on that day.
+                if let day = UserDefaults.standard.string(forKey: "importLivePhotoTo").flatMap(DayKey.init) {
+                    let options = PHFetchOptions()
+                    options.predicate = NSPredicate(format: "(mediaSubtypes & %d) != 0", PHAssetMediaSubtype.photoLive.rawValue)
+                    if let asset = PHAsset.fetchAssets(with: .image, options: options).firstObject {
+                        Task { try? await service.importAsset(withIdentifier: asset.localIdentifier, into: day, replacing: false) }
+                    }
                 }
             }
             #endif
@@ -207,7 +221,9 @@ struct ImportView: View {
             PhotosPicker(
                 selection: $chosenItems,
                 matching: .any(of: [.images, .videos, .livePhotos]),
-                preferredItemEncoding: .current
+                preferredItemEncoding: .current,
+                // Names the library item, so it can be kept as a reference rather than copied.
+                photoLibrary: .shared()
             ) {
                 Label("Choose Photos and Videos", systemImage: "checkmark.circle")
             }

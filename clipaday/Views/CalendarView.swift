@@ -814,6 +814,11 @@ private struct DayCell: View {
             thumbnail = nil
             return
         }
+        // A reference to Photos uses the library's own thumbnail, without fetching the original.
+        if PhotoLibraryMedia.isReference(entry.mediaPath) {
+            thumbnail = await PhotoLibraryMedia.thumbnail(forPath: entry.mediaPath, maxPixelSize: CGFloat(thumbnailPixels))
+            return
+        }
         await MediaStore.download([url])
         thumbnail = switch entry.kind {
         case .video: await ThumbnailService.thumbnail(forVideoAt: url, maxPixelSize: thumbnailPixels)
