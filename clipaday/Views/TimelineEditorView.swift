@@ -29,6 +29,8 @@ struct TimelineEditorView: View {
     /// The timeline's width, so there's room either side for the Opening and Ending hints.
     @State private var timelineWidth: CGFloat = 0
     @State private var stills = BookendStills()
+    /// Simple shows only the song to scroll under where Days start; Advanced, everything.
+    @AppStorage(AppSettings.timelineSimple) private var isSimple = false
     @Environment(\.appTheme) private var theme
 
     var body: some View {
@@ -110,6 +112,12 @@ struct TimelineEditorView: View {
 
     private var timelinePanel: some View {
         VStack(spacing: 8) {
+            Picker("Timeline", selection: $isSimple) {
+                Text("Simple").tag(true)
+                Text("Advanced").tag(false)
+            }
+            .pickerStyle(.segmented)
+            .sensoryFeedback(.selection, trigger: isSimple)
             if isPreviewLarge {
                 posterView(large: true)
             }
@@ -143,48 +151,65 @@ struct TimelineEditorView: View {
                 Spacer()
             }
 
-            MusicTimelineView(
-                music: $music, clipLength: clipLength, clipCount: items.count, waveform: waveform,
-                player: player, viewport: $viewport, isFollowing: $isFollowing,
-                onOpenMusic: onOpenMusic, onAddBookend: onAddBookend, onOpenBookend: onOpenBookend
-            ) { shift in
-                reloadPlayer(shift: shift)
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                timelineWidth = width
-                updateViewportBounds()
-                viewport.fit()
-            }
-
-            TimelineOverview(layout: layout, time: player.time, viewport: $viewport, isFollowing: $isFollowing) { factor in
-                zoom(by: factor)
-            }
-
-            // The tip, then the button under it, half the width so the panel stays compact.
-            VStack(spacing: 8) {
+            if isSimple {
+                SimpleTimelineView(
+                    music: $music, clipLength: clipLength, clipCount: items.count, waveform: waveform,
+                    player: player, onOpenMusic: onOpenMusic, onAddBookend: onAddBookend,
+                    onOpenBookend: onOpenBookend, onCommit: { shift in reloadPlayer(shift: shift) },
+                    onSnap: { snapCount += 1 }
+                )
                 Text(music.song == nil
-                     ? "Moves Days to start where the playhead is. Drag the End line on the ruler to choose where the video finishes."
-                     : (music.effectiveBPM == nil
-                        ? "Start Days on a strong beat. Drag the End line on the ruler to choose where the video finishes."
-                        : "Start Days on a strong beat and the rest will follow it. Drag the End line to choose where the video finishes."))
+                     ? "Add music, then scroll it to choose where Days start."
+                     : "Scroll the music to choose where Days start. Advanced moves the Opening, Days and the End line too.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .fixedSize(horizontal: false, vertical: true)
-
-                Button {
-                    startClipsHere()
-                } label: {
-                    Label("Start at Playhead", systemImage: "arrow.right.to.line")
-                        .lineLimit(1)
-                        .frame(maxWidth: .infinity)
+            } else {
+                MusicTimelineView(
+                    music: $music, clipLength: clipLength, clipCount: items.count, waveform: waveform,
+                    player: player, viewport: $viewport, isFollowing: $isFollowing,
+                    onOpenMusic: onOpenMusic, onAddBookend: onAddBookend, onOpenBookend: onOpenBookend
+                ) { shift in
+                    reloadPlayer(shift: shift)
                 }
-                .buttonStyle(.borderedProminent)
-                .font(.subheadline)
-                .containerRelativeFrame(.horizontal) { width, _ in width / 2 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel("Start Days at Playhead")
-                .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                    timelineWidth = width
+                    updateViewportBounds()
+                    viewport.fit()
+                }
+
+                TimelineOverview(layout: layout, time: player.time, viewport: $viewport, isFollowing: $isFollowing) { factor in
+                    zoom(by: factor)
+                }
+
+                // The tip, then the button under it, half the width so the panel stays compact.
+                VStack(spacing: 8) {
+                    Text(music.song == nil
+                         ? "Moves Days to start where the playhead is. Drag the End line on the ruler to choose where the video finishes."
+                         : (music.effectiveBPM == nil
+                            ? "Start Days on a strong beat. Drag the End line on the ruler to choose where the video finishes."
+                            : "Start Days on a strong beat and the rest will follow it. Drag the End line to choose where the video finishes."))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Button {
+                        startClipsHere()
+                    } label: {
+                        Label("Start at Playhead", systemImage: "arrow.right.to.line")
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .font(.subheadline)
+                    .containerRelativeFrame(.horizontal) { width, _ in width / 2 }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel("Start Days at Playhead")
+                    .accessibilityHint("Moves the start of the daily clips to where the playhead is.")
+                }
+
             }
 
             VStack(alignment: .leading, spacing: 2) {

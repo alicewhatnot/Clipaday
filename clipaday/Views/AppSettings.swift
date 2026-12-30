@@ -50,6 +50,8 @@ enum AppSettings {
     /// being set up. Cleared once it's exported, so the next one starts at the default.
     static let exportStartDay = "exportStartDay"
     static let exportCustomEndDay = "exportCustomEndDay"
+    /// The Timeline's Simple or Advanced mode. A preference, so it's kept after exporting.
+    static let timelineSimple = "timelineSimple"
     /// `AppTheme.id` of the chosen colour theme.
     static let theme = "theme"
     /// The export's date stamp: which parts show, where, and the day's style.
