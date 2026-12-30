@@ -326,6 +326,14 @@ private struct EntryView: View {
                     momentControl(duration: clipDuration)
                 }
                 details
+                // Says that this page's settings aren't just for viewing here.
+                Text(entry.kind == .photo
+                     ? "Changes made here, like rotation, are used in your exported videos."
+                     : "Changes made here, including sound, rotation and the moment, are used in your exported videos.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 400)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 12)
