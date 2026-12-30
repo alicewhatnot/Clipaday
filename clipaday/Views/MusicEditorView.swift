@@ -20,6 +20,9 @@ struct MusicEditorView: View {
     @Environment(\.openURL) private var openURL
     /// A short note when the clip length moved to fit a new tempo.
     @State private var lengthNotice: String?
+    /// How choosing a built-in song changed the clip length, said in the Tempo footer
+    /// alongside why, rather than as a notice that comes and goes.
+    @State private var builtInLengthChange: String?
     @State private var noticeTask: Task<Void, Never>?
     @FocusState private var isEditingBPM: Bool
     @State private var isConfirmingRemove = false
@@ -42,6 +45,16 @@ struct MusicEditorView: View {
             Text("You can choose another song afterwards.")
         }
         .onDisappear { preview.stop() }
+        #if DEBUG
+        // Testing aid: `-chooseBuiltIn Rock` picks that built-in song here, as a tap would.
+        .task {
+            guard DebugLaunch.once("musicEditor"),
+                  let name = UserDefaults.standard.string(forKey: "chooseBuiltIn"),
+                  let builtIn = MusicLibrary.builtInSongs.first(where: { $0.name == name }) else { return }
+            try? await Task.sleep(for: .seconds(1))
+            chooseBuiltIn(builtIn)
+        }
+        #endif
         .canvasFormBackground()
         .fileImporter(isPresented: $isChoosingFile, allowedContentTypes: [.audio]) { result in
             switch result {
@@ -180,10 +193,20 @@ struct MusicEditorView: View {
     private func chooseBuiltIn(_ builtIn: BuiltInSong) {
         preview.stop()
         if let old = music.song { MusicLibrary.remove(old) }
+        let oldLength = clipLength
+        let oldBPM = music.clipsInSeconds ? nil : music.effectiveBPM
         music.setSong(builtIn.song)
         bpmText = Self.bpmString(builtIn.bpm)
         bpmError = nil
-        applyTempoChange()
+        noticeTask?.cancel()
+        lengthNotice = nil
+        let newLength = music.clipLengthAfterTempoChange(clipLength)
+        clipLength = newLength
+        let old = ClipLengthControl.text(oldLength, bpm: oldBPM, halfBeats: true)
+        let new = ClipLengthControl.text(newLength, bpm: music.clipsInSeconds ? nil : music.effectiveBPM, halfBeats: true)
+        builtInLengthChange = old == new
+            ? String(localized: "Clip length stays at \(new).")
+            : String(localized: "Clip length changed from \(old) to \(new).")
     }
 
     // MARK: - Fades
@@ -218,6 +241,7 @@ struct MusicEditorView: View {
         bpmText = ""
         bpmError = nil
         if hadTempo { applyTempoChange() }
+        builtInLengthChange = nil
     }
 
     // MARK: - Tempo
@@ -248,9 +272,13 @@ struct MusicEditorView: View {
             } else if let lengthNotice {
                 Text(lengthNotice).transition(.opacity)
             } else if music.song?.isBuiltIn == true {
-                Text("Built-in songs come with their tempo, so clips change in time with the music. Clip Length can be set in beats, half beats or seconds.")
+                if music.clipsInSeconds {
+                    Text("Built-in songs come with their tempo. Clip length is in seconds, so clips won't change in time with the music.")
+                } else {
+                    Text("Built-in songs come with their tempo, so clips change in time with the music. \(builtInLengthChange ?? String(localized: "Clip Length can be set in beats or seconds."))")
+                }
             } else if music.effectiveBPM != nil {
-                Text("Clips change in time with the music. Clip Length can be set in beats, half beats or seconds.")
+                Text("Clips change in time with the music. Clip Length can be set in beats or seconds.")
             } else {
                 Text("Add the song's tempo so clips can change on the beat.")
             }
