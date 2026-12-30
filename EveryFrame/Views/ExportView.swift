@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import StoreKit
 import SwiftData
 import SwiftUI

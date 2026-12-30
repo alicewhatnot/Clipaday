@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import Foundation
 
 /// The export screen's clips and their layout, kept between redraws. The screen redraws

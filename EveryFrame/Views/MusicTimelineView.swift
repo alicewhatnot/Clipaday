@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import SwiftUI
 
 /// Two tracks on a shared ruler, like a music editor: Days (the daily clips) as one block

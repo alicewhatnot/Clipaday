@@ -1,5 +1,5 @@
 import Testing
-@testable import ClipCore
+@testable import MainFrame
 
 struct OrientationTests {
     @Test func derivesShapeFromDisplaySize() {

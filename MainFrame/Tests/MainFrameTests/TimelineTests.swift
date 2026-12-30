@@ -1,5 +1,5 @@
 import Testing
-@testable import ClipCore
+@testable import MainFrame
 
 struct TrackLayoutTests {
     @Test func trimmedSongStartsPartWayThrough() {

@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import SwiftUI
 
 /// "Day Starts At": until when a clip taken after midnight counts as the day before.

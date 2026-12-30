@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ClipCore
+@testable import MainFrame
 
 @Suite struct TapIntentTests {
     @Test func aStillTouchIsATap() {

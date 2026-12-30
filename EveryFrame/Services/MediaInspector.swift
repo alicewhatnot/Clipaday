@@ -1,5 +1,5 @@
 import AVFoundation
-import ClipCore
+import MainFrame
 import ImageIO
 
 /// Reads how media will be displayed, without touching the files.

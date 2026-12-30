@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import Foundation
 
 /// `@AppStorage` keys, kept in one place so views can't drift apart.

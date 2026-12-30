@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ClipCore
+@testable import MainFrame
 
 private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bool { abs(a - b) < tolerance }
 

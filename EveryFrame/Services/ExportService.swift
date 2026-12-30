@@ -1,5 +1,5 @@
 import AVFoundation
-import ClipCore
+import MainFrame
 import CoreImage
 import CryptoKit
 import os

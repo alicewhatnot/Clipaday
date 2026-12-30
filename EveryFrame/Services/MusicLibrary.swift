@@ -1,5 +1,5 @@
 import AVFoundation
-import ClipCore
+import MainFrame
 import os
 
 /// The app's copies of songs the user adds to exports. With iCloud they're in the app's

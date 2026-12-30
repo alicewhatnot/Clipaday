@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import ClipCore
+@testable import MainFrame
 
 struct SoundLevelTests {
     @Test func defaultsToUnmutedAtFull() {

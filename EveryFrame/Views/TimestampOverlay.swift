@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import SwiftUI
 
 /// The date on an exported clip: the year, then the day in larger type.

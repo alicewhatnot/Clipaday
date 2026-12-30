@@ -1,4 +1,4 @@
-import ClipCore
+import MainFrame
 import os
 import Photos
 import PhotosUI
