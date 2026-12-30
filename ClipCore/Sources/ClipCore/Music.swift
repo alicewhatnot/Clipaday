@@ -142,6 +142,14 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// snapping still use the song's own beats.
     public var clipBPM: Double? { effectiveBPM.map { halfBeats ? $0 * 2 : $0 } }
 
+    /// The clip length after the song, tempo or Half Beats change: on the slider's steps,
+    /// and never under one whole beat, so half a beat is only ever the user's own choice.
+    public func clipLengthAfterTempoChange(_ length: Double) -> Double {
+        let snapped = Tempo.snapped(length, bpm: clipBPM)
+        guard let bpm = effectiveBPM, halfBeats else { return snapped }
+        return max(snapped, Tempo.snapped(Tempo.beatLength(bpm: bpm), bpm: clipBPM))
+    }
+
     public init() {}
 
     private enum CodingKeys: String, CodingKey {

@@ -871,16 +871,16 @@ struct ExportView: View {
             music.setSong(song)
             let bpm = defaults.double(forKey: "songBPM")
             if bpm > 0 { music.bpm = bpm; music.tempoChanged(from: nil) }
-            clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
+            clipLength = music.clipLengthAfterTempoChange(clipLength)
         }
         // `-builtInSong Rock` uses that built-in song; `-loopSong YES` loops it.
         if let name = defaults.string(forKey: "builtInSong"),
            let builtIn = MusicLibrary.builtInSongs.first(where: { $0.name == name }) {
             music.setSong(builtIn.song)
-            clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
+            clipLength = music.clipLengthAfterTempoChange(clipLength)
         }
         if defaults.bool(forKey: "loopSong") { music.loopsSong = true }
-        if defaults.bool(forKey: "halfBeats") { music.halfBeats = true; clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM) }
+        if defaults.bool(forKey: "halfBeats") { music.halfBeats = true; clipLength = music.clipLengthAfterTempoChange(clipLength) }
         // `-noSong YES` starts without a song, to see the song list.
         if defaults.bool(forKey: "noSong"), music.song != nil { music.removeSong() }
         // `-opening YES` / `-ending YES` turn them on; `-openingText "Hi"` sets its text.

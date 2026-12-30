@@ -98,5 +98,7 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(Tempo.beatCount(nearest: 1.125, bpm: 80, halfBeats: true) == 1.5)
         #expect(Tempo.beatCount(nearest: 1.125, bpm: 80, halfBeats: false) == 2)
         #expect(settings.keptAfterExport(clipLength: 1).halfBeats)
+        #expect(close(settings.clipLengthAfterTempoChange(0.4), 0.75), "a tempo change never lands on half a beat")
+        #expect(close(settings.clipLengthAfterTempoChange(1.1), 1.125), "but keeps longer half-beat lengths")
     }
 }

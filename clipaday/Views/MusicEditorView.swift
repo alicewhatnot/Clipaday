@@ -116,7 +116,7 @@ struct MusicEditorView: View {
             bpmText = ""
             bpmError = nil
             // A tempo from the old song no longer applies, so lengths go back to tenths.
-            clipLength = Tempo.snapped(clipLength, bpm: music.clipBPM)
+            clipLength = music.clipLengthAfterTempoChange(clipLength)
         } catch {
             importError = error.localizedDescription
         }
@@ -322,7 +322,7 @@ struct MusicEditorView: View {
     /// and briefly says so.
     private func applyTempoChange() {
         let bpm = music.effectiveBPM
-        let snapped = Tempo.snapped(clipLength, bpm: music.clipBPM)
+        let snapped = music.clipLengthAfterTempoChange(clipLength)
         let moved = abs(snapped - clipLength) > 0.0005
         clipLength = snapped
         let text = ClipLengthControl.text(snapped, bpm: bpm, halfBeats: music.halfBeats)

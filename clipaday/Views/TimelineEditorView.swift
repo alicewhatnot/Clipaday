@@ -288,11 +288,13 @@ struct TimelineEditorView: View {
                 }
             }
         } footer: {
-            // Only once it's on, beside the fade it explains.
-            if music.loopsSong {
-                Text(music.song?.loopsSeamlessly == true
-                     ? "Repeats the song until the video ends. This song is made to loop, so it needs no fade."
-                     : "Repeats the song until the video ends. A short fade smooths the join if the song wasn't made to loop.")
+            // The fade advice only once it's on, beside the fade it explains.
+            if !music.loopsSong {
+                Text("Repeats the song until the video ends.")
+            } else if music.song?.loopsSeamlessly == true {
+                Text("Repeats the song until the video ends. This song is made to loop, so it needs no fade.")
+            } else {
+                Text("Repeats the song until the video ends. A short fade smooths the join if the song wasn't made to loop.")
             }
         }
         .sensoryFeedback(.selection, trigger: music.loopsSong)
