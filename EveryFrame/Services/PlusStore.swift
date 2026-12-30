@@ -12,7 +12,7 @@ import StoreKit
 @MainActor @Observable
 final class PlusStore {
     static let shared = PlusStore()
-    static let productID = "me.gillbanks.clipaday.plus"
+    static let productID = "me.gillbanks.everyframe.plus"
 
     private(set) var isUnlocked: Bool
     /// The product, with its price in the user's currency, once the App Store has sent it.
@@ -20,7 +20,7 @@ final class PlusStore {
     private(set) var isPurchasing = false
 
     @ObservationIgnored private var updates: Task<Void, Never>?
-    @ObservationIgnored private let log = Logger(subsystem: "clipaday", category: "store")
+    @ObservationIgnored private let log = Logger(subsystem: "everyframe", category: "store")
 
     private init() {
         isUnlocked = UserDefaults.standard.bool(forKey: AppSettings.plusUnlocked)

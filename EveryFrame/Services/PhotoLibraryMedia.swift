@@ -19,7 +19,7 @@ import UniformTypeIdentifiers
 /// fall back to copying, as before.
 nonisolated enum PhotoLibraryMedia {
     static let folder = "Library"
-    private static let log = Logger(subsystem: "clipaday", category: "import")
+    private static let log = Logger(subsystem: "everyframe", category: "import")
 
     typealias Part = LibraryReferenceName.Part
 

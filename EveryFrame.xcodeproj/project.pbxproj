@@ -11,14 +11,14 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		000000000000000000000120 /* clipaday.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = clipaday.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		000000000000000000000120 /* EveryFrame.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EveryFrame.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		0000000000000001D0000000 /* ClipCore */ = {isa = PBXFileReference; lastKnownFileType = wrapper; path = ClipCore; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
-		000000000000000000000010 /* clipaday */ = {
+		000000000000000000000010 /* EveryFrame */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			path = clipaday;
+			path = EveryFrame;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -37,7 +37,7 @@
 			isa = PBXGroup;
 			children = (
 				0000000000000001D0000000 /* ClipCore */,
-				000000000000000000000010 /* clipaday */,
+				000000000000000000000010 /* EveryFrame */,
 				000000000000000000000020 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -45,7 +45,7 @@
 		000000000000000000000020 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				000000000000000000000120 /* clipaday.app */,
+				000000000000000000000120 /* EveryFrame.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -53,9 +53,9 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
-		000000000000000100000000 /* clipaday */ = {
+		000000000000000100000000 /* EveryFrame */ = {
 			isa = PBXNativeTarget;
-			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "clipaday" */;
+			buildConfigurationList = 000000000000000110000000 /* Build configuration list for PBXNativeTarget "EveryFrame" */;
 			buildPhases = (
 				000000000000000120000000 /* Sources */,
 				000000000000000130000000 /* Frameworks */,
@@ -64,14 +64,14 @@
 			buildRules = (
 			);
 			fileSystemSynchronizedGroups = (
-				000000000000000000000010 /* clipaday */,
+				000000000000000000000010 /* EveryFrame */,
 			);
-			name = clipaday;
+			name = EveryFrame;
 			packageProductDependencies = (
 				0000000000000001B0000000 /* ClipCore */,
 			);
 			productName = MyApp;
-			productReference = 000000000000000000000120 /* clipaday.app */;
+			productReference = 000000000000000000000120 /* EveryFrame.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -89,7 +89,7 @@
 					};
 				};
 			};
-			buildConfigurationList = 000000000000000010000000 /* Build configuration list for PBXProject "clipaday" */;
+			buildConfigurationList = 000000000000000010000000 /* Build configuration list for PBXProject "EveryFrame" */;
 			developmentRegion = en;
 			hasScannedForEncodings = 0;
 			knownRegions = (
@@ -106,7 +106,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
-				000000000000000100000000 /* clipaday */,
+				000000000000000100000000 /* EveryFrame */,
 			);
 		};
 /* End PBXProject section */
@@ -128,7 +128,7 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
-		000000000000000011000000 /* Debug configuration for PBXProject "clipaday" */ = {
+		000000000000000011000000 /* Debug configuration for PBXProject "EveryFrame" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -198,7 +198,7 @@
 			};
 			name = Debug;
 		};
-		000000000000000012000000 /* Release configuration for PBXProject "clipaday" */ = {
+		000000000000000012000000 /* Release configuration for PBXProject "EveryFrame" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
@@ -260,12 +260,12 @@
 			};
 			name = Release;
 		};
-		000000000000000111000000 /* Debug configuration for PBXNativeTarget "clipaday" */ = {
+		000000000000000111000000 /* Debug configuration for PBXNativeTarget "EveryFrame" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = clipaday;
+				ASSETCATALOG_COMPILER_APPICON_NAME = EveryFrame;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = clipaday/clipaday.entitlements;
+				CODE_SIGN_ENTITLEMENTS = EveryFrame/EveryFrame.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = WUJPG97Z3U;
@@ -273,7 +273,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "clipaday-Info.plist";
+				INFOPLIST_FILE = "EveryFrame-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = EveryFrame;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound with your videos and Live Photos. Without it, clips are silent.";
@@ -292,7 +292,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.gillbanks.clipaday;
+				PRODUCT_BUNDLE_IDENTIFIER = me.gillbanks.everyframe;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -307,12 +307,12 @@
 			};
 			name = Debug;
 		};
-		000000000000000112000000 /* Release configuration for PBXNativeTarget "clipaday" */ = {
+		000000000000000112000000 /* Release configuration for PBXNativeTarget "EveryFrame" */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
-				ASSETCATALOG_COMPILER_APPICON_NAME = clipaday;
+				ASSETCATALOG_COMPILER_APPICON_NAME = EveryFrame;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_ENTITLEMENTS = clipaday/clipaday.entitlements;
+				CODE_SIGN_ENTITLEMENTS = EveryFrame/EveryFrame.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = WUJPG97Z3U;
@@ -320,7 +320,7 @@
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_FILE = "clipaday-Info.plist";
+				INFOPLIST_FILE = "EveryFrame-Info.plist";
 				INFOPLIST_KEY_CFBundleDisplayName = EveryFrame;
 				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to capture your daily Live Photo or video.";
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "The microphone records sound with your videos and Live Photos. Without it, clips are silent.";
@@ -339,7 +339,7 @@
 				LD_RUNPATH_SEARCH_PATHS = "@executable_path/Frameworks";
 				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = "@executable_path/../Frameworks";
 				MARKETING_VERSION = 1.0;
-				PRODUCT_BUNDLE_IDENTIFIER = me.gillbanks.clipaday;
+				PRODUCT_BUNDLE_IDENTIFIER = me.gillbanks.everyframe;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				REGISTER_APP_GROUPS = YES;
 				SDKROOT = auto;
@@ -357,19 +357,19 @@
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
-		000000000000000010000000 /* Build configuration list for PBXProject "clipaday" */ = {
+		000000000000000010000000 /* Build configuration list for PBXProject "EveryFrame" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				000000000000000011000000 /* Debug configuration for PBXProject "clipaday" */,
-				000000000000000012000000 /* Release configuration for PBXProject "clipaday" */,
+				000000000000000011000000 /* Debug configuration for PBXProject "EveryFrame" */,
+				000000000000000012000000 /* Release configuration for PBXProject "EveryFrame" */,
 			);
 			defaultConfigurationName = Release;
 		};
-		000000000000000110000000 /* Build configuration list for PBXNativeTarget "clipaday" */ = {
+		000000000000000110000000 /* Build configuration list for PBXNativeTarget "EveryFrame" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
-				000000000000000111000000 /* Debug configuration for PBXNativeTarget "clipaday" */,
-				000000000000000112000000 /* Release configuration for PBXNativeTarget "clipaday" */,
+				000000000000000111000000 /* Debug configuration for PBXNativeTarget "EveryFrame" */,
+				000000000000000112000000 /* Release configuration for PBXNativeTarget "EveryFrame" */,
 			);
 			defaultConfigurationName = Release;
 		};

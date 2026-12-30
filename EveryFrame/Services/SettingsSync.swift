@@ -22,7 +22,7 @@ final class SettingsSync {
 
     private let cloud = NSUbiquitousKeyValueStore.default
     private let defaults = UserDefaults.standard
-    private let log = Logger(subsystem: "clipaday", category: "sync")
+    private let log = Logger(subsystem: "everyframe", category: "sync")
     /// Set while copying from iCloud, so those changes aren't sent straight back.
     private var isApplying = false
     private var observers: [NSObjectProtocol] = []

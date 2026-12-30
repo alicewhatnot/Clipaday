@@ -20,9 +20,9 @@ nonisolated struct StoredMedia: Equatable, Sendable {
 /// Otherwise they're kept in Application Support. Paths are relative and the same in
 /// both, so entries never need to know which.
 nonisolated enum MediaStore {
-    static let iCloudContainer = "iCloud.me.gillbanks.clipaday"
+    static let iCloudContainer = "iCloud.me.gillbanks.everyframe"
     private static let mediaFolder = "Media"
-    private static let log = Logger(subsystem: "clipaday", category: "sync")
+    private static let log = Logger(subsystem: "everyframe", category: "sync")
     /// The iCloud container's root, once `prepareCloud` has found it and moved local files in.
     private static let cloudRoot = Mutex<URL?>(nil)
 

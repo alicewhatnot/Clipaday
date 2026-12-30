@@ -6,7 +6,7 @@
 	<string>development</string>
 	<key>com.apple.developer.icloud-container-identifiers</key>
 	<array>
-		<string>iCloud.me.gillbanks.clipaday</string>
+		<string>iCloud.me.gillbanks.everyframe</string>
 	</array>
 	<key>com.apple.developer.icloud-services</key>
 	<array>
@@ -17,7 +17,7 @@
 	<string>$(TeamIdentifierPrefix)$(CFBundleIdentifier)</string>
 	<key>com.apple.developer.ubiquity-container-identifiers</key>
 	<array>
-		<string>iCloud.me.gillbanks.clipaday</string>
+		<string>iCloud.me.gillbanks.everyframe</string>
 	</array>
 </dict>
 </plist>

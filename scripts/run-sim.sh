@@ -11,7 +11,7 @@ set -euo pipefail
 
 DEVICE_NAME="${1:-iPhone 18 Pro}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-SCHEME="clipaday"
+SCHEME="EveryFrame"
 # Kept outside the repo: ~/Documents may be synced by iCloud Drive, which adds extended
 # attributes that make code signing fail ("resource fork ... detritus not allowed").
 DERIVED_DATA="$HOME/Library/Developer/Xcode/DerivedData/$SCHEME-run-sim"

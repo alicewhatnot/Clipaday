@@ -149,7 +149,7 @@ nonisolated enum ExportService {
         }
     }
 
-    private static let log = Logger(subsystem: "clipaday", category: "export")
+    private static let log = Logger(subsystem: "everyframe", category: "export")
 
     struct Output: Sendable {
         let url: URL
