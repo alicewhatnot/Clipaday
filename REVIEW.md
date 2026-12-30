@@ -1,177 +1,96 @@
-# Review: the export flow, Opening and Ending
+# Review: bug fixes from the Viridis test
 
-Branch `feature/export-flow`, made from `feature/clip-sound-and-music`. Not pushed or merged.
+All work is on `main`, one commit per fix, not pushed. ClipCore has 216 tests, all passing, and the app builds and launches in the iPhone 18 Pro simulator. All testing was in the simulator; nothing was installed on Viridis, and no user media or saved data was deleted.
 
-## 1. Status
+## The fixes
 
-- **Built:** all four stages:
-  - The export screen with its editors, and a separate Timeline editor.
-  - The Opening.
-  - The Ending and the End line.
-  - Polish, VoiceOver and checks in each shape.
-- **Build:** the app builds and launches on the iPhone 18 Pro simulator.
-- **Tests:** the ClipCore tests pass, 165 tests in 32 suites. The brief's tests are in `BookendTests.swift`:
-  - The default export matches the old result.
-  - The Opening resizes with Days, disappears and comes back, and keeps the song lined up whether on or off.
-  - The Ending, joined and separate, pushed shorter, hidden and restored.
-  - Default text for each period, and edited text surviving a period change.
-  - Fades at full length, fades that are too long, and adding or removing a BPM.
-  - Beat timing within one frame with the Opening on.
-- **Exports checked in the simulator** (measured with ffprobe):
+| # | Fix | Status | Root cause | Commit |
+|---|---|---|---|---|
+| 1 | Sound on Live Photos and videos | Fixed; needs an iPhone check | `MediaInspector.hasAudio` gave `false` when it couldn't read a file. At launch the audio scan runs while `prepareCloud()` moves files into iCloud, so a clip could be marked silent permanently: it played muted and its sound controls disappeared. Exports also mixed every audio track, so iPhone videos played their disabled spatial-audio copy as well, doubling the sound. Autoplay uses `.ambient`, so the silent switch mutes it. | 65afc84 |
+| 2 | Fit/Fill | Fixed | The export was already right: a 16:9 clip in 4:3 Fit measured 1440×810 with 135 px blurred bands above and below. The preview was wrong. It drew every clip in one reused `AVPlayerLayer` and left the shape to the layer's own aspect handling, so each newly shown clip was drawn stretched across the frame. | 5fbaa06 |
+| 3 | Swiping the calendar opens a day | Fixed; needs an iPhone check | The month grid isn't a scroll view: it's plain buttons under a custom swipe gesture. A button only cancels when the finger leaves it by a wide margin, so a swipe that ended on the grid opened the day under the finger. | 0540dc0 |
+| 4 | Changing the volume changes the day | Fixed; needs an iPhone check | `DayPager` put the day swipe on the whole page, so dragging the volume slider sideways also changed the day. | e1c23eb |
+| 5 | Remember all export settings | Fixed | This was by design: after an export, Export dropped the song, tempo and timeline positions (`keptAfterExport`) and reset the period's days. A missing song file also cleared the whole music setup without saying so. | 7ae81e8 |
+| 6 | Reset to Defaults resets the font and everything else | Fixed | Reset rebuilt the music settings, so the Opening's and Ending's fonts did reset. But it never touched the Date on Clips settings, which are stored separately: their font, style, position, month and year all survived a reset, as did Use for All Text. | 9fcd847 |
+| 7 | Loop music option and warnings | Fixed | The notes compared the song's end with the End line rather than with the end of the clips and Ending. So a song that covered every clip and the Ending still got a warning when the End line was later. The loop switch was never greyed out, and a song longer than the video could still loop. | 5bab6cf |
+| 8 | Hint above Start at Playhead | Fixed | A caption ("Start Days on a strong beat…") sat between the overview bar and Start at Playhead in the Advanced timeline. | bb914bf |
+| 9 | Opening zoom in the Advanced timeline | Fixed | The editor always opened fitted to the whole project, so a week in a long project was a sliver. The view also couldn't start before the project's start, so Days at 0:00 could never be centred. | 94a87e9 |
+| 10 | Auto Import starting day (added mid-task) | Fixed | Auto Import only offered the current week, month or year so far (`ExportRange.soFar`), with no way to pick an earlier one except Custom. | 9ebac8b |
 
-  | Export | Video | Result |
-  |---|---|---|
-  | Default (15 clips, 1 s) | 15.000 s, 450 frames | Same as before this branch |
-  | Opening, full-length fade | 19.000 s, 570 frames | Black, then fades into "December 2026", then Days |
-  | Ending 2 s long, End line 5 s after Days, song at 120 BPM | 20.000 s, 600 frames | Freeze frame with text, fading out, then black. The song plays to the End line and has faded by then |
-  | 9:16, both on, long text | 22.000 s, 1080×1920 | Text wraps inside the frame |
+Two more commits come before the fixes: 7f769cc (Xcode removed comments from `clipaday-Info.plist`, committed on its own as asked) and 3037ca4 (roadmap items that passed on Viridis are ticked).
 
-- **Simulator only:** nothing was installed on Viridis.
-- **Saved data:** none was reset and no user media was deleted. Debug runs changed the simulator's remembered shape, clip length and clip sound.
+## Look at these first
 
-## 2. Look at these first
+1. **Sound (fix 1) needs the phone.** The cause I found is a file-read race that sets `hasAudio` to false for good. A one-time recheck now resets that flag for every clip that has a sound file, so clips silenced earlier get their sound back on the next launch. I couldn't test the microphone in the simulator. If a new recording on Viridis still has no sound, the capture path is next to check. The code looked right: the mic is added, and Live Photo capture is turned back on afterwards.
+2. **Calendar swipes (fix 3).** Any touch that moves more than 10 points is now a swipe and never opens a day. A tap within 0.35 s of the month changing is ignored. Both limits are guesses for a real finger, so check they feel right on the phone.
+3. **Loop greyed out (fix 7).** While the song lasts the whole video, the switch shows off even if looping was on. The choice is kept and comes back if the video grows past the song. A song that ends in the black after the Ending gets no warning.
+4. **Timeline overscroll (fix 9).** Zoomed in, the Advanced timeline can now scroll up to half a screen past either end, so Days at 0:00 can be centred. When everything is shown, it can't. This changes scrolling everywhere in that view, not only the opening view.
+5. **Export now keeps the song after exporting (fix 5).** This reverses the earlier "start fresh after exporting" rule, as the brief asked. If someone expects a clean slate, Reset to Defaults gives one.
 
-1. **Several drags and taps haven't been tried by hand.** I couldn't drag in the simulator. I placed things with launch arguments and checked the drawing, the exports and the unit-tested rules. Try each of these:
-   - The Ending's grip, including the light haptic and the End flag lighting up when it hits the End line.
-   - Dragging the End flag on the ruler.
-   - Days snapping to 0:00 and to beats while the Opening is on.
-   - Tapping the Opening and Ending bars to open their editors.
-2. **Photo or Clip backgrounds haven't been exported.** Choosing from Photos or from your days is built and wired up, but hasn't been run end to end. That includes:
-   - The Sound slider for clips that have audio.
-   - The fallback to the freeze frame, with a message, when media can't be read.
-3. **What carries over changed in the follow-up** (see the end of this file). The old saved `musicSettings` key is ignored, not deleted.
-4. ~~The remembered clip sound level is the last one set.~~ Fixed in the follow-up: once a video is exported, the song is dropped and clips go back to 100%.
-5. **Without a song, the audio track stops at the last clip's sound.** For example, a 22 s video with an Ending had 19 s of audio. Players treat the rest as silence. Padding it is a small change in `SoundMix`.
-6. **Opening and Ending text is drawn with `ImageRenderer`.** Each Opening and Ending is cached under its own key (`b1`), so changing one never re-renders a day's clip. I haven't timed the rendering on a device.
-7. **Very long text in 9:16 will look small.** Text shrinks to as little as 25% of its size before it's cut off.
+## Decisions made
 
-## 3. Export flow, before and after
+- **Fix 1:** an unreadable file now gives "unknown", which is checked again later, rather than false. A clip's sound is its first enabled audio track. Touching the sound control (unmute or a slider drag) switches to `.playback`, so the user hears the clip with the silent switch on, while autoplay stays `.ambient`. A clip with no audio track says "No sound was recorded with this clip".
+- **Fix 2:** one placement rule (`Framing.placement`) is shared by the renderer and the preview. Each clip in the preview gets its own player layer, framed from its poster's shape. The segment cache key moves to `v5` and the sound cache key to `a2`, so old renders are rebuilt once.
+- **Fix 3:** the logic is in ClipCore (`TapIntent`) with unit tests: a 10 pt movement limit and a 0.35 s settle time after the month changes.
+- **Fix 4:** only a swipe that starts on the clip, or on an empty day's placeholder, changes the day.
+- **Fix 5:** everything is saved as it changes. If a song or picture file is missing, only that item is dropped, and a "Some Files Are Missing" alert names it. The Simple/Advanced preference isn't an export setting, so Reset leaves it alone.
+- **Fix 6:** Reset now also restores Date on Clips (shown, month, year, position, style and font) and turns off Use for All Text.
+- **Fix 7:** the rule is in `TrackLayout.loopNeed` (not needed / optional / needed), and every note and alert reads it. The content end is the end of the Ending, or of Days when the Ending is off or hidden. The warning's second wording now says "before the Ending finishes at…", because a song that only ends after the Ending no longer warns.
+- **Fix 8:** the hint under the export screen's Timeline row stays.
+- **Fix 9:** Days fill exactly 30% of the width when they'd be smaller fitted, never closer than the 1.5 s minimum zoom. The overview's highlight is the part of the project on screen, so it stops at the bar's edge when the view shows empty space.
+- **Fix 10:** Auto Import reuses Export's starting-day range (a whole period from the chosen day, never past today). It defaults to the first day of the current period, and changing Week, Month or Year resets the day. The starting day isn't remembered between visits, as the Import screen didn't remember its period before either.
 
-**Before: 2 taps for a default export.**
-Home → **Export** (sheet) → **Export Video** (at the top of the form).
+## iPhone test steps (Viridis)
 
-The form was one long scroll:
-- Preview, then the Export Video button.
-- Range.
-- A Music row, opening Add Music: song, BPM, clip length, timeline and sound levels.
-- Length of Each Clip.
-- The Recommended and Other shape lists, and Framing.
-- The timestamp.
+1. **New Live Photo:** with the microphone allowed, take a Live Photo while talking. On its day page, tap unmute: you should hear yourself, with the silent switch on and off. Drag the volume slider and check it changes the level and doesn't change the day.
+2. **New video:** record a few seconds of video while talking, then check the same on its day page.
+3. **Sound in an export:** export the week containing both clips with no song. Play it in Photos and check each clip is heard once, not doubled, at about the volume set. Then add a song and check the clips are heard under it (Sound Levels for Clips defaults to 20%).
+4. **Older clips:** open a day whose clip had lost its sound and its controls before this update. The controls should be back.
+5. **Calendar swipes at different speeds:**
+   - Swipe slowly, at normal speed and fast, starting on a day each time.
+   - Try short swipes of about 2 cm.
+   - Swipe and then lift your finger on a different day.
 
-**After: still 2 taps, and no editor needs opening.**
-Home → **Export** → **Export Video**, which is always visible at the bottom.
+   The month should change and no day should open. Then tap a day straight after the month settles: it should open (allow about a third of a second). Check that a single tap still opens a day at once.
+6. **Day swipes:** on a day page, swipe on the clip to change day. Swipe on the sound controls, the info rows and the buttons: the day shouldn't change.
+7. **Fit:** set Shape to 4:3 Fit. In the export preview, a wide video should have blurred bands above and below, and a portrait Live Photo blurred bands at the sides, with neither stretched. Export and check the video looks the same.
+8. **Remembered settings:** set up a song, BPM, End line, shape, date font and a custom start day. Export, close the app fully and reopen Export: everything should be as you left it. Then press Reset to Defaults: the date font should be System, the date bottom left, and the period last month.
+9. **Loop music:**
+   - Pick a long song: Loop Music should be greyed out with "Music doesn't need looping…".
+   - Drag the End line well past the song's end: looping should be available, with no warning.
+   - Move Days so the song ends before the clips do: the "Music ends at…" note and the Export alert should appear, and go away when Loop Music is on.
+10. **Timeline:** open the Advanced timeline for a week. Days should be centred and fill about a third of the width, with the overview's box matching what's shown. Double-tap the overview to see everything. There should be no hint between the overview and Start at Playhead.
+11. **Auto Import:** open Import. Week, Month and Year should each start on the first day of the current period. Pick an earlier Starting day and check the summary counts a whole period from it.
 
-The screen, top to bottom:
-- A pinned preview with the total length.
-- Period.
-- Shape and Date on Clips.
-- Music and Length of Each Clip.
-- Opening and Ending, each with a switch and a summary, then Timeline.
-- Reset to Defaults.
+## Changelog
 
-Each row opens an editor with **Done** and **Next: …**. The order is Shape → Date on Clips → Music → Opening → Ending → Timeline.
+**Added**
+- A "No sound was recorded with this clip" label on the day page.
+- A one-time recheck that gives clips wrongly marked silent their sound back.
+- The opening view in the Advanced timeline: Days centred, filling at least 30% of the width.
+- A Starting day for Auto Import's week, month and year.
+- A "Some Files Are Missing" alert when a saved song or picture has gone.
+- Debug flags: `-resetExport YES` and `-exportPreviewLarge YES`.
 
-## 4. Decisions I made for you
+**Changed**
+- Every export setting is kept after exporting, until Reset to Defaults.
+- Reset to Defaults also resets Date on Clips and Use for All Text.
+- Loop Music is greyed out when the song lasts the whole video. Music warnings measure against the end of the clips and the Ending, not the End line.
+- Only a swipe on the clip changes the day.
+- The Advanced timeline can scroll half a screen past either end when zoomed in.
+- The caption above Start at Playhead is removed.
 
-| Decision | Where to change it |
-|---|---|
-| Added a **Date on Clips** row and editor beside Shape, as the brief's list had no place for the timestamp | `ExportView`, `DateEditorView` in `ExportEditors.swift` |
-| Next order: Shape, Date on Clips, Music, Opening, Ending, Timeline | `ExportEditor.next` in `ExportView.swift` |
-| Reset to Defaults doesn't reset the date overlay | `ExportView.resetToDefaults()` |
-| Copies of songs and bookend media are cleared when Export opens, not when it closes | `ExportView.startFresh()` |
-| The export screen's preview plays clip sound but not the song. The Timeline plays the real mix | `ExportPreview`, `TimelinePlayer` |
-| The Timeline's picture shows a still for each clip, and the Opening or Ending card as it looks at that point in its fade | `TimelineFrame` in `TimelineEditorView.swift` |
-| With Fade Music Too on and the Ending shortened, the music fade ends at the End line rather than the Ending's edge, so the song doesn't cut out during the black | `ExportComposer.compose` |
-| Adding a song keeps where Days and the End line are, and starts the song at 0:00 | `MusicSettings.setSong` |
-| With the Opening on, Days snap to whole beats from 0:00, and gently to 0:00 within 10 pt. Otherwise the existing snap to strong waveform peaks applies | `MusicTimelineView`, `.clips` drag |
-| The End flag snaps to the end of Days, the song's end and whole beats after Days. The Ending's grip snaps to beats | `MusicTimelineView`, `.endLine` and `.endingEdge` drags |
-| The End line's handle is a flag on the ruler, just after the line, so it stays apart from the playhead and the Ending's grip | `drawEndFlag` |
-| Opening and Ending bars are lighter, striped and outlined, with their name or, when narrow, an icon, so they don't rely on colour | `drawBookend` |
-| The Ending can't be shorter than 0.1 s | `TrackLayout.setEndingEdge` |
-| Text style: bold white at 11% of the frame, a 25% dim and a shadow, 10% margins, shrinking to 25% | `BookendTitleView` in `BookendService.swift` |
-| Range text for other periods uses the locale's interval format, e.g. "12–18 January 2027" | `Bookend.openingDefaults` |
-| The preview is 190 pt tall, so more rows fit under it | `ExportPreview` |
+**Fixed**
+- Clips losing their sound for good after a file-read error.
+- Doubled sound from iPhone videos' spatial-audio track.
+- Clip sound being silent with the silent switch on after unmuting or dragging the volume.
+- Stretched clips in the Fit and Fill preview.
+- A calendar swipe opening a day.
+- Dragging the volume changing the day.
 
-## 5. iPhone test steps
+**Commits:** 7f769cc, 3037ca4, 65afc84, 5fbaa06, 0540dc0, e1c23eb, 7ae81e8, 9fcd847, 5bab6cf, bb914bf, 94a87e9, 9ebac8b.
 
-1. **Default export.** Home → Export → Export Video. It takes 2 taps and should look and sound as it did before this branch.
-2. **Rows.**
-   - Change the shape, clip length and period. The preview follows each change.
-   - Close and reopen Export. Shape and clip length are kept; music, Opening and Ending are off.
-3. **Opening.**
-   - Turn it on with a month period. Days move right by 4 clips, and the preview starts with the month's name over the first frame.
-   - Change the period: the text follows. Edit the text, then change the period again: your text stays.
-   - Try Black, then a Photo or Clip from Photos and from your days. Try a video with sound and its Sound slider.
-   - Try each fade, then export and watch it.
-4. **Music and Timeline.**
-   - Add a song with a BPM, then open Timeline.
-   - Drag Days. They snap to beats and to 0:00.
-   - At 0:00 the Opening disappears, and its row says "Move Days right to show the Opening". Drag Days right again and it comes back.
-   - Tap the Opening bar: its editor opens.
-5. **Ending.**
-   - Turn it on. It lasts 6 beats (or 3 s without a BPM) after Days and fades out.
-   - In Timeline, drag the End flag right. The Ending grows with it.
-   - Drag the Ending's grip left. Black appears before the End line, with the song still playing.
-   - Drag the grip right into the End line. You feel a light tap and the flag lights up.
-   - Move the End line back to the end of Days: the Ending hides. Move it out again: the Ending returns.
-   - Export and check that the music has faded by the End line.
-6. **Turn both off.** Days and the song move back by only the space the Opening added.
-7. **VoiceOver.**
-   - In Timeline, swipe through Playhead, Opening, Days, Ending, End Line and Song (or Add Music).
-   - Swipe up and down on Ending and End Line to adjust them.
-8. **Shapes.** Export once in 9:16 and once in 16:9 with long Opening text. The text stays inside the frame.
-9. **A year of clips.** Check the Timeline stays smooth, and the Opening and Ending don't slow the export.
-
-## 6. Changelog
-
-| Commit | What |
-|---|---|
-| `c90134b` | Export flow: one screen of rows with editors for Shape, Date on Clips and Music, each with Done and Next. An always-visible Export bar, Reset to Defaults, and a separate Timeline editor that works without music. The clip length slider moved out of Music |
-| `077743b` | Opening: background, text, fade and length rules, rendered as its own cached segment. The preview card, the Timeline and overview bars, and Days snapping. ClipCore's `Bookend` and `FadeOption` types, with tests |
-| `29fd0a5` | Ending and the End line: an Ending that can be resized and joined to the End line, the End flag on the ruler, and the haptic and highlight when the Ending is blocked. VoiceOver for both |
-| `313b681` | Polish: a smaller preview, a VoiceOver Add Music button, fixed debug text arguments, and checks across shapes |
-| `c5645c7` | CLAUDE.md: the new names, rules and flow. Fades and title cards are no longer listed as out of scope |
-| this commit | This review |
-
-**Still needs a device test:** items 1 and 2 in section 2, and export speed with a year of clips.
-
-## Follow-up fixes
-
-Two commits: `07a228c` (BPM search) and `f74b79c` (everything else). The ClipCore tests pass (171 tests in 34 suites), and the app builds and launches.
-
-**What changed**
-- **BPM search** opens Safari's own search (`x-web-search://?query`), so it uses the search engine chosen in Settings. Checked in the simulator: it searched Google, Safari's default there. If that link can't open, the same search opens on the web in the default browser.
-- **Sound level rows** keep "100%" on one line.
-- **Days snapping was broken by stage 2.** With the Opening on, Days snapped to beats counted from 0:00, with a tolerance of 8 points. Zoomed out, that's wider than a beat, so Days locked onto every beat with a single tick, and the snap to strong hits in the song never ran. Now:
-  - Days snap to a strong hit in the song first, then to a beat of the song as it's placed, within 0.08 s.
-  - They snap gently to 0:00 when the Opening is on.
-  - Each new snap gives a tick.
-  - The rules are in `TrackLayout.daysSnap`, with tests.
-- **Tapping the song** in the Timeline opens Music.
-- **Timeline editor layout:**
-  - The preview starts small, with a grow button beside it.
-  - Tapping the large preview anywhere shrinks it. The corner button stays.
-  - Start Days at Playhead sits beside its tip.
-- **Export preview:**
-  - It plays the song as well as the clips, keeping time by the song.
-  - It has a mute button, and pauses while an editor is open.
-  - It starts small beside the length, and grows and shrinks the same way as the Timeline's.
-- **The Timeline row** is now under Shape and Date on Clips. Next follows the rows: Shape → Date on Clips → Timeline → Music → Opening → Ending.
-- **Opening and Ending hints:** dashed boxes beside Days turn them on while they're off. The Timeline leaves room for them.
-- **Settings are remembered between exports.** Everything is saved as it changes, except the start date, which always goes back to its default. Once a video is exported, the song (with its BPM) and the Timeline positions are dropped. The period, shape, clip length, date overlay, Opening, Ending and sound levels are kept.
-
-**Decisions**
-
-| Decision | Where to change it |
-|---|---|
-| After an export, the Opening and Ending stay on, with their text, background and fade. They're laid out fresh: a 4-clip Opening and a default-length Ending | `MusicSettings.keptAfterExport` |
-| After an export, clips go back to 100% sound, as when a song is removed | `MusicSettings.keptAfterExport` |
-| Tapping an Opening or Ending hint turns it on and stays in the Timeline, so you see Days move. Tapping its bar opens its settings | `onAddBookend` in `ExportView` |
-| The mute button silences the whole preview, clips included. Unmuting plays even with the silent switch on | `ExportView.muteButton` |
-| The preview uses the song alone as its clock. The clips play their own sound, so a clip that's slow to load can briefly lag behind the music | `PreviewPlayback.run` |
-
-**Needs trying by hand:** these taps and drags can't be done from here:
-- Tapping the hints and the song.
-- The preview's grow and shrink.
-- The mute button.
-- How snapping feels.
+**Still open**
+- iPhone checks for fixes 1, 3 and 4, plus the steps above.
+- In the simulator, the export preview shows HDR video blown out. The export converts it to SDR correctly.
+- Exports already continue briefly in the background (`BackgroundWork`); exports that fully survive leaving the app are still on the roadmap.

@@ -4,7 +4,7 @@
 
 An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
 
-**Status:** Phases 0 and 1 are built and were tested on Viridis on 31 December 2026; what passed is ticked. Open items are the bug fixes from that test (calendar swipes, Fit, clip sound, export settings, music looping and the Timeline), which need a recheck on the phone. Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (see Running for how to test it).
+**Status:** Phases 0 and 1 are built and were tested on Viridis on 31 December 2026; what passed is ticked. Open items are the bug fixes from that test (calendar swipes, Fit, clip sound, export settings, music looping, the Timeline and Auto Import's starting day), listed in REVIEW.md with test steps; they need a recheck on the phone. Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (see Running for how to test it).
 
 **Key date:** Phase 0 should be usable by 1 January 2027, so a full year can be collected. If it slips, days are backfilled by importing Live Photos taken with the normal Camera app.
 
