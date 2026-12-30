@@ -1,4 +1,5 @@
 import ClipCore
+import StoreKit
 import SwiftData
 import SwiftUI
 
@@ -28,6 +29,7 @@ struct ExportView: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Entry.day) private var entries: [Entry]
+    @Environment(\.requestReview) private var requestReview
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
     @State private var path: [ExportEditor] = []
@@ -997,6 +999,10 @@ struct ExportView: View {
                 isExportUnfinished = false
                 exportNotes = output.notes
                 phase = .finished(output.url)
+                // A finished video is a good moment to ask for a rating, once it's due.
+                ReviewPrompt.exportFinished()
+                try? await Task.sleep(for: .seconds(1.5))
+                ReviewPrompt.askIfDue(clipCount: entries.onePerDay().count, using: requestReview)
             } catch is CancellationError {
                 phase = .idle
             } catch {

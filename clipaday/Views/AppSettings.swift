@@ -49,6 +49,10 @@ enum AppSettings {
     /// True while an export is running, and after one that was stopped other than by the
     /// user (iOS ending it, the app closing, an error), so Export offers to carry on.
     static let exportUnfinished = "exportUnfinished"
+    /// How many exports have finished, for the rating prompt (`ReviewPolicy`).
+    static let finishedExports = "finishedExports"
+    /// The app version the rating prompt was last asked in, so it's asked once per version.
+    static let reviewAskedVersion = "reviewAskedVersion"
     /// `DayKey` strings: the period's start, and a custom period's end. Kept after
     /// exporting, like every export setting, until Reset to Defaults.
     static let exportStartDay = "exportStartDay"

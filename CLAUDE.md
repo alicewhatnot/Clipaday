@@ -225,6 +225,7 @@ Do not add third-party dependencies without asking.
 
 ### Phase 3: polish and App Store
 - [ ] One-off unlock with StoreKit 2, with a Restore Purchases button (Apple requires one). Date overlays and themes are already built and may move behind it.
+- [x] Rating prompt: Apple's own (`requestReview`; the store doesn't allow a custom "Enjoying it?" screen before it), once 30 clips (any days) and one finished export are reached (`ReviewPolicy` in ClipCore, `ReviewPrompt`), at most once per app version. Checked when an export finishes and back on the calendar with nothing open. iOS also limits how often it appears.
 - [ ] TestFlight, then release
 - Nice to have, not needed for launch: a widget, transitions. No streaks: any day can be filled in later, so a streak would work against the app.
 

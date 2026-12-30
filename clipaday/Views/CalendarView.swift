@@ -1,4 +1,5 @@
 import ClipCore
+import StoreKit
 import SwiftData
 import SwiftUI
 
@@ -8,6 +9,7 @@ struct CalendarView: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.requestReview) private var requestReview
     @AppStorage(AppSettings.dayStartMinutes) private var dayStartMinutes = 0
     @AppStorage(AppSettings.showButtonLabels) private var showButtonLabels = true
     /// Today's clip, once the user has confirmed replacing it from the bottom button.
@@ -152,6 +154,17 @@ struct CalendarView: View {
                 if phase == .active { today = DayKey.today }
             }
             .onChange(of: dayStartMinutes) { today = DayKey.today }
+            // Back on the calendar with nothing else open, such as just after adding a
+            // clip: a quiet moment to ask for a rating once 30 clips and an export are
+            // reached. Asked once per version, so closing other pages doesn't repeat it.
+            .onChange(of: isShowingAnything) { _, isShowing in
+                guard !isShowing else { return }
+                Task {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !isShowingAnything else { return }
+                    ReviewPrompt.askIfDue(clipCount: entriesByDay.count, using: requestReview)
+                }
+            }
             // A tapped reminder, possibly one that launched the app.
             .onChange(of: router.isCameraRequested, initial: true) { _, isRequested in
                 if isRequested { openCameraFromReminder() }
@@ -292,6 +305,10 @@ struct CalendarView: View {
         let cellForHeight = (size.height - chrome - spacing * 5) / 6
         let widthForHeight = cellForHeight * 7 + spacing * 6
         return max(280, min(size.width, widthForHeight))
+    }
+
+    private var isShowingAnything: Bool {
+        isShowingCamera || isShowingExport || isShowingImport || isShowingSettings || openDay != nil
     }
 
     private var entriesByDay: [DayKey: Entry] {
