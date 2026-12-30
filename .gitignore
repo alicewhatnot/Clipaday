@@ -36,3 +36,6 @@ DerivedData/
 
 # Records which skills are installed locally; personal to each machine.
 skills-lock.json
+
+# The developer's own clips, used to make store screenshots: never commit these
+iCloud Photos/

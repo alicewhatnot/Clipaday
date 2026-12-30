@@ -2,7 +2,7 @@
 
 ## Project
 
-An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: **EveryFrame** (one word, capital E and F). It was Clipaday, then renamed as that name is common on the App Store; the bundle ID, iCloud container, Xcode project, folders and code keep `clipaday`, since changing them would cut existing installs off from their iCloud data. The repository is `everyframe`.
+An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: **Clipaday** (one word, capital C only; the bundle ID and code keep `clipaday`).
 
 **Status:** Phases 0 to 2 are built and tested on Viridis, and on iOS 18.6 in the simulator. Accessibility is done (see "Before release"). What's left before release is the App Store list under "Before release" and the Phase 3 unlock. The shared package is `ClipCore/` (see Running for how to test it).
 
@@ -248,7 +248,7 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 
 **App Store requirements**
 - [x] App icon: `clipaday/clipaday.icon` (Icon Composer), set by `ASSETCATALOG_COMPILER_APPICON_NAME = clipaday`; Xcode makes the flat images for iOS 18 from it. Edit it in Icon Composer rather than exporting sizes. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
-- [x] App name: EveryFrame, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
+- [x] App name: Clipaday, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
 - [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use, and that no data is collected.
 - [ ] Privacy policy page and its URL: nothing collected, everything stays on the device or in the user's own iCloud.
 - [ ] App Privacy details in App Store Connect: Data Not Collected.
