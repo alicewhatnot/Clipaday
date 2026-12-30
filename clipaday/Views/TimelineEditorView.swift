@@ -181,8 +181,8 @@ struct TimelineEditorView: View {
                     onCommit: { reloadPlayer(shift: 0) }, onSnap: { snapCount += 1 }
                 )
                 Text(music.song == nil
-                     ? "Add music, then scroll it to choose what plays as your video starts."
-                     : "Scroll the music to choose what plays as your video starts. The line is the very start of the video, including any Opening.")
+                     ? "Add music, then slide it under the box to choose what plays."
+                     : "Slide the music under the box to choose what plays. The box is your whole video, from the start of any Opening to the end.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)
