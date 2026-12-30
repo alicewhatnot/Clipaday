@@ -209,7 +209,8 @@ public struct Bookend: Hashable, Codable, Sendable {
             formatter.locale = locale
             formatter.timeZone = timeZone
             formatter.dateTemplate = "dMMMMy"
-            return (false, formatter.string(from: start, to: end))
+            // Text is on for every period once the Opening is turned on.
+            return (true, formatter.string(from: start, to: end))
         }
     }
 }

@@ -196,7 +196,7 @@ private func layout(_ music: MusicSettings, clipLength: Double = 1, count: Int =
         #expect(Bookend.openingDefaults(for: .year, range: year, locale: locale, timeZone: zone) == (true, "2027"))
         let week = ExportRange(from: DayKey("2027-01-12")!, to: DayKey("2027-01-18")!)
         let defaults = Bookend.openingDefaults(for: .week, range: week, locale: locale, timeZone: zone)
-        #expect(!defaults.showsText)
+        #expect(defaults.showsText, "text is on for every period")
         #expect(defaults.text.contains("12") && defaults.text.contains("18") && defaults.text.contains("January 2027"))
     }
 
@@ -358,5 +358,22 @@ private func layout(_ music: MusicSettings, clipLength: Double = 1, count: Int =
         layout.setSongOffset(-15)
         layout.clampEnd()
         #expect(layout.videoDuration == 25)
+    }
+}
+
+@Suite struct EndingTextDefaultTests {
+    @Test func turningTheEndingOnTurnsItsTextOn() {
+        var music = MusicSettings()
+        music.setEnding(true)
+        #expect(music.ending.showsText)
+        #expect(music.ending.shownText == nil, "empty until typed, so nothing is drawn")
+    }
+
+    @Test func aChoiceTheUserMadeIsKept() {
+        var music = MusicSettings()
+        music.ending.showsText = false
+        music.ending.isShowsTextEdited = true
+        music.setEnding(true)
+        #expect(!music.ending.showsText)
     }
 }

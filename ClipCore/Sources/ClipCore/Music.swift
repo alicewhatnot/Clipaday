@@ -332,6 +332,8 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         guard isOn != ending.isOn else { return }
         ending.isOn = isOn
         if isOn {
+            // Text on by default, like the Opening's; empty until typed, so nothing shows yet.
+            if !ending.isShowsTextEdited { ending.showsText = true }
             isEndingJoined = true
             if endPadding < 0.0005 {
                 let length = Self.defaultEndingLength(bpm: effectiveBPM)
