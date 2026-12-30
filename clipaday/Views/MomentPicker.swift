@@ -2,8 +2,10 @@ import SwiftUI
 import ClipCore
 
 /// The whole clip as a line, |-----|, from 0:00 to its end, with a small playhead like the
-/// Advanced timeline's. Dragging it picks where the clip's stretch starts in exports; the
-/// shaded part after it is what's used, at the current clip length.
+/// Advanced timeline's. Dragging it picks where the clip's stretch starts in exports, anywhere
+/// in the clip, since the clip length may change later. The shaded part is what's used at
+/// the current clip length: where too little is left after the playhead, the export starts
+/// earlier, so the shading does too.
 struct MomentPicker: View {
     let duration: Double
     let clipLength: Double
@@ -18,9 +20,6 @@ struct MomentPicker: View {
     /// Room each side so the playhead's handle isn't cut off at 0:00 or the end.
     private static let inset: CGFloat = 8
     private static let height: CGFloat = 40
-
-    /// The latest start that still leaves a whole clip length before the end.
-    private var latestStart: Double { max(0, duration - clipLength) }
 
     private var window: (start: Double, duration: Double) {
         ExportTiming.window(clipLength: clipLength, sourceDuration: duration, chosenStart: start)
@@ -39,7 +38,7 @@ struct MomentPicker: View {
                         .onChanged { value in
                             isDragging = true
                             let fraction = Double((value.location.x - Self.inset) / max(width, 1))
-                            start = min(max(0, fraction * duration), latestStart)
+                            start = min(max(0, fraction * duration), duration)
                             onScrub(start)
                         }
                         .onEnded { _ in
@@ -64,7 +63,7 @@ struct MomentPicker: View {
         .accessibilityLabel("Clip Start")
         .accessibilityValue(RulerScale.label(start, step: 0.1))
         .accessibilityAdjustableAction { direction in
-            start = min(max(0, start + (direction == .increment ? 0.1 : -0.1)), latestStart)
+            start = min(max(0, start + (direction == .increment ? 0.1 : -0.1)), duration)
             onScrub(start)
             onScrubEnded()
         }
@@ -85,7 +84,7 @@ struct MomentPicker: View {
         let usedRect = CGRect(x: x(used.start), y: midY - 3, width: max(2, x(used.start + used.duration) - x(used.start)), height: 6)
         context.fill(Path(roundedRect: usedRect, cornerRadius: 3), with: .color(theme.accentColor))
         // The playhead, its handle a small version of the timeline's.
-        let playX = x(used.start)
+        let playX = x(min(max(0, start), duration))
         context.fill(Path(CGRect(x: playX - 1, y: 0, width: 2, height: size.height)), with: .color(.primary))
         let half: CGFloat = isDragging ? 7 : 6
         var handle = Path()

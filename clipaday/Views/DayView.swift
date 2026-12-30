@@ -474,7 +474,7 @@ private struct EntryView: View {
                 // A clip no longer than the clip length is used whole, so there's nothing to move.
                 Text(duration <= clipLength + 0.0005
                      ? "This clip is no longer than your clip length, so all of it is used."
-                     : "Move the playhead to where this clip should start in your video.")
+                     : "Move the playhead to where this clip should start in your video. If there isn't a whole clip length left after it, the video starts the clip a little earlier.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
