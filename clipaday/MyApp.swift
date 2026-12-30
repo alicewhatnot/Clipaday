@@ -14,7 +14,7 @@ import SwiftUI
             return try ModelContainer(for: Entry.self, configurations: cloud)
         } catch {
             // Never leave the app unable to open: fall back to the same store, unsynced.
-            Logger(subsystem: "everyframe", category: "sync")
+            Logger(subsystem: "clipaday", category: "sync")
                 .error("CloudKit store failed, using local only: \(error.localizedDescription, privacy: .public)")
             do {
                 return try ModelContainer(for: Entry.self, configurations: ModelConfiguration(cloudKitDatabase: .none))

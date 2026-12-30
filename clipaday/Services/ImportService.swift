@@ -65,7 +65,7 @@ struct ImportService {
     }
 
     let context: ModelContext
-    private static let log = Logger(subsystem: "everyframe", category: "import")
+    private static let log = Logger(subsystem: "clipaday", category: "import")
     private var store: EntryStore { EntryStore(context: context) }
 
     // MARK: - Auto Import

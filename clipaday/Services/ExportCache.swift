@@ -15,7 +15,7 @@ nonisolated enum ExportCache {
     /// Rendered Openings and Endings are named with this, so they can be told apart from
     /// rendered days in the shared Segments folder.
     static let bookendPrefix = "bookend-"
-    private static let log = Logger(subsystem: "everyframe", category: "export")
+    private static let log = Logger(subsystem: "clipaday", category: "export")
     /// Exports running now. Nothing is cleared or trimmed while one is, as it may be
     /// reading or writing these files.
     private static let running = Mutex(0)

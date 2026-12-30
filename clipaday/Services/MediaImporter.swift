@@ -13,7 +13,7 @@ import UniformTypeIdentifiers
 /// Files are kept exactly as they come; the picker must use `.current` encoding so
 /// HEIC and HEVC aren't converted on the way in.
 nonisolated enum MediaImporter {
-    private static let log = Logger(subsystem: "everyframe", category: "import")
+    private static let log = Logger(subsystem: "clipaday", category: "import")
 
     struct ImportedMedia: Sendable {
         let kind: MediaKind

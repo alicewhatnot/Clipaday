@@ -72,10 +72,10 @@ You need Xcode 26 or later. The app runs on iOS 18 and later.
 ## How the code is laid out
 
 - `ClipCore/` is a Swift package with no UI: dates, entry rules, export settings and timing, the timeline's layout, music scheduling, timestamps, import planning, reminders and the Plus rules. It's kept separate so it could be reused on other platforms, and it's where the unit tests live.
-- `EveryFrame/Services/` holds the camera, photo library, import, export, sound, cache, sync, notification and purchase code.
-- `EveryFrame/Views/` holds the SwiftUI screens. Colour themes are in `AppTheme.swift`.
-- `EveryFrame/Models/` holds the SwiftData entry. Media files are kept in the app's iCloud Drive folder (or Application Support without iCloud) and referenced by relative path, never inside the database.
-- `EveryFrame/EveryFrame.icon` is the app icon, made in Icon Composer.
+- `clipaday/Services/` holds the camera, photo library, import, export, sound, cache, sync, notification and purchase code.
+- `clipaday/Views/` holds the SwiftUI screens. Colour themes are in `AppTheme.swift`.
+- `clipaday/Models/` holds the SwiftData entry. Media files are kept in the app's iCloud Drive folder (or Application Support without iCloud) and referenced by relative path, never inside the database.
+- `clipaday/clipaday.icon` is the app icon, made in Icon Composer.
 - `pages/` is the website (home, support and privacy), published to GitHub Pages.
 
 `CLAUDE.md` has the full spec: data rules, known pitfalls and the roadmap.

@@ -2,7 +2,7 @@
 
 ## Project
 
-An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: **EveryFrame** (one word, capital E and F). It was called Clipaday until 30 December 2026; everything was renamed then, including the bundle ID and iCloud container (only the developer had data in the old ones). The repository is `everyframe`; the project is `EveryFrame.xcodeproj` with the app's files in `EveryFrame/`.
+An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: **EveryFrame** (one word, capital E and F). It was Clipaday, then renamed as that name is common on the App Store; the bundle ID, iCloud container, Xcode project, folders and code keep `clipaday`, since changing them would cut existing installs off from their iCloud data. The repository is `everyframe`.
 
 **Status:** Phases 0 to 2 are built and tested on Viridis, and on iOS 18.6 in the simulator. Accessibility is done (see "Before release"). What's left before release is the App Store list under "Before release" and the Phase 3 unlock. The shared package is `ClipCore/` (see Running for how to test it).
 
@@ -35,7 +35,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 |---|---|
 | UI | SwiftUI, minimum iOS 18 |
 | Metadata | SwiftData |
-| Media | Files in the iCloud Drive container (`iCloud.me.gillbanks.everyframe`), or Application Support without iCloud, referenced by relative path |
+| Media | Files in the iCloud Drive container (`iCloud.me.gillbanks.clipaday`), or Application Support without iCloud, referenced by relative path |
 | Import | `PhotosPicker` |
 | Camera | AVFoundation, `AVCapturePhotoOutput` |
 | Live Photo playback and saving | PhotoKit (`PHLivePhotoView`, `PHAssetCreationRequest`) |
@@ -154,7 +154,7 @@ Do not add third-party dependencies without asking.
 - Without iCloud, deleting the app deletes its in-app media. Do not release publicly before backup is tested on devices.
 
 ### iCloud
-- The bundle ID is `me.gillbanks.everyframe`; the iCloud container is `iCloud.me.gillbanks.everyframe`. `EveryFrame-Info.plist` (outside the synced folder) adds `UIBackgroundModes` for CloudKit pushes.
+- The bundle ID is `me.gillbanks.clipaday`; the iCloud container is `iCloud.me.gillbanks.clipaday`. `clipaday-Info.plist` (outside the synced folder) adds `UIBackgroundModes` for CloudKit pushes.
 - `MediaStore.prepareCloud()` runs at launch: it finds the container off the main thread and moves local files in. Call `MediaStore.download(_:)` before reading any media file, because a synced or evicted file may only be in iCloud.
 - Two devices can add a clip for the same day before syncing. Use `onePerDay()` / `Entry.preferredOrder` so every screen picks the same entry (earliest capture), and let the user keep one from the day page. Never delete the other without confirmation.
 - The CloudKit schema becomes additive only once deployed to production: new properties need defaults, and never rename or remove one.
@@ -228,7 +228,7 @@ Do not add third-party dependencies without asking.
 
 ### Before launch: features (planned from 31 December 2026)
 - [x] Choose the moment: see "Moment" under Data model rules.
-- [x] Exports that survive leaving the app: on iOS 26 an export is a `BGContinuedProcessingTask` (`ExportBackgroundTask`, identifiers `<bundle id>.export.*` in `EveryFrame-Info.plist`), so iOS keeps it running in the background with its own progress indicator; earlier iOS, or if it's turned down, gets the usual short burst of extra time. Without the GPU entitlement (not added), frames are drawn on the CPU while the app is in the background (`ExportService.rendersOnCPU`). `AppSettings.exportUnfinished` stays set when an export is stopped other than by the user's Cancel (iOS ending it, the app closing, an error), and Export Video becomes "Carry On Exporting" with a note; rendered segments are cached, so it skips them.
+- [x] Exports that survive leaving the app: on iOS 26 an export is a `BGContinuedProcessingTask` (`ExportBackgroundTask`, identifiers `<bundle id>.export.*` in `clipaday-Info.plist`), so iOS keeps it running in the background with its own progress indicator; earlier iOS, or if it's turned down, gets the usual short burst of extra time. Without the GPU entitlement (not added), frames are drawn on the CPU while the app is in the background (`ExportService.rendersOnCPU`). `AppSettings.exportUnfinished` stays set when an export is stopped other than by the user's Cancel (iOS ending it, the app closing, an error), and Export Video becomes "Carry On Exporting" with a note; rendered segments are cached, so it skips them.
 - [x] Export cache housekeeping: Settings > Storage (`CacheSettingsSection`) shows the space taken by rendered clips, clip sounds and waveforms, Openings and Endings, exported videos and clips fetched from Photos, with a bin on each row to clear just that one, and Clear All, each behind a centred alert. `ExportCache` measures, clears (never while an export runs) and trims at launch: anything unused for 30 days, and unfinished `.partial.` renders after a day (`CachePolicy`). A cache hit goes through `ExportCache.use`, which marks the file as used. Rendered Openings and Endings are named with `bookend-` so they can be told apart. All are in the system Caches folder, which iOS can also purge when space is low.
 
 ### Phase 3: polish and App Store
@@ -247,7 +247,7 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 - [x] Test on iOS 18: run on an iPhone 16 Pro simulator with iOS 18.6 (home, Settings, Import, Export with a full export, the day page). The photo access prompt couldn't be answered from the command line there.
 
 **App Store requirements**
-- [x] App icon: `EveryFrame/EveryFrame.icon` (Icon Composer), set by `ASSETCATALOG_COMPILER_APPICON_NAME = EveryFrame`; Xcode makes the flat images for iOS 18 from it. Edit it in Icon Composer rather than exporting sizes. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
+- [x] App icon: `clipaday/clipaday.icon` (Icon Composer), set by `ASSETCATALOG_COMPILER_APPICON_NAME = clipaday`; Xcode makes the flat images for iOS 18 from it. Edit it in Icon Composer rather than exporting sizes. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
 - [x] App name: EveryFrame, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
 - [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use, and that no data is collected.
 - [ ] Privacy policy page and its URL: nothing collected, everything stays on the device or in the user's own iCloud.
@@ -289,7 +289,7 @@ Do not build ahead for Phase 4 beyond keeping the shared package free of UI code
 
 ## Plus (the one-off unlock)
 
-- **Name and price:** "Plus", product ID `me.gillbanks.everyframe.plus`, a non-consumable. The price (planned £4.99) is set in App Store Connect; the app only shows `Product.displayPrice`. `Products.storekit` at the repo root tests it from Xcode (Edit Scheme > Run > Options > StoreKit Configuration).
+- **Name and price:** "Plus", product ID `me.gillbanks.clipaday.plus`, a non-consumable. The price (planned £4.99) is set in App Store Connect; the app only shows `Product.displayPrice`. `Products.storekit` at the repo root tests it from Xcode (Edit Scheme > Run > Options > StoreKit Configuration).
 - **What's in it** (`PlusFeature` and `PlusPolicy` in ClipCore): a custom Auto Import range, the import's Closest To time, Day Starts At other than midnight, the daily reminder, week, month and custom export periods (a year is free), Date on Clips, a tempo for the user's own song (built-in songs keep theirs free), the user's own photo or clip behind the Opening or Ending, and the Opening's text changed from what it's given or any Ending text. Everything else is free, including exporting originals; no watermark ever.
 - **Try before buying:** export features can all be set and seen in the preview; Export Video then asks in a centred "This Video Uses Plus" alert (Get Plus for the price, About Plus, Not Now), and the bar above it quietly lists what's being previewed. Settings that can't be previewed ask as they're changed and stay as they were (a later Day Starts At, turning the reminder on, a Closest To time, importing a custom range, which can still be set up and counted).
 - **Marking:** a small `plus.circle` in the accent (`PlusMark.symbol`; not a four-pointed star) (`PlusMark`, `PlusLabel`) before each Plus setting's name, hidden once unlocked, with a footer saying what it means where it's chosen. Segmented controls show plain one-colour text only (an inline image is dropped), so Week, Month and Custom are explained in the Period footer instead. Once unlocked, Settings' Plus section starts with a thank-you line. Never mark a whole control when part of it is free: the Opening's text is free, so its Text switch isn't marked, only the footer says own words are Plus. No outlines or banners: it should never feel pushy.
@@ -313,7 +313,7 @@ Users supply their own audio files. There is no licensed music library, and DRM-
   - On Viridis, pass them after `--`: `xcrun devicectl device process launch --device Viridis --terminate-existing <bundle id> -- -openDay 2027-01-01`
 - **Device screenshots and files:** `xcrun devicectl device capture screenshot --device Viridis --destination shot.png`; copy app files with `xcrun devicectl device copy from --domain-type appDataContainer`.
 - **A black camera may be the device, not the app.** Compare with Apple's Camera app (`com.apple.camera`) before debugging the app's camera code.
-- **Logs:** capture, import and export log under subsystem `everyframe` (categories `camera`, `import`, `export`).
+- **Logs:** capture, import and export log under subsystem `clipaday` (categories `camera`, `import`, `export`).
 - **Physical device:** the test iPhone is called **Viridis**. Camera, Live Photo and rotation-lock checks are done on it. `scripts/run-sim.sh Viridis` builds, signs, installs and launches on it; the phone must be connected (cable or same Wi-Fi) and unlocked.
 - Build output goes to `~/Library/Developer/Xcode/DerivedData`, not the repo: this folder is under `~/Documents`, and iCloud Drive's extended attributes make code signing fail there.
 

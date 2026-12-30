@@ -56,7 +56,7 @@ nonisolated enum NotificationService {
             ))
         }
         let next = plan.first?.day.string ?? "none"
-        Logger(subsystem: "everyframe", category: "reminders")
+        Logger(subsystem: "clipaday", category: "reminders")
             .info("Scheduled \(plan.count) reminders, next for \(next, privacy: .public); removed \(stale.count)")
     }
 

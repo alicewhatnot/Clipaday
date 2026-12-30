@@ -109,7 +109,7 @@ nonisolated enum SoundMix {
         var hasFades: Bool { fadeIn > 0 || fadeOut > 0 }
     }
 
-    private static let log = Logger(subsystem: "everyframe", category: "export")
+    private static let log = Logger(subsystem: "clipaday", category: "export")
 
     /// An audio-only composition of the clips and song, cut off at `duration`, with the
     /// clip volumes as an audio mix.

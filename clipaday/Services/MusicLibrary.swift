@@ -20,7 +20,7 @@ nonisolated enum MusicLibrary {
         }
     }
 
-    private static let log = Logger(subsystem: "everyframe", category: "export")
+    private static let log = Logger(subsystem: "clipaday", category: "export")
 
     static func folder() throws -> URL {
         try MediaStore.syncedFolder("Music")

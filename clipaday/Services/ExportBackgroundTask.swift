@@ -13,7 +13,7 @@ import UIKit
 /// next one carries on from there.
 @MainActor
 final class ExportBackgroundTask {
-    private static let log = Logger(subsystem: "everyframe", category: "export")
+    private static let log = Logger(subsystem: "clipaday", category: "export")
     private var endExtraTime: (() -> Void)?
     /// The continued processing task, once iOS has started it.
     private var task: BGTask?
@@ -62,7 +62,7 @@ final class ExportBackgroundTask {
     private func submit(title: String, subtitle: String) {
         // A new identifier each time: one can only be registered once per launch. The
         // Info.plist permits `<bundle id>.export.*`.
-        let identifier = "\(Bundle.main.bundleIdentifier ?? "everyframe").export.\(UUID().uuidString)"
+        let identifier = "\(Bundle.main.bundleIdentifier ?? "clipaday").export.\(UUID().uuidString)"
         let registered = BGTaskScheduler.shared.register(forTaskWithIdentifier: identifier, using: .main) { [weak self] task in
             MainActor.assumeIsolated {
                 guard let self, let task = task as? BGContinuedProcessingTask else {

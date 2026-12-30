@@ -70,7 +70,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     private var recorder: MovieRecorder?
     // Session configuration and startRunning() block, so all session work runs here,
     // off the main thread. Every mutable property below is only touched on this queue.
-    private let queue = DispatchQueue(label: "everyframe.capture-session")
+    private let queue = DispatchQueue(label: "clipaday.capture-session")
     private var isConfigured = false
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?
@@ -78,7 +78,7 @@ nonisolated final class LivePhotoCaptureService: NSObject, @unchecked Sendable {
     /// Whether a screen currently wants the camera. Stops that arrive before a slow
     /// start (waiting on a permission prompt) finishes must still win.
     private var isWanted = false
-    private let log = Logger(subsystem: "everyframe", category: "camera")
+    private let log = Logger(subsystem: "clipaday", category: "camera")
 
     private override init() {
         super.init()
