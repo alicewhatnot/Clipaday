@@ -21,7 +21,7 @@
     "name": "Piano",
     "file": "piano.m4a",
     "bpm": 85,
-    "duration": 170.136576
+    "duration": 144.0
   },
   {
     "name": "Rock",
@@ -33,7 +33,8 @@
     "name": "Senses",
     "file": "senses.m4a",
     "bpm": 118,
-    "duration": 64.889229
+    "duration": 64.889229,
+    "loops": false
   },
   {
     "name": "Synth",
