@@ -4,7 +4,7 @@
 
 An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
 
-**Status:** Phase 0 and Phase 1 built (music excepted, which comes straight after the MVP). Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (see Running for how to test it).
+**Status:** Phases 0 and 1 are built and were tested on Viridis on 31 December 2026; what passed is ticked. Open items are the bug fixes from that test (calendar swipes, Fit, clip sound, export settings, music looping and the Timeline), which need a recheck on the phone. Nothing is ticked until it passes a test on Viridis. The shared package is `ClipCore/` (see Running for how to test it).
 
 **Key date:** Phase 0 should be usable by 1 January 2027, so a full year can be collected. If it slips, days are backfilled by importing Live Photos taken with the normal Camera app.
 
@@ -143,48 +143,48 @@ Do not add third-party dependencies without asking.
 ## Roadmap
 
 ### Prototype (do this first)
-- [ ] One screen: take a Live Photo, store it, play it back, export it to Photos
-- [ ] Confirm on a real iPhone that Photos shows it as a Live Photo
+- [x] One screen: take a Live Photo, store it, play it back, export it to Photos
+- [x] Confirm on a real iPhone that Photos shows it as a Live Photo
 
 ### Phase 0: usable by 1 January 2027
-- [ ] In-app Live Photo capture
-- [ ] Import a photo, video or Live Photo
+- [x] In-app Live Photo capture
+- [x] Import a photo, video or Live Photo
 - [ ] One entry per day in a simple calendar (or a 4-wide gallery of clips, toggled beside the month strip and remembered), with a snapping month strip above it: the centred month is shown, others greyed out, a haptic tick per month, at least five years back
-- [ ] Home page (built; needs a device test):
+- [x] Home page:
   - Top row: the month wheel, fading out before the calendar/gallery toggle on its right.
   - Calendar: a fixed six-week size, with Incomplete Days and Today under it, then the stats just below: month and year progress bars (how far through the month and year we are, both in the accent) taking two thirds of the width, and a clip count on the right that switches between this year and this month when tapped.
   - Gallery: each month with at least one clip shows all its days so far, gaps as empty squares that open the day. Months with no clips are left out; picking one on the wheel goes to the nearest earlier month with clips.
   - The Add / Replace Today's Clip button is a pill, 16pt from the bottom and three times that from the sides, with no bar behind it.
   - Settings has Show Button Labels (on by default) for the top buttons.
-- [ ] Daily reminder at a chosen time
-- [ ] Filming orientation preference:
+- [x] Daily reminder at a chosen time
+- [x] Filming orientation preference:
   - One onboarding screen, "How do you usually film?", with Horizontal and Vertical. Save the choice and make it editable in Settings.
   - In the camera, show a small, unobtrusive rotate hint when the phone doesn't match the preference. Never block capture.
   - Store display width and height for every capture and import (see Data model rules).
 
 ### Phase 1: complete MVP
-- [ ] Export a week, month, year or custom range with a chosen clip length, 0.1–3 s (built; checked in the simulator, needs a device test)
-- [ ] Save in-app media to the camera roll, individually or all at once (built; needs a device test)
-- [ ] In-app video recording (built; needs a device test)
-- [ ] In-app plain photos: the camera's modes are Live Photo (default), Video, Photo. Photo uses the same photo output with no movie, so switching from Live Photo is instant; the still is HEIC where the camera supports it (built; needs a device test)
-- [ ] Settings > Photos > Delete Clips: deletes every clip between two days (default the last seven, today included), or All Clips whatever the date. A centred alert confirms, saying how many in-app clips aren't in Photos and would be lost, and that it reaches other devices through iCloud. Clips from the library stay in Photos (built; needs a device test)
+- [x] Export a week, month, year or custom range with a chosen clip length, 0.1–3 s
+- [x] Save in-app media to the camera roll, individually or all at once
+- [x] In-app video recording
+- [x] In-app plain photos: the camera's modes are Live Photo (default), Video, Photo. Photo uses the same photo output with no movie, so switching from Live Photo is instant; the still is HEIC where the camera supports it
+- [x] Settings > Photos > Delete Clips: deletes every clip between two days (default the last seven, today included), or All Clips whatever the date. A centred alert confirms, saying how many in-app clips aren't in Photos and would be lost, and that it reaches other devices through iCloud. Clips from the library stay in Photos
 - [ ] Export ratios:
   - Horizontal: 16:9, 4:3, 3:2, 1:1. Vertical: 9:16, 3:4, 2:3, 1:1.
   - Ratios matching the preference show as "Recommended"; the rest go under "Other shapes" with a neutral note such as "Crops a lot". No red or warning styling.
   - Default to 4:3 for horizontal and 3:4 for vertical.
   - Live preview, with Fill (crop, default) and Fit (blurred background).
   - Segment size follows the chosen ratio; the ratio and Fit/Fill are part of the cache key.
-- [ ] Replace, delete and backfill days (built early so Phase 0 can be tested; needs a device test before ticking)
-- [ ] Import screen (built; Auto Import checked in the simulator, needs a device test):
+- [x] Replace, delete and backfill days
+- [x] Import screen:
   - Auto Import for this week, month or year so far, or a custom range. Never replaces a clip. A second step chooses All Photos or one album (remembered) and confirms before anything is added.
   - Choose Photos: a batch, each placed on the day it was taken, replacing filled days after confirmation.
   - Add to One Day: opens `DayPhotoPicker` on the photos taken that day (by the day start, with nearby days around it and times shown), with "Browse All Photos" falling back to the system picker. The day page's Import and Choose from Library use it too.
   - When a day has several, the media order (default Live Photo, Video, Photo) decides, then the time closest to the preferred time (default 14:00).
   - The summary stays a fixed size, with missing days grouped into runs.
 - [ ] Export screen (`ExportView`, built on `feature/export-flow`; checked in the simulator): one screen with a pinned preview and total length, then Period; Shape and Date on Clips; Timeline (with a line explaining it); Music and Length of Each Clip; Opening and Ending (each a switch and a summary); Reset to Defaults. Export Video is always visible at the bottom: a default export is still two taps from home. Rows open editors. Done keeps the changes and goes back to where the editor was opened from (the export screen, or the Timeline for Music, Opening and Ending). Back goes back without them, after a centred "Discard Changes?" alert if anything changed (a snapshot is taken as each editor opens).
-- [ ] Export preview: plays the Opening, the range's clips and the Ending in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation, date and fades), showing the first clip's first frame while loading. With a song it plays the song too (`SoundMix`, song only; the clips play their own sound) and keeps time by it, so the picture never drifts from the music. With a song it uses `.playback`, as the Timeline does, so the music is heard with the silent switch on; without one it stays `.ambient`. It pauses while an editor is open. Small by default beside the length, with a button to make it large (`PreviewSizeButton`); large, a tap anywhere makes it small. A mute button silences the preview. It starts muted, and opening any editor mutes it again, so Export never plays sound by surprise; unmuting switches to `.playback` so it's heard with the silent switch on (built; checked in the simulator)
-- [ ] Opening and Ending (built on `feature/export-flow`; checked in the simulator, needs a device test): see "Opening, Days, Ending and the End line".
-- [ ] Timestamp on exports: the year on top (optional, and only with the month on), the date below ("22 Dec" or "22nd December"; "22" or "22nd" with the month off), in any corner, or off, with its style and font in a Style section. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key (built; needs a device test). Proposed as part of the paid unlock in Phase 3.
+- [ ] Export preview: plays the Opening, the range's clips and the Ending in turn as the export will (middle of each clip, chosen length, shape, Fit/Fill, rotation, date and fades), showing the first clip's first frame while loading. With a song it plays the song too (`SoundMix`, song only; the clips play their own sound) and keeps time by it, so the picture never drifts from the music. With a song it uses `.playback`, as the Timeline does, so the music is heard with the silent switch on; without one it stays `.ambient`. It pauses while an editor is open. Small by default beside the length, with a button to make it large (`PreviewSizeButton`); large, a tap anywhere makes it small. A mute button silences the preview. It starts muted, and opening any editor mutes it again, so Export never plays sound by surprise; unmuting switches to `.playback` so it's heard with the silent switch on
+- [x] Opening and Ending: see "Opening, Days, Ending and the End line".
+- [x] Timestamp on exports: the year on top (optional, and only with the month on), the date below ("22 Dec" or "22nd December"; "22" or "22nd" with the month off), in any corner, or off, with its style and font in a Style section. Drawn by `TimestampOverlay` in both the preview and the renderer, and part of the cache key. Proposed as part of the paid unlock in Phase 3.
 - [ ] Clip sound: videos and Live Photos record and keep their sound, with a mute button and volume slider on the day page, used in previews and exports (built on `feature/clip-sound-and-music`; needs a device test, especially the microphone)
 - [ ] Music (built on `feature/clip-sound-and-music`; checked in the simulator with a test file, needs a device test):
   - Export > Music opens the Music editor (`MusicEditorView`): song, tempo and fades. Without a song it lists the built-in songs with their BPM and a play/pause button each (`SongPreview`, `.playback`), under Add Your Own Song; tapping one uses it, its BPM shown greyed out. Removing a song asks first in a centred alert. Fade In and Fade Out (`songFadeIn`, `songFadeOut`; beats with a BPM, seconds without) apply where the music starts and stops, combined with the Opening's and Ending's "Fade Music Too". Your own song is chosen with the Files picker and copied into Application Support/Music (`MusicLibrary`), shown by its title and artist (or tidied file name), and can be replaced or removed. Copy-protected and unreadable files get a clear message.
@@ -204,7 +204,7 @@ Do not add third-party dependencies without asking.
 ### Phase 2: safe to rely on
 - [ ] iCloud backup and sync (built; needs a test across two devices)
 - [ ] iPad layout (built; the calendar fits any screen, and the camera preview follows the iPad's orientation). Macs can run the iPad app but aren't a target.
-- [ ] Skip the reminder if today is done (built; tapping a reminder opens the camera; needs a device test)
+- [x] Skip the reminder if today is done
 
 ### Before launch: features (planned from 31 December 2026)
 - [ ] Choose the moment: on the day page, slide to pick which part of a video or Live Photo is used, stored per entry (like `quarterTurns`) and reset when the clip is replaced. Exports and previews use it instead of the middle part (`ExportTiming.window`); part of the segment and sound cache keys.
