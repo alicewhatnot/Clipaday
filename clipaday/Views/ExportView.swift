@@ -66,7 +66,8 @@ struct ExportView: View {
     /// Once a video is made, the saved draft drops its song and timeline.
     @State private var hasExported = false
     /// Small by default, to leave room for the rows; it can be made large.
-    @State private var isPreviewLarge = false
+    // Debug: `-exportPreviewLarge YES` opens with the preview large.
+    @State private var isPreviewLarge = UserDefaults.standard.bool(forKey: "exportPreviewLarge")
     @State private var phase: Phase = .idle
     @State private var exportTask: Task<Void, Never>?
     @State private var playback = PreviewPlayback()

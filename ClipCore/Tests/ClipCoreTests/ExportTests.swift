@@ -239,3 +239,38 @@ struct ExportSettingsTests {
         #expect(ExportSettings.audioCacheKey(mediaPath: "a", kind: .video, frameCount: 30).hasPrefix("a2|"))
     }
 }
+
+@Suite struct FramingPlacementTests {
+    @Test func wideFootageInAFourByThreeExport() {
+        // 16:9 in 1440x1080: Fit is 1440x810 with 135 px above and below.
+        let fit = Framing.fit.placement(source: (1920, 1080), target: (1440, 1080))!
+        #expect(fit.width == 1440 && fit.height == 810 && fit.x == 0 && fit.y == 135)
+        // Fill scales to 1920x1080 and crops 240 px off each side.
+        let fill = Framing.fill.placement(source: (1920, 1080), target: (1440, 1080))!
+        #expect(fill.width == 1920 && fill.height == 1080 && fill.x == -240 && fill.y == 0)
+    }
+
+    @Test func eachClipIsPlacedByItsOwnShape() {
+        // A vertical clip in the same export: Fit leaves bars at the sides instead.
+        let fit = Framing.fit.placement(source: (1080, 1920), target: (1440, 1080))!
+        #expect(fit.height == 1080 && abs(fit.width - 607.5) < 0.001 && abs(fit.x - 416.25) < 0.001)
+        let fill = Framing.fill.placement(source: (1080, 1920), target: (1440, 1080))!
+        #expect(fill.width == 1440 && fill.height == 2560 && fill.y == -740)
+    }
+
+    @Test func neverDistorted() {
+        for framing in Framing.allCases {
+            for source in [(4032.0, 3024.0), (3024.0, 4032.0), (1920.0, 1080.0), (1000.0, 1000.0)] {
+                for target in [(1920.0, 1080.0), (1080.0, 1920.0), (1440.0, 1080.0), (1080.0, 1080.0)] {
+                    let place = framing.placement(source: source, target: target)!
+                    #expect(abs(place.width / place.height - source.0 / source.1) < 0.0001)
+                    #expect(abs(place.x * 2 + place.width - target.0) < 0.0001, "centred")
+                }
+            }
+        }
+    }
+
+    @Test func segmentsFromBeforeTheFixAreRebuilt() {
+        #expect(ExportSettings(clipLength: 1, ratio: .standard4x3).segmentCacheKey(mediaPath: "a", kind: .video).hasPrefix("v5|"))
+    }
+}

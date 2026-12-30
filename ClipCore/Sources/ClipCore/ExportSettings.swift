@@ -56,6 +56,26 @@ public enum Framing: String, CaseIterable, Codable, Sendable {
     case fit
     /// Fills the frame, cropping what doesn't fit.
     case fill
+
+    /// Where a clip of `source` size (as shown: after its rotation metadata and the
+    /// user's rotation) sits in a `target` frame, centred and never distorted. Fit
+    /// scales it to fit inside, leaving bars for the blurred background; Fill scales it
+    /// to cover, the overflow cropped. Both the renderer and the preview place clips
+    /// with this, so they match. Nil for an empty source.
+    public func placement(source: (width: Double, height: Double), target: (width: Double, height: Double)) -> (x: Double, y: Double, width: Double, height: Double)? {
+        guard source.width > 0, source.height > 0 else { return nil }
+        let scale = self.scale(source: source, target: target)
+        let width = source.width * scale
+        let height = source.height * scale
+        return ((target.width - width) / 2, (target.height - height) / 2, width, height)
+    }
+
+    /// How much a clip is scaled by: the smaller ratio for Fit, the larger for Fill.
+    public func scale(source: (width: Double, height: Double), target: (width: Double, height: Double)) -> Double {
+        guard source.width > 0, source.height > 0 else { return 1 }
+        let ratios = (target.width / source.width, target.height / source.height)
+        return self == .fit ? min(ratios.0, ratios.1) : max(ratios.0, ratios.1)
+    }
 }
 
 /// The days an export covers, inclusive.
@@ -207,7 +227,7 @@ public struct ExportSettings: Hashable, Codable, Sendable {
         let fontPart = timestampFont == .system ? "" : "\(timestampFont.rawValue):"
         let captionPart = caption.isEmpty ? "-" : "\(timestampPosition.rawValue):\(fontPart)" + caption.joined(separator: "/")
         let frames = frameCount ?? ExportTiming.frameCount(duration: clipLength)
-        return "v4|\(mediaPath)|\(kind.rawValue)|\(turns)|\(frames)f|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
+        return "v5|\(mediaPath)|\(kind.rawValue)|\(turns)|\(frames)f|\(ratio.rawValue)|\(framing.rawValue)|\(Self.framesPerSecond)|\(captionPart)"
     }
 
     /// Identifies a clip's cached sound: only the clip and how many frames it fills

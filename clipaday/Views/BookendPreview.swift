@@ -19,8 +19,8 @@ struct FramedMedia: View {
             ZStack {
                 if let poster {
                     let source = poster.size
-                    let fill = max(box.width / source.width, box.height / source.height)
-                    let fit = min(box.width / source.width, box.height / source.height)
+                    let fill = Framing.fill.scale(source: (source.width, source.height), target: (box.width, box.height))
+                    let fit = Framing.fit.scale(source: (source.width, source.height), target: (box.width, box.height))
                     // The renderer blurs by 40 pixels at its own width; scaled to this card.
                     let blur = 40 * outputWidth / CGFloat(ratio.renderSize.width)
                     Image(uiImage: poster)
@@ -36,7 +36,18 @@ struct FramedMedia: View {
                     }
                 }
                 if let player {
-                    PlayerLayerView(player: player, gravity: framing == .fit ? .resizeAspect : .resizeAspectFill)
+                    // Its own layer for each clip, framed at the clip's exact placement from
+                    // the poster's shape (already rotated). Left to the player layer, a new
+                    // clip was drawn stretched across the frame until it worked out the
+                    // clip's shape, and reusing one layer for every clip made that worse.
+                    if let poster, let place = framing.placement(source: (poster.size.width, poster.size.height), target: (box.width, box.height)) {
+                        PlayerLayerView(player: player, gravity: .resizeAspect)
+                            .frame(width: place.width, height: place.height)
+                            .id(ObjectIdentifier(player))
+                    } else {
+                        PlayerLayerView(player: player, gravity: framing == .fit ? .resizeAspect : .resizeAspectFill)
+                            .id(ObjectIdentifier(player))
+                    }
                 }
             }
             .frame(width: box.width, height: box.height)

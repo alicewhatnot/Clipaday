@@ -600,7 +600,9 @@ nonisolated enum Compositor {
         let image = source.transformed(by: CGAffineTransform(translationX: -source.extent.minX, y: -source.extent.minY))
         guard image.extent.width > 0, image.extent.height > 0 else { return CIImage(color: .black).cropped(to: target) }
 
-        let filled = placed(image, in: target, scale: max(target.width / image.extent.width, target.height / image.extent.height))
+        let source = (Double(image.extent.width), Double(image.extent.height))
+        let box = (Double(target.width), Double(target.height))
+        let filled = placed(image, in: target, scale: CGFloat(Framing.fill.scale(source: source, target: box)))
         switch framing {
         case .fill:
             return filled.cropped(to: target)
@@ -610,7 +612,7 @@ nonisolated enum Compositor {
                 .applyingGaussianBlur(sigma: 40)
                 .applyingFilter("CIExposureAdjust", parameters: [kCIInputEVKey: -0.6])
                 .cropped(to: target)
-            let foreground = placed(image, in: target, scale: min(target.width / image.extent.width, target.height / image.extent.height))
+            let foreground = placed(image, in: target, scale: CGFloat(Framing.fit.scale(source: source, target: box)))
             return foreground.composited(over: background).cropped(to: target)
         }
     }
