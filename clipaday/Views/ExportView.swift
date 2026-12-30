@@ -334,10 +334,10 @@ struct ExportView: View {
 
     private var previewDetails: some View {
         VStack(alignment: isPreviewLarge ? .leading : .center, spacing: 2) {
-            Text("\(Self.durationText(videoDuration)) · \(items.count) clips")
+            Text("\(Self.durationText(videoDuration)) · ^[\(items.count) clip](inflect: true)")
                 .font(.subheadline)
                 .monospacedDigit()
-                .accessibilityLabel("Video length \(Self.durationText(videoDuration)), \(items.count) clips")
+                .accessibilityLabel("Video length \(Self.durationText(videoDuration)), ^[\(items.count) clip](inflect: true)")
             // The player loads each clip as it goes, which the export doesn't.
             if !items.isEmpty {
                 Text("Buffering won't appear in the export.")
@@ -399,7 +399,7 @@ struct ExportView: View {
                     .multilineTextAlignment(.center)
             case .exporting(let progress):
                 ProgressView(value: progress) {
-                    Text("Exporting \(items.count) clips…")
+                    Text("Exporting ^[\(items.count) clip](inflect: true)…")
                 }
                 HStack {
                     BackgroundWorkHint().font(.footnote).foregroundStyle(.secondary)
@@ -459,7 +459,11 @@ struct ExportView: View {
 
             if rangeKind == .custom {
                 DatePicker("From", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
-                DatePicker("To", selection: $customEndDate, in: ...Date.now, displayedComponents: .date)
+                    // To never comes before From: moving From past it takes To along.
+                    .onChange(of: anchorDate) { _, from in
+                        if customEndDate < from { customEndDate = from }
+                    }
+                DatePicker("To", selection: $customEndDate, in: min(anchorDate, .now)...Date.now, displayedComponents: .date)
             } else {
                 DatePicker("Starting", selection: $anchorDate, in: ...Date.now, displayedComponents: .date)
             }
@@ -855,6 +859,8 @@ struct ExportView: View {
         if let end = DayKey(customEndDayRaw), end <= today {
             customEndDate = end.startDate(in: .current)
         }
+        // Dates saved before To was kept after From may be the wrong way round.
+        if customEndDate < anchorDate { customEndDate = anchorDate }
         music.opening.applyOpeningDefaults(for: rangeKind, range: range)
         // A length saved before a tempo was set, or from an older version, lands on the
         // slider's steps.

@@ -23,7 +23,11 @@ struct DeleteClipsView: View {
                 Toggle("All Clips", isOn: $isDeletingAll)
                 if !isDeletingAll {
                     DatePicker("From", selection: $from, in: ...Date.now, displayedComponents: .date)
-                    DatePicker("To", selection: $to, in: ...Date.now, displayedComponents: .date)
+                        // To never comes before From: moving From past it takes To along.
+                        .onChange(of: from) { _, newFrom in
+                            if to < newFrom { to = newFrom }
+                        }
+                    DatePicker("To", selection: $to, in: min(from, .now)...Date.now, displayedComponents: .date)
                 }
             } footer: {
                 Text(summary)
@@ -37,7 +41,7 @@ struct DeleteClipsView: View {
                 if let message { Text(message) }
             }
         }
-        .alert("Delete \(matching.count) clips?", isPresented: $isConfirming) {
+        .alert("Delete ^[\(matching.count) clip](inflect: true)?", isPresented: $isConfirming) {
             Button("Delete", role: .destructive) { delete() }
             Button("Cancel", role: .cancel) {}
         } message: {

@@ -191,7 +191,11 @@ struct ImportView: View {
 
             if rangeKind == .custom {
                 DatePicker("From", selection: $customStart, in: ...Date.now, displayedComponents: .date)
-                DatePicker("To", selection: $customEnd, in: customStart...Date.now, displayedComponents: .date)
+                    // To never comes before From: moving From past it takes To along.
+                    .onChange(of: customStart) { _, from in
+                        if customEnd < from { customEnd = from }
+                    }
+                DatePicker("To", selection: $customEnd, in: min(customStart, .now)...Date.now, displayedComponents: .date)
             } else {
                 DatePicker("Starting", selection: $periodStart, in: ...Date.now, displayedComponents: .date)
             }
