@@ -94,3 +94,27 @@ Two more commits come before the fixes: 7f769cc (Xcode removed comments from `cl
 - iPhone checks for fixes 1, 3 and 4, plus the steps above.
 - In the simulator, the export preview shows HDR video blown out. The export converts it to SDR correctly.
 - Exports already continue briefly in the background (`BackgroundWork`); exports that fully survive leaving the app are still on the roadmap.
+
+## Added after the review
+
+| What | Status | Commit |
+|---|---|---|
+| Choose the Moment on the day page | Built; needs an iPhone check | 29a6aaf |
+| A day's clip plays its sound straight away | Fixed; needs an iPhone check (the simulator has no silent switch) | 8bc05b1 |
+| Day page note: changes here are used in exports | Done | 2f78a33 |
+
+- **Choose the Moment:**
+  - A switch on a video or Live Photo's day page shows the clip as a line from 0:00 to its end, with a small playhead starting at 0:00. The shaded part after the playhead is what's used at the current clip length.
+  - Exports, the preview, the Timeline, clip sound and freeze-frame Openings and Endings all start there.
+  - Decisions:
+    - The playhead stops where a whole clip length still fits before the end.
+    - A clip no longer than the clip length is used whole, and the page says so.
+    - Cache keys change only for clips with a moment, so nothing else re-renders.
+    - While it's on, a Live Photo plays its movie in a player, so dragging shows the frame.
+- **Autoplay sound:** the root cause was the `.ambient` session, which the silent switch mutes. Touching the volume switched to `.playback`, which is why sound only came after moving the slider. Day clips now use `.playback` with `.mixWithOthers`, so they're heard with the switch on without stopping other music.
+
+**Test on Viridis**
+1. With the silent switch on, open a day with a sound clip: the sound should play without touching anything. Start some music first: it should keep playing alongside.
+2. On a 3 s video with a 1 s clip length, turn on Choose the Moment and drag the playhead: the clip should follow the playhead. Export that week and check the clip starts at the chosen moment, with its sound matching.
+3. Do the same on a Live Photo.
+4. Replace that day's clip: Choose the Moment should be off again.
