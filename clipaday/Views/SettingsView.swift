@@ -105,8 +105,12 @@ struct SettingsView: View {
                         Text("Every clip taken in the app is in your Photos library.")
                     } else {
                         Text(isUsingCloud
-                            ? "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. They're backed up to iCloud."
-                            : "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. Deleting the app would delete them.")
+                            ? (unsavedEntries.count == 1
+                               ? "1 clip taken in the app isn't in your Photos library yet. It's backed up to iCloud."
+                               : "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. They're backed up to iCloud.")
+                            : (unsavedEntries.count == 1
+                               ? "1 clip taken in the app isn't in your Photos library yet. Deleting the app would delete it."
+                               : "\(unsavedEntries.count) clips taken in the app aren't in your Photos library yet. Deleting the app would delete them."))
                     }
                 }
 
