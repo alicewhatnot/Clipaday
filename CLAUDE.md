@@ -86,6 +86,7 @@ Do not add third-party dependencies without asking.
 
 ### Gestures
 - The month grid isn't a scroll view: its days are plain buttons under a swipe gesture, so nothing cancels a day's tap when the finger moves. `TapIntent` (ClipCore) does: the grid's drag starts at touch-down, a touch that moves more than 10 points is a swipe and opens nothing, and a touch within 0.35 s of the month changing only stops it. Days in scroll views (the gallery) rely on the scroll view, which already cancels taps.
+- On the day page only a horizontal swipe that starts on the clip (or an empty day's placeholder) changes day (`daySwipeArea()`, with `DayPager` passing the change down as `\.daySwipe`). Never put the swipe on the whole page: dragging the volume slider changed day.
 
 ### Import
 - Chosen photos are placed by their own metadata (EXIF `DateTimeOriginal` with its offset, or the QuickTime creation date), so the day is the one they were taken on, wherever that was.

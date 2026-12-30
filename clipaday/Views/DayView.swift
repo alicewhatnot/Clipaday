@@ -48,6 +48,7 @@ struct DayView: View {
                 }
             } else {
                 emptyState
+                    .daySwipeArea()
             }
         }
         .overlay {
@@ -309,6 +310,7 @@ private struct EntryView: View {
                     // Sized to the clip's own shape so the badge sits on the picture, not above it.
                     .aspectRatio(aspectRatio, contentMode: .fit)
                     .clipShape(.rect(cornerRadius: 16))
+                    .daySwipeArea()
                 if entry.hasAudio == true {
                     soundControl
                 } else if entry.hasAudio == false, entry.kind != .photo {

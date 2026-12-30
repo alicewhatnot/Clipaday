@@ -21,15 +21,9 @@ struct DayPager: View {
             .id(day)
             .transition(.push(from: isMovingForward ? .trailing : .leading))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(.rect)
-            // Simultaneous so the clip's own touch and hold, and buttons, still work.
-            .simultaneousGesture(
-                DragGesture(minimumDistance: 30).onEnded { value in
-                    let dx = value.translation.width
-                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
-                    show(byAdding: dx < 0 ? 1 : -1)
-                }
-            )
+            // Only the clip (or an empty day's placeholder) takes the swipe, through
+            // `daySwipeArea()`: on the whole page, dragging the volume slider changed day.
+            .environment(\.daySwipe, DaySwipe { show(byAdding: $0) })
             .clipped()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -44,5 +38,38 @@ struct DayPager: View {
         isMovingForward = offset > 0
         withAnimation(.snappy) { day = next }
         onDayChange(next)
+    }
+}
+
+/// Changes the day by an offset: +1 for the next day, -1 for the previous one.
+struct DaySwipe {
+    let change: (Int) -> Void
+}
+
+extension EnvironmentValues {
+    @Entry var daySwipe: DaySwipe?
+}
+
+extension View {
+    /// Where a horizontal swipe changes the day: the clip, or an empty day's placeholder.
+    /// Simultaneous, so the clip's own touch and hold still work.
+    func daySwipeArea() -> some View {
+        modifier(DaySwipeArea())
+    }
+}
+
+private struct DaySwipeArea: ViewModifier {
+    @Environment(\.daySwipe) private var daySwipe
+
+    func body(content: Content) -> some View {
+        content
+            .contentShape(.rect)
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 30).onEnded { value in
+                    let dx = value.translation.width
+                    guard abs(dx) > 60, abs(dx) > abs(value.translation.height) * 1.5 else { return }
+                    daySwipe?.change(dx < 0 ? 1 : -1)
+                }
+            )
     }
 }
