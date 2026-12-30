@@ -75,7 +75,8 @@ extension MusicPlacement {
             url: url, offset: music.songOffset, volume: Float(music.musicSound.effective),
             fadeIn: composed.musicFadeIn, fadeOut: composed.musicFadeOut,
             songFadeIn: music.songFadeInSeconds, songFadeOut: music.songFadeOutSeconds,
-            loops: music.loopsSong, crossfade: music.loopFadeSeconds
+            loops: music.loopsSong(forVideoEnd: Double(composed.totalFrames) / Double(ExportSettings.framesPerSecond)),
+            crossfade: music.loopFadeSeconds
         )
     }
 }

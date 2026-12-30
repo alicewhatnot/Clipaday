@@ -197,6 +197,14 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     public var songFadeInSeconds: Double { songFadeIn.duration(bpm: effectiveBPM, segment: song?.duration ?? 0) }
     public var songFadeOutSeconds: Double { songFadeOut.duration(bpm: effectiveBPM, segment: song?.duration ?? 0) }
 
+    /// Whether the song repeats in a video ending at `videoEnd`: looping is on and one play
+    /// ends before it. A song that already lasts the whole video doesn't repeat, but
+    /// `loopsSong` keeps the user's choice for when the video grows past it.
+    public func loopsSong(forVideoEnd videoEnd: Double) -> Bool {
+        guard loopsSong, let song else { return false }
+        return songOffset + song.duration < videoEnd - 0.0005
+    }
+
     /// How long repeats overlap, in seconds: at most half the song. Zero when not looping.
     public var loopFadeSeconds: Double {
         guard loopsSong, let song else { return 0 }

@@ -158,9 +158,41 @@ public struct TrackLayout: Hashable, Sendable {
         minimumBookendLength = Self.minimumBookendLength(bpm: music.effectiveBPM)
         endingLength = music.endingLength
         isEndingJoined = music.isEndingJoined
-        if music.loopsSong, let duration = music.song?.duration {
+        if music.loopsSong(forVideoEnd: videoDuration), let duration = music.song?.duration {
             songLoopPeriod = max(0.1, duration - music.loopFadeSeconds)
         }
+    }
+
+    /// Whether the song needs looping, from where one play of it ends.
+    public enum LoopNeed: Sendable {
+        /// It reaches the End line: looping would change nothing, so it's greyed out.
+        case notNeeded
+        /// It covers the Opening, Days and Ending but stops before the End line, in the
+        /// black after them. Looping is offered, without a warning.
+        case optional
+        /// It stops before the content ends: a note suggests looping.
+        case needed
+    }
+
+    /// The end of what's shown: the Ending's end, or the end of Days without one.
+    public var contentEnd: Double { endingRange?.upperBound ?? clipsEnd }
+
+    /// Where one play of the song ends, looping or not. Nil without a song.
+    public var songSinglePlayEnd: Double? { songDuration.map { songOffset + $0 } }
+
+    /// Nil without a song.
+    public var loopNeed: LoopNeed? {
+        guard let end = songSinglePlayEnd else { return nil }
+        if end >= videoDuration - 0.0005 { return .notNeeded }
+        if end >= contentEnd - 0.0005 { return .optional }
+        return .needed
+    }
+
+    /// Where the song stops before the content ends, when it's worth a note: it needs
+    /// looping and looping is off. Nil otherwise.
+    public var musicEndsBeforeContent: Double? {
+        guard loopNeed == .needed, songLoopPeriod == nil, let end = songSinglePlayEnd else { return nil }
+        return max(0, end)
     }
 
     /// Where the song's sound ends, in video time: its own end, or with looping, the End

@@ -319,14 +319,18 @@ struct TimelineEditorView: View {
     /// Said when the song stops before the video does, beside the timeline and (in
     /// Simple) as Done is pressed. Nil when it doesn't, or it's only a fraction of a
     /// second short: not worth a note.
+    /// The note for a song that stops before the content (Days and the Ending) ends, with
+    /// looping off; nil otherwise. A song that only stops in the black after the content
+    /// needs no warning. Every music-length note and alert uses this.
     static func musicEndsEarlyNote(_ layout: TrackLayout) -> String? {
-        guard let end = layout.musicEndsEarly,
-              RulerScale.label(end, step: 1) != RulerScale.label(layout.videoDuration, step: 1) else { return nil }
+        guard let end = layout.musicEndsBeforeContent,
+              RulerScale.label(end, step: 1) != RulerScale.label(layout.contentEnd, step: 1) else { return nil }
         let endText = RulerScale.label(end, step: 1)
         let videoText = RulerScale.label(layout.videoDuration, step: 1)
+        let contentText = RulerScale.label(layout.contentEnd, step: 1)
         return end < layout.clipsEnd
             ? String(localized: "Music ends at \(endText). Your video is \(videoText) long, so the clips will carry on without it.")
-            : String(localized: "Music ends at \(endText), before the video ends at \(videoText).")
+            : String(localized: "Music ends at \(endText), before the Ending finishes at \(contentText).")
     }
 
     // MARK: - Looping
@@ -334,9 +338,17 @@ struct TimelineEditorView: View {
     /// Repeats the song to the End line, so it covers the Opening, Days and Ending, with
     /// an optional fade between repeats.
     private var loopSection: some View {
-        Section {
-            Toggle("Loop Music", isOn: $music.loopsSong)
-            if music.loopsSong {
+        let need = layout.loopNeed
+        let isGreyedOut = need == .notNeeded
+        return Section {
+            // Greyed out while the song lasts the whole video, showing off; the user's own
+            // choice is kept underneath and comes back once looping matters again.
+            Toggle("Loop Music", isOn: Binding(
+                get: { music.loopsSong && !isGreyedOut },
+                set: { music.loopsSong = $0 }
+            ))
+            .disabled(isGreyedOut)
+            if music.loopsSong, !isGreyedOut {
                 Picker("Fade Between Loops", selection: $music.loopFade) {
                     ForEach(MusicSettings.songFadeChoices(bpm: music.effectiveBPM), id: \.self) { option in
                         Text(BookendEditorView.title(option)).tag(option)
@@ -345,7 +357,9 @@ struct TimelineEditorView: View {
             }
         } footer: {
             // The fade advice only once it's on, beside the fade it explains.
-            if !music.loopsSong {
+            if isGreyedOut {
+                Text("Music doesn't need looping, as it lasts for the whole video.")
+            } else if !music.loopsSong {
                 Text("Repeats the song until the video ends.")
             } else if music.song?.loopsSeamlessly == true {
                 Text("Repeats the song until the video ends. This song is made to loop, so it needs no fade.")

@@ -213,3 +213,59 @@ private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bo
         #expect(layout.isOpeningJoined && layout.openingRange == 0...0.3)
     }
 }
+
+@Suite struct LoopNeedTests {
+    /// Days 0–10 s, the Ending 10–13 s, the End line at 16 s.
+    private func layout(songLength: Double, offset: Double = 0) -> TrackLayout {
+        var layout = TrackLayout(clipsStart: 0, songOffset: offset, clipsDuration: 10, songDuration: songLength, endPadding: 6)
+        layout.isEndingOn = true
+        layout.isEndingJoined = false
+        layout.endingLength = 3
+        return layout
+    }
+
+    @Test func reachingTheEndLineNeedsNoLooping() {
+        #expect(layout(songLength: 16).loopNeed == .notNeeded)
+        #expect(layout(songLength: 40).loopNeed == .notNeeded)
+        #expect(layout(songLength: 16).musicEndsBeforeContent == nil)
+    }
+
+    @Test func endingInTheBlackAfterTheContentOffersLoopingWithoutAWarning() {
+        #expect(layout(songLength: 13).loopNeed == .optional, "exactly the content end")
+        #expect(layout(songLength: 15).loopNeed == .optional)
+        #expect(layout(songLength: 15).musicEndsBeforeContent == nil)
+    }
+
+    @Test func endingBeforeTheContentWarns() {
+        #expect(layout(songLength: 12).loopNeed == .needed, "during the Ending")
+        #expect(layout(songLength: 8).loopNeed == .needed, "during Days")
+        #expect(layout(songLength: 8).musicEndsBeforeContent == 8)
+        // A late start counts too.
+        #expect(layout(songLength: 12, offset: -2).musicEndsBeforeContent == 10)
+    }
+
+    @Test func withoutTheEndingTheContentEndsWithDays() {
+        var layout = layout(songLength: 11)
+        layout.isEndingOn = false
+        #expect(layout.contentEnd == 10 && layout.loopNeed == .optional)
+    }
+
+    @Test func aRememberedLoopRestsWhileTheSongLastsTheWholeVideo() {
+        var music = MusicSettings()
+        music.setSong(Song(path: "s", title: nil, artist: nil, fileName: "s.m4a", duration: 20))
+        music.loopsSong = true
+        #expect(!music.loopsSong(forVideoEnd: 16), "no repeat inside the video")
+        #expect(music.loopsSong, "the choice is kept")
+        #expect(music.loopsSong(forVideoEnd: 30), "and comes back when the video grows")
+        let short = TrackLayout(music: music, clipLength: 1, clipCount: 10)
+        #expect(short.songLoopPeriod == nil)
+    }
+
+    @Test func loopingSilencesTheWarning() {
+        var music = MusicSettings()
+        music.setSong(Song(path: "s", title: nil, artist: nil, fileName: "s.m4a", duration: 5))
+        music.loopsSong = true
+        let layout = TrackLayout(music: music, clipLength: 1, clipCount: 10)
+        #expect(layout.loopNeed == .needed && layout.musicEndsBeforeContent == nil)
+    }
+}
