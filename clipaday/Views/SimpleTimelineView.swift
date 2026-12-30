@@ -103,6 +103,11 @@ struct SimpleTimelineView: View {
         }
         .scrollIndicators(.hidden)
         .scrollPosition($position)
+        // A tap moves playback there, carrying on if it's playing.
+        .onTapGesture { location in
+            let time = Double(location.x - boxLeft) / pointsPerSecond
+            player.seek(to: min(max(0, time), layout.videoDuration))
+        }
         .scrollTargetBehavior(SongSnap(
             pointsPerSecond: pointsPerSecond, lead: Self.lead, bpm: music.effectiveBPM, waveform: waveform
         ))

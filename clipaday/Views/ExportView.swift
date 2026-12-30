@@ -34,6 +34,8 @@ struct ExportView: View {
     /// The Timeline's mode: in Simple, Done warns when the music stops before the video.
     @AppStorage(AppSettings.timelineSimple) private var isTimelineSimple = false
     @State private var isConfirmingMusicEnd = false
+    /// Export Video, when the music stops before the video: asks first, offering to loop it.
+    @State private var isConfirmingShortExport = false
     /// What everything was when each open editor was opened, so Back can put it back.
     @State private var snapshots: [EditorSnapshot] = []
     @State private var isConfirmingDiscard = false
@@ -83,8 +85,10 @@ struct ExportView: View {
 
     #if DEBUG
     private static let opensScrolledDown = UserDefaults.standard.bool(forKey: "exportScrolledDown")
+    private static let opensAtTimeline = UserDefaults.standard.bool(forKey: "exportScrolledToTimeline")
     #else
     private static let opensScrolledDown = false
+    private static let opensAtTimeline = false
     #endif
 
     private enum Phase: Equatable {
@@ -105,7 +109,21 @@ struct ExportView: View {
                 }
                 // Near the top: it's where the video's shape in time is set.
                 Section {
-                    timelineRow
+                    timelineRow.id("timeline")
+                } header: {
+                    // Said above the Timeline too, where it can be fixed.
+                    if let note = musicEndsEarlyNote {
+                        HStack(alignment: .center, spacing: 12) {
+                            Label("\(note) You might want to loop the music.", systemImage: "exclamationmark.triangle")
+                                .font(.footnote)
+                            Spacer(minLength: 0)
+                            Button("Loop Music", systemImage: "repeat") { music.loopsSong = true }
+                                .buttonStyle(.bordered)
+                                .font(.caption.weight(.medium))
+                                .fixedSize()
+                        }
+                        .textCase(nil)
+                    }
                 } footer: {
                     Text("Line up Days with the music, and choose where the video starts and ends.")
                 }
@@ -124,11 +142,16 @@ struct ExportView: View {
                 }
                 resetSection.id("reset")
             }
-            // Debug: `-exportScrolledDown YES` opens scrolled to the bottom rows.
+            // Debug: `-exportScrolledDown YES` opens scrolled to the bottom rows;
+            // `-exportScrolledToTimeline YES` to the Timeline row.
             .task {
-                guard Self.opensScrolledDown else { return }
+                guard Self.opensScrolledDown || Self.opensAtTimeline else { return }
                 try? await Task.sleep(for: .seconds(1))
-                proxy.scrollTo("reset", anchor: .bottom)
+                if Self.opensAtTimeline {
+                    proxy.scrollTo("timeline", anchor: .center)
+                } else {
+                    proxy.scrollTo("reset", anchor: .bottom)
+                }
             }
             }
             // Pinned above the form, so every change can be seen while scrolling the options.
@@ -177,6 +200,16 @@ struct ExportView: View {
                         dismiss()
                     }
                 }
+            }
+            .alert("Music Ends Early", isPresented: $isConfirmingShortExport) {
+                Button("Loop Music and Export") {
+                    music.loopsSong = true
+                    startExport()
+                }
+                Button("Export Anyway") { startExport() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("\(musicEndsEarlyNote ?? "") You might want to loop the music so it covers the whole video.")
             }
             .alert("Reset Export Settings?", isPresented: $isConfirmingReset) {
                 Button("Reset", role: .destructive, action: resetToDefaults)
@@ -329,7 +362,13 @@ struct ExportView: View {
                     Text(message).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 Button {
-                    startExport()
+                    // A song that stops early is easy to miss without opening the
+                    // Timeline, so it's said once more before exporting.
+                    if musicEndsEarlyNote != nil {
+                        isConfirmingShortExport = true
+                    } else {
+                        startExport()
+                    }
                 } label: {
                     Label("Export Video", systemImage: "film.stack")
                         .font(.headline)
