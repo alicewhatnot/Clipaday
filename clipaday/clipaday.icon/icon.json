@@ -1,0 +1,104 @@
+{
+  "fill" : "automatic",
+  "groups" : [
+    {
+      "layers" : [
+        {
+          "fill-specializations" : [
+            {
+              "value" : "system-light"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "system-dark"
+            }
+          ],
+          "image-name" : "circle.png",
+          "name" : "circle",
+          "position" : {
+            "scale" : 0.25,
+            "translation-in-points" : [
+              180,
+              -334
+            ]
+          }
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : "system-light"
+            },
+            {
+              "appearance" : "dark",
+              "value" : "system-dark"
+            }
+          ],
+          "image-name" : "circle.png",
+          "name" : "circle",
+          "position" : {
+            "scale" : 0.25,
+            "translation-in-points" : [
+              -175.5,
+              -334
+            ]
+          }
+        },
+        {
+          "fill" : {
+            "linear-gradient" : [
+              "display-p3:0.82764,0.48633,0.71191,1.00000",
+              "display-p3:0.50977,0.29810,0.44312,1.00000"
+            ]
+          },
+          "image-name" : "play.png",
+          "name" : "play",
+          "position" : {
+            "scale" : 0.75,
+            "translation-in-points" : [
+              17,
+              125
+            ]
+          }
+        },
+        {
+          "fill-specializations" : [
+            {
+              "value" : {
+                "solid" : "display-p3:0.82178,0.47803,0.71045,1.00000"
+              }
+            },
+            {
+              "appearance" : "dark",
+              "value" : {
+                "solid" : "display-p3:0.57765,0.33602,0.49939,1.00000"
+              }
+            }
+          ],
+          "image-name" : "square.png",
+          "name" : "square",
+          "position" : {
+            "scale" : 4,
+            "translation-in-points" : [
+              0,
+              -1227
+            ]
+          }
+        }
+      ],
+      "shadow" : {
+        "kind" : "neutral",
+        "opacity" : 0.5
+      },
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.3
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

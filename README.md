@@ -1,8 +1,6 @@
-# Clip a Day
+# Clipaday
 
 An iPhone app for keeping one clip from every day of the year (a photo, video or Live Photo), then turning a week, month, year or any range into a single video.
-
-The name isn't final.
 
 ## What it does
 

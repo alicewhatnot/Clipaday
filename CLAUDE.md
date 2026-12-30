@@ -2,7 +2,7 @@
 
 ## Project
 
-An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: TBD.
+An iOS app for collecting one clip (photo, video or Live Photo) for every day of the year, then exporting a week, month, year or custom range as a single video. App name: **Clipaday** (one word, capital C only; the bundle ID and code keep `clipaday`).
 
 **Status:** Phases 0 to 2 are built and tested on Viridis, and on iOS 18.6 in the simulator. Accessibility is done (see "Before release"). What's left before release is the App Store list under "Before release" and the Phase 3 unlock. The shared package is `ClipCore/` (see Running for how to test it).
 
@@ -248,7 +248,7 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 
 **App Store requirements**
 - [ ] App icon. The asset catalog has none, and the store rejects an app without one. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
-- [ ] App name (still TBD).
+- [x] App name: Clipaday, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
 - [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use, and that no data is collected.
 - [ ] Privacy policy page and its URL: nothing collected, everything stays on the device or in the user's own iCloud.
 - [ ] App Privacy details in App Store Connect: Data Not Collected.
