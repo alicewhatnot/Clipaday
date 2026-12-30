@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MainFrame
+@testable import ClipCore
 
 struct DayKeyTests {
     private let london = TimeZone(identifier: "Europe/London")!

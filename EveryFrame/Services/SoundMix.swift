@@ -1,5 +1,5 @@
 import AVFoundation
-import MainFrame
+import ClipCore
 import os
 
 /// Reads one clip's sound for its segment.

@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import SwiftUI
 
 /// Shown once, on first launch. The answer is only a default.

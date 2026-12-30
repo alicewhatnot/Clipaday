@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import Photos
 
 /// Saves media to the camera roll. Only add-only access is ever requested:

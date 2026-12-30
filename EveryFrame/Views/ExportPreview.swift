@@ -1,5 +1,5 @@
 import AVFoundation
-import MainFrame
+import ClipCore
 import SwiftUI
 
 /// What the preview plays around Days: the Opening and Ending (or black where there are

@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import SwiftUI
 
 /// The Timeline's Simple mode: one thing to change. A fixed box, outlined in the accent,

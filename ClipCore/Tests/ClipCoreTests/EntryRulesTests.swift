@@ -1,5 +1,5 @@
 import Testing
-@testable import MainFrame
+@testable import ClipCore
 
 struct EntryRulesTests {
     private let today = DayKey("2027-01-10")!

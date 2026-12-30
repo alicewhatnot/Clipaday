@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import SwiftUI
 
 /// The clip length rows: a label and a slider. The export screen and the Timeline both

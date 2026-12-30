@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import SwiftUI
 
 /// The full timeline for an export: the Days block (with the Opening and Ending around

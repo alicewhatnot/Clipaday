@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MainFrame
+@testable import ClipCore
 
 private func song(_ duration: Double = 60) -> Song {
     Song(path: "s.m4a", title: "Song", artist: nil, fileName: "s.m4a", duration: duration)

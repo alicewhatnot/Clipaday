@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import SwiftUI
 
 /// One day at a time. Swiping left shows the next day and right the previous one, the

@@ -64,14 +64,14 @@ EveryFrame is free, with no adverts, no account and no watermark. Capturing, imp
 
 - **Simulator:** `scripts/run-sim.sh`, or pass a simulator name: `scripts/run-sim.sh "iPhone 17e"`.
 - **iPhone:** `scripts/run-sim.sh <device name>`, with the phone connected and unlocked.
-- **Tests:** in `MainFrame/`, run `swift test --scratch-path ~/Library/Developer/Xcode/DerivedData/mainframe-swift-test`.
+- **Tests:** in `ClipCore/`, run `swift test --scratch-path ~/Library/Developer/Xcode/DerivedData/clipcore-swift-test`.
 - **Purchases:** run from Xcode with `Products.storekit` selected under Edit Scheme > Run > Options > StoreKit Configuration.
 
 You need Xcode 26 or later. The app runs on iOS 18 and later.
 
 ## How the code is laid out
 
-- `MainFrame/` is a Swift package with no UI: dates, entry rules, export settings and timing, the timeline's layout, music scheduling, timestamps, import planning, reminders and the Plus rules. It's kept separate so it could be reused on other platforms, and it's where the unit tests live.
+- `ClipCore/` is a Swift package with no UI: dates, entry rules, export settings and timing, the timeline's layout, music scheduling, timestamps, import planning, reminders and the Plus rules. It's kept separate so it could be reused on other platforms, and it's where the unit tests live.
 - `EveryFrame/Services/` holds the camera, photo library, import, export, sound, cache, sync, notification and purchase code.
 - `EveryFrame/Views/` holds the SwiftUI screens. Colour themes are in `AppTheme.swift`.
 - `EveryFrame/Models/` holds the SwiftData entry. Media files are kept in the app's iCloud Drive folder (or Application Support without iCloud) and referenced by relative path, never inside the database.

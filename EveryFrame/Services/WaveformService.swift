@@ -1,5 +1,5 @@
 import AVFoundation
-import MainFrame
+import ClipCore
 import CryptoKit
 
 /// Reads a song's loudness for the timeline, off the main thread, and caches it so the

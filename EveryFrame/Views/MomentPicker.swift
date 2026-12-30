@@ -1,5 +1,5 @@
 import SwiftUI
-import MainFrame
+import ClipCore
 
 /// The whole clip as a line, |-----|, from 0:00 to its end, with a small playhead like the
 /// Advanced timeline's. Dragging it picks where the clip starts in exports, anywhere in the

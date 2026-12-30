@@ -4,13 +4,13 @@ import PackageDescription
 // Models, date logic and rules shared by the app. Kept free of UI frameworks
 // so it can be reused if the app goes cross-platform.
 let package = Package(
-    name: "MainFrame",
+    name: "ClipCore",
     platforms: [.iOS(.v18), .macOS(.v15)],
     products: [
-        .library(name: "MainFrame", targets: ["MainFrame"]),
+        .library(name: "ClipCore", targets: ["ClipCore"]),
     ],
     targets: [
-        .target(name: "MainFrame"),
-        .testTarget(name: "MainFrameTests", dependencies: ["MainFrame"]),
+        .target(name: "ClipCore"),
+        .testTarget(name: "ClipCoreTests", dependencies: ["ClipCore"]),
     ]
 )

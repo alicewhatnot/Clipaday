@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import MainFrame
+@testable import ClipCore
 
 @Suite struct PlusPolicyTests {
     let locale = Locale(identifier: "en_GB")

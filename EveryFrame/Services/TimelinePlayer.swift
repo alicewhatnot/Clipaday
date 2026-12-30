@@ -1,5 +1,5 @@
 import AVFoundation
-import MainFrame
+import ClipCore
 import Observation
 import UIKit
 

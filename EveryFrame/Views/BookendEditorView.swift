@@ -1,4 +1,4 @@
-import MainFrame
+import ClipCore
 import PhotosUI
 import SwiftData
 import SwiftUI
