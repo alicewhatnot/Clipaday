@@ -22,6 +22,10 @@ public struct Song: Hashable, Codable, Sendable {
         self.knownBPM = knownBPM
     }
 
+    /// One of the app's own songs: its tempo is known, it can't be edited, and its file is
+    /// in the app rather than copied from the user.
+    public var isBuiltIn: Bool { knownBPM != nil }
+
     /// The title from the file's details, or its file name without the extension.
     public var displayTitle: String {
         if let title, !title.trimmingCharacters(in: .whitespaces).isEmpty { return title }
@@ -46,6 +50,30 @@ public struct Song: Hashable, Codable, Sendable {
         }
         let tidy = base.split(whereSeparator: \.isWhitespace).joined(separator: " ")
         return tidy.isEmpty ? name : tidy
+    }
+}
+
+/// A song that comes with the app, from its catalogue (`BuiltInSongs.json`). Each is cut
+/// to a whole number of beats so it loops cleanly.
+public struct BuiltInSong: Codable, Hashable, Sendable, Identifiable {
+    public let name: String
+    /// The file in the app's bundle.
+    public let file: String
+    public let bpm: Double
+    /// Seconds, exactly as the file plays.
+    public let duration: Double
+
+    public var id: String { file }
+
+    public init(name: String, file: String, bpm: Double, duration: Double) {
+        self.name = name
+        self.file = file
+        self.bpm = bpm
+        self.duration = duration
+    }
+
+    public var song: Song {
+        Song(path: file, title: name, artist: nil, fileName: file, duration: duration, knownBPM: bpm)
     }
 }
 
@@ -89,11 +117,22 @@ public struct MusicSettings: Hashable, Codable, Sendable {
     /// The Opening's length when it's turned on: four clips.
     public static let openingClips = 4.0
 
+    /// The song fading in where it starts, and out where it stops (the End line, or its
+    /// own end if that's sooner). Never `fullLength`.
+    public var songFadeIn: FadeOption = .none
+    public var songFadeOut: FadeOption = .none
+    /// Repeats the song until the End line, so it covers the Opening, Days and Ending.
+    public var loopsSong = false
+    /// How long each repeat fades into the next. None for built-in songs, which are cut to
+    /// loop cleanly; a second for the user's own.
+    public var loopFade: FadeOption = .none
+
     public init() {}
 
     private enum CodingKeys: String, CodingKey {
         case song, bpm, songOffset, clipsStart, clipSound, musicSound, endPadding
         case opening, ending, openingIsDefaultLength, openingAddedSpace, endingLength, isEndingJoined, endingIsDefaultLength, endingAddedSpace
+        case songFadeIn, songFadeOut, loopsSong, loopFade
     }
 
     /// What the timeline preview's sound depends on, apart from track positions (which
@@ -104,10 +143,33 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         let musicSound: SoundLevel
         let opening: Bookend
         let ending: Bookend
+        let songFadeIn: FadeOption
+        let songFadeOut: FadeOption
+        let loopsSong: Bool
+        let loopFade: FadeOption
     }
 
     public var playerKey: PlayerKey {
-        PlayerKey(song: song?.path, clipSound: clipSound, musicSound: musicSound, opening: opening, ending: ending)
+        PlayerKey(
+            song: song?.path, clipSound: clipSound, musicSound: musicSound, opening: opening, ending: ending,
+            songFadeIn: songFadeIn, songFadeOut: songFadeOut, loopsSong: loopsSong, loopFade: loopFade
+        )
+    }
+
+    /// The fade choices for the song and between its repeats: like the Opening's, without
+    /// "Full Length".
+    public static func songFadeChoices(bpm: Double?) -> [FadeOption] {
+        FadeOption.choices(bpm: bpm).filter { $0 != .fullLength }
+    }
+
+    /// The song's fades in seconds, at most the song's length.
+    public var songFadeInSeconds: Double { songFadeIn.duration(bpm: effectiveBPM, segment: song?.duration ?? 0) }
+    public var songFadeOutSeconds: Double { songFadeOut.duration(bpm: effectiveBPM, segment: song?.duration ?? 0) }
+
+    /// How long repeats overlap, in seconds: at most half the song. Zero when not looping.
+    public var loopFadeSeconds: Double {
+        guard loopsSong, let song else { return 0 }
+        return loopFade.duration(bpm: effectiveBPM, segment: song.duration / 2)
     }
 
     /// Settings saved by an earlier version lack newer keys; those take their defaults
@@ -129,6 +191,10 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         isEndingJoined = try container.decodeIfPresent(Bool.self, forKey: .isEndingJoined) ?? true
         endingIsDefaultLength = try container.decodeIfPresent(Bool.self, forKey: .endingIsDefaultLength) ?? false
         endingAddedSpace = try container.decodeIfPresent(Double.self, forKey: .endingAddedSpace) ?? 0
+        songFadeIn = try container.decodeIfPresent(FadeOption.self, forKey: .songFadeIn) ?? .none
+        songFadeOut = try container.decodeIfPresent(FadeOption.self, forKey: .songFadeOut) ?? .none
+        loopsSong = try container.decodeIfPresent(Bool.self, forKey: .loopsSong) ?? false
+        loopFade = try container.decodeIfPresent(FadeOption.self, forKey: .loopFade) ?? .none
     }
 
     /// The default level for clips' sound when there's music: quiet enough to hear the song.
@@ -147,6 +213,10 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         song = new
         bpm = nil
         songOffset = 0
+        songFadeIn = .none
+        songFadeOut = .none
+        loopsSong = false
+        loopFade = new.isBuiltIn ? .none : .seconds(1)
         tempoChanged(from: oldBPM)
     }
 
@@ -156,6 +226,10 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         song = nil
         bpm = nil
         songOffset = 0
+        songFadeIn = .none
+        songFadeOut = .none
+        loopsSong = false
+        loopFade = .none
         if !opening.isOn { clipsStart = 0 }
         clipSound = .full
         musicSound = .full
@@ -260,6 +334,9 @@ public struct MusicSettings: Hashable, Codable, Sendable {
         let newBPM = effectiveBPM
         guard oldBPM != newBPM else { return }
         opening.fade = opening.fade.converted(from: oldBPM, to: newBPM)
+        songFadeIn = songFadeIn.converted(from: oldBPM, to: newBPM)
+        songFadeOut = songFadeOut.converted(from: oldBPM, to: newBPM)
+        loopFade = loopFade.converted(from: oldBPM, to: newBPM)
         ending.fade = ending.fade.converted(from: oldBPM, to: newBPM)
         if ending.isOn, endingIsDefaultLength, isEndingJoined {
             let length = Self.defaultEndingLength(bpm: newBPM)

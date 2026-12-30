@@ -1,0 +1,88 @@
+import Foundation
+import Testing
+@testable import ClipCore
+
+private func close(_ a: Double, _ b: Double, _ tolerance: Double = 0.0001) -> Bool { abs(a - b) < tolerance }
+
+@Suite struct MusicScheduleTests {
+    @Test func playsOnceAndStopsAtItsEnd() {
+        let schedule = MusicSchedule(offset: -2, songLength: 10, loops: false, crossfade: 0, duration: 20)
+        #expect(schedule.segments.count == 1)
+        #expect(schedule.segments[0].sourceStart == 2 && schedule.segments[0].at == 0 && schedule.segments[0].length == 8)
+        #expect(schedule.musicEnd == 8)
+    }
+
+    @Test func loopsBackToBackToTheEndLine() {
+        let schedule = MusicSchedule(offset: 1, songLength: 8, loops: true, crossfade: 0, duration: 20)
+        #expect(schedule.segments.map(\.at) == [1, 9, 17])
+        #expect(schedule.segments.map(\.length) == [8, 8, 3], "the last cut off at the End line")
+        #expect(schedule.segments.allSatisfy { $0.track == 0 })
+        #expect(schedule.musicEnd == 20)
+    }
+
+    @Test func repeatsOverlapAndFadeIntoEachOther() {
+        let schedule = MusicSchedule(offset: 0, songLength: 10, loops: true, crossfade: 2, duration: 25)
+        #expect(schedule.segments.map(\.at) == [0, 8, 16, 24])
+        #expect(schedule.segments.map(\.track) == [0, 1, 0, 1])
+        let first = schedule.segments[0], second = schedule.segments[1]
+        #expect(close(schedule.gain(at: 9, in: first), 0.5), "halfway through the fade")
+        #expect(close(schedule.gain(at: 9, in: second), 0.5))
+        #expect(close(schedule.gain(at: 5, in: first), 1))
+    }
+
+    @Test func fadesFollowTheQuieterOfSongAndBookend() {
+        let schedule = MusicSchedule(offset: 2, songLength: 30, loops: false, crossfade: 0, duration: 20,
+                                     volume: 0.8, songFadeIn: 2, songFadeOut: 4, bookendFadeIn: 1, bookendFadeOut: 0)
+        let play = schedule.segments[0]
+        #expect(close(schedule.gain(at: 3, in: play), 0.4), "one second into a two-second fade in")
+        #expect(close(schedule.gain(at: 18, in: play), 0.4), "two seconds from the end of a four-second fade out")
+        #expect(schedule.breakpoints(in: play).contains(4))
+        #expect(schedule.breakpoints(in: play).first == 2)
+    }
+}
+
+@Suite struct LoopLayoutTests {
+    private func music(loops: Bool, fade: FadeOption = .none) -> MusicSettings {
+        var music = MusicSettings()
+        music.setSong(Song(path: "s.m4a", title: nil, artist: nil, fileName: "s.m4a", duration: 8))
+        music.loopsSong = loops
+        music.loopFade = fade
+        return music
+    }
+
+    @Test func aLoopingSongReachesTheEndLine() {
+        let once = TrackLayout(music: music(loops: false), clipLength: 1, clipCount: 20)
+        #expect(once.musicEndsEarly == 8)
+        let looped = TrackLayout(music: music(loops: true), clipLength: 1, clipCount: 20)
+        #expect(looped.musicEndsEarly == nil)
+        #expect(looped.silentRanges.isEmpty)
+        #expect(looped.songLoopPeriod == 8)
+        #expect(looped.maxVideoDuration == 30, "10 s after Days; a repeat doesn't reach further")
+    }
+
+    @Test func songTimeWrapsInRepeats() {
+        let looped = TrackLayout(music: music(loops: true, fade: .seconds(2)), clipLength: 1, clipCount: 20)
+        #expect(looped.songLoopPeriod == 6)
+        #expect(close(looped.songTime(at: 7), 1))
+        #expect(close(looped.songTime(at: 3), 3))
+    }
+
+    @Test func daysSnapToBeatsOfTheRepeat() {
+        // Repeats every 6.25 s; beats every 0.5 s within each.
+        let snap = TrackLayout.daysSnap(6.77, songOffset: 0, bpm: 120, waveform: nil, isOpeningOn: false, tolerance: 0.05, zeroTolerance: 0, loopPeriod: 6.25)
+        #expect(snap.map { close($0, 6.75) } == true)
+    }
+
+    @Test func newSongsLoopCleanlyOrWithAFade() {
+        var settings = MusicSettings()
+        settings.setSong(BuiltInSong(name: "Groove", file: "groove.m4a", bpm: 103, duration: 55.9).song)
+        #expect(settings.song?.isBuiltIn == true)
+        #expect(settings.effectiveBPM == 103)
+        #expect(settings.loopFade == .none)
+        settings.setSong(Song(path: "mine.mp3", title: nil, artist: nil, fileName: "mine.mp3", duration: 30))
+        #expect(settings.loopFade == .seconds(1))
+        settings.bpm = 120
+        settings.tempoChanged(from: nil)
+        #expect(settings.loopFade == .beats(2), "a second at 120 BPM")
+    }
+}

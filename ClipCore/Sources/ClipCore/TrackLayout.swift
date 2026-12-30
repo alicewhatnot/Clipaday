@@ -21,6 +21,9 @@ public struct TrackLayout: Hashable, Sendable {
     /// The Ending's own length, used when it isn't joined to the End line.
     public var endingLength: Double = 0
     public var isEndingJoined = true
+    /// With the song looping, seconds from the start of one repeat to the next (its length
+    /// less the fade between repeats). Nil when it plays once.
+    public var songLoopPeriod: Double?
 
     public init(clipsStart: Double, songOffset: Double, clipsDuration: Double, songDuration: Double?, endPadding: Double = 0) {
         self.clipsStart = max(0, clipsStart)
@@ -73,18 +76,25 @@ public struct TrackLayout: Hashable, Sendable {
     /// - a strong hit in the song (`waveform`), within `tolerance`;
     /// - with a tempo, a beat of the song as it's placed, within `tolerance`.
     /// The tolerance shrinks as the user zooms in, so any hundredth can still be reached.
+    /// With `loopPeriod`, the song repeats every that many seconds, and hits and beats are
+    /// found in the repeat playing at `start`.
     public static func daysSnap(
         _ start: Double, songOffset: Double, bpm: Double?, waveform: Waveform?,
-        isOpeningOn: Bool, tolerance: Double, zeroTolerance: Double
+        isOpeningOn: Bool, tolerance: Double, zeroTolerance: Double, loopPeriod: Double? = nil
     ) -> Double? {
         if isOpeningOn, start <= zeroTolerance { return 0 }
-        if let waveform, let peak = waveform.strongPeak(near: start - songOffset, tolerance: tolerance),
-           peak + songOffset >= 0 {
-            return peak + songOffset
+        // The start of the repeat playing at `start`, in video time.
+        var copyStart = songOffset
+        if let loopPeriod, start - songOffset >= loopPeriod {
+            copyStart += ((start - songOffset) / loopPeriod).rounded(.down) * loopPeriod
         }
-        if let bpm, let beat = beatSnapped(start - songOffset, bpm: bpm, tolerance: tolerance),
-           beat + songOffset >= 0 {
-            return beat + songOffset
+        if let waveform, let peak = waveform.strongPeak(near: start - copyStart, tolerance: tolerance),
+           peak + copyStart >= 0 {
+            return peak + copyStart
+        }
+        if let bpm, let beat = beatSnapped(start - copyStart, bpm: bpm, tolerance: tolerance),
+           beat + copyStart >= 0 {
+            return beat + copyStart
         }
         return nil
     }
@@ -109,6 +119,24 @@ public struct TrackLayout: Hashable, Sendable {
         isEndingOn = music.ending.isOn
         endingLength = music.endingLength
         isEndingJoined = music.isEndingJoined
+        if music.loopsSong, let duration = music.song?.duration {
+            songLoopPeriod = max(0.1, duration - music.loopFadeSeconds)
+        }
+    }
+
+    /// Where the song's sound ends, in video time: its own end, or with looping, the End
+    /// line (or its first play's end, if that's later). Nil without a song.
+    public var songEnd: Double? {
+        guard let songDuration else { return nil }
+        let end = songOffset + songDuration
+        return songLoopPeriod == nil ? end : max(end, videoDuration)
+    }
+
+    /// The moment of the song playing at `videoTime`, in the newest repeat when it loops.
+    public func songTime(at videoTime: Double) -> Double {
+        let time = videoTime - songOffset
+        guard let period = songLoopPeriod, time >= period else { return time }
+        return time - (time / period).rounded(.down) * period
     }
 
     /// When the last clip ends.
@@ -121,7 +149,7 @@ public struct TrackLayout: Hashable, Sendable {
     /// to whichever ends last, the video or the song.
     public var projectRange: ClosedRange<Double> {
         let lower = min(0, songOffset)
-        let upper = max(videoDuration, songOffset + (songDuration ?? 0))
+        let upper = max(videoDuration, songEnd ?? 0)
         return lower...max(upper, lower + 0.001)
     }
 
@@ -140,6 +168,7 @@ public struct TrackLayout: Hashable, Sendable {
     public var maxVideoDuration: Double {
         var last = clipsEnd
         if isEndingOn, !isEndingJoined { last = max(last, clipsEnd + endingLength) }
+        // A looping song counts once, so turning looping on never pulls the End line back.
         if let songDuration { last = max(last, songOffset + songDuration) }
         return last + Self.endReach
     }
@@ -152,9 +181,9 @@ public struct TrackLayout: Hashable, Sendable {
     /// When the music is heard, in video time, or nil with no song or none of it inside
     /// the video.
     public var musicRange: ClosedRange<Double>? {
-        guard let songDuration else { return nil }
+        guard let songEnd else { return nil }
         let start = max(0, songOffset)
-        let end = min(videoDuration, songOffset + songDuration)
+        let end = min(videoDuration, songEnd)
         return end > start ? start...end : nil
     }
 
@@ -163,8 +192,7 @@ public struct TrackLayout: Hashable, Sendable {
 
     /// When the song runs out, in video time, if that's before the video ends.
     public var musicEndsEarly: Double? {
-        guard let songDuration else { return nil }
-        let end = songOffset + songDuration
+        guard let end = songEnd else { return nil }
         return end < videoDuration ? max(0, end) : nil
     }
 
