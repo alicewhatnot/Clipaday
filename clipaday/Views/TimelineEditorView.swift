@@ -36,12 +36,16 @@ struct TimelineEditorView: View {
     var body: some View {
         Form {
             Section {
-                ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM, halfBeats: music.halfBeats)
+                ClipLengthControl(clipLength: $clipLength, music: $music)
             } header: {
                 Text("Length of Each Clip")
             } footer: {
                 if music.effectiveBPM != nil {
-                    Text("Every clip lasts this many beats.")
+                    if music.clipsInSeconds {
+                        Label("In seconds, clips won't change in time with the music.", systemImage: "exclamationmark.triangle")
+                    } else {
+                        Text("Every clip lasts this many beats.")
+                    }
                 }
             }
             if music.song != nil {

@@ -112,7 +112,7 @@ struct ExportView: View {
                 // Clip length follows Music, because a tempo turns its steps into beats.
                 Section {
                     musicRow
-                    ClipLengthControl(clipLength: $clipLength, bpm: music.effectiveBPM, halfBeats: music.halfBeats)
+                    ClipLengthControl(clipLength: $clipLength, music: $music)
                 } footer: {
                     clipLengthFooter
                 }
@@ -436,15 +436,20 @@ struct ExportView: View {
 
     @ViewBuilder
     private var clipLengthFooter: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if music.clipsInSeconds, music.effectiveBPM != nil {
+                Label("In seconds, clips won't change in time with the music.", systemImage: "exclamationmark.triangle")
+            }
             if let shortestDuration,
                ExportTiming.freezesAtEnd(clipLength: settings.clipLength, sourceDuration: shortestDuration) {
                 Label(
                     "Some clips are shorter than this, so they'll freeze on their last frame until it's time for the next. The shortest is \(ClipLengthControl.seconds(shortestDuration, digits: 1)).",
                     systemImage: "exclamationmark.triangle"
                 )
-            } else {
+            } else if !(music.clipsInSeconds && music.effectiveBPM != nil) {
                 Text("Each clip uses its middle part.")
             }
+        }
     }
 
     private var dateRow: some View {
@@ -882,7 +887,7 @@ struct ExportView: View {
     /// - `-clipLength 2.5` sets the slider; `-exportStart yyyy-MM-dd` starts the period there.
     /// - `-importSong /path/to/file` adds that song; `-songBPM 120` sets its tempo.
     /// - `-builtInSong Rock` uses a built-in song; `-loopSong YES` loops the song;
-    ///   `-halfBeats YES` turns on Half Beats; `-noSong YES` removes the song.
+    ///   `-halfBeats YES` turns on Half Beats; `-clipsInSeconds YES` keeps clip lengths in seconds; `-noSong YES` removes the song.
     /// - `-openEditor music|shape|date|opening|ending|timeline` opens an editor
     ///   (`-openMusic YES` is the same as `-openEditor timeline` with a song).
     /// - `-runExport YES` starts the export as soon as the screen opens.
@@ -910,6 +915,7 @@ struct ExportView: View {
             clipLength = music.clipLengthAfterTempoChange(clipLength)
         }
         if defaults.bool(forKey: "loopSong") { music.loopsSong = true }
+        if defaults.bool(forKey: "clipsInSeconds") { music.clipsInSeconds = true; clipLength = music.clipLengthAfterTempoChange(clipLength) }
         if defaults.bool(forKey: "halfBeats") { music.halfBeats = true; clipLength = music.clipLengthAfterTempoChange(clipLength) }
         // `-noSong YES` starts without a song, to see the song list.
         if defaults.bool(forKey: "noSong"), music.song != nil { music.removeSong() }

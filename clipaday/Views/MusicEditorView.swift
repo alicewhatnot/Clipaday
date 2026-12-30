@@ -240,10 +240,6 @@ struct MusicEditorView: View {
                     .disabled(music.song?.isBuiltIn == true)
                     .foregroundStyle(music.song?.isBuiltIn == true ? .secondary : .primary)
             }
-            if music.effectiveBPM != nil {
-                Toggle("Half Beats", isOn: $music.halfBeats)
-                    .onChange(of: music.halfBeats) { applyTempoChange() }
-            }
         } header: {
             Text("Tempo")
         } footer: {
@@ -252,14 +248,13 @@ struct MusicEditorView: View {
             } else if let lengthNotice {
                 Text(lengthNotice).transition(.opacity)
             } else if music.song?.isBuiltIn == true {
-                Text("Built-in songs come with their tempo, so clips change in time with the music. Half Beats lets clips change twice as often, for slower songs.")
+                Text("Built-in songs come with their tempo, so clips change in time with the music. Clip Length can be set in beats, half beats or seconds.")
             } else if music.effectiveBPM != nil {
-                Text("Clips change in time with the music. Half Beats lets clips change twice as often, for slower songs.")
+                Text("Clips change in time with the music. Clip Length can be set in beats, half beats or seconds.")
             } else {
                 Text("Add the song's tempo so clips can change on the beat.")
             }
         }
-        .sensoryFeedback(.selection, trigger: music.halfBeats)
     }
 
     private var bpmHelp: some View {
@@ -321,10 +316,12 @@ struct MusicEditorView: View {
     /// Moves the clip length onto the new tempo's beats, or back to tenths without one,
     /// and briefly says so.
     private func applyTempoChange() {
-        let bpm = music.effectiveBPM
         let snapped = music.clipLengthAfterTempoChange(clipLength)
         let moved = abs(snapped - clipLength) > 0.0005
         clipLength = snapped
+        // Kept in seconds, the length doesn't follow the tempo, so there's nothing to say.
+        guard !music.clipsInSeconds else { return }
+        let bpm = music.effectiveBPM
         let text = ClipLengthControl.text(snapped, bpm: bpm, halfBeats: music.halfBeats)
         let notice = bpm == nil
             ? String(localized: "Clip length rounded to \(text).")
