@@ -24,7 +24,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 - Accessibility settings change the app only while they're on: at accessibility text sizes, with Reduce Motion or Increase Contrast. Without them the app looks exactly as designed.
 - Never lose work to a swipe or Close: a page with something unsaved or running asks first in a centred alert. Sheets use `confirmsDismissal(when:onAttempt:)` (`DismissGuard.swift`), which blocks the swipe and reports it. Export asks when an export is running or an editor has changes not kept with Done; Import when an import is running; the camera's Close while recording. Work that carries on by itself after its page closes (a day's import, Save to Photos) needs no alert.
 - Give a selection haptic to every control that offers a choice (ranges, sliders, framing, month wheel, view toggle, theme, camera mode).
-- Private by default: no account or server in the iOS version.
+- Private by default: no account or server in the iOS version. The one exception is the Meta SDK, which measures ads and never gets clips or diary details.
 - Exporting original media is always free.
 - No watermark, including in the free tier.
 - Colours come from the user's theme (Settings > Theme), defined in `Views/AppTheme.swift` with light and dark values: accent, canvas (page and form background, very light in light mode) and day fill. Read it with `@Environment(\.appTheme)` or use `.tint`; `Color.accentColor` only gives the asset catalog's plum, used before launch. Never hard-code a colour.
@@ -43,6 +43,7 @@ An iOS app for collecting one clip (photo, video or Live Photo) for every day of
 | Reminders | UserNotifications, local only |
 | Backup and sync | SwiftData mirrored to the CloudKit private database for entries; iCloud Drive for media files, song copies and Opening/Ending media; iCloud key-value store for export settings (`SettingsSync`) |
 | Purchases (Phase 3) | StoreKit 2 |
+| Measuring Meta ads | Meta's SDK (`FacebookCore` only, the one third-party dependency), started at launch in `AppDelegate`, set up as in PocketFacts, with no tracking question. Its automatic logging reports installs, launches, purchases and crashes; its optional logging of screen titles and opened links stays off. App ID and Client Token are in `clipaday-Info.plist`; while either is empty it never starts |
 
 Do not add third-party dependencies without asking.
 
@@ -249,9 +250,9 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 **App Store requirements**
 - [x] App icon: `clipaday/clipaday.icon` (Icon Composer), set by `ASSETCATALOG_COMPILER_APPICON_NAME = clipaday`; Xcode makes the flat images for iOS 18 from it. Edit it in Icon Composer rather than exporting sizes. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
 - [x] App name: Clipaday, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
-- [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use, and that no data is collected.
-- [ ] Privacy policy page and its URL: nothing collected, everything stays on the device or in the user's own iCloud.
-- [ ] App Privacy details in App Store Connect: Data Not Collected.
+- [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use. Meta's SDK brings its own manifest for what it collects.
+- [ ] Privacy policy page and its URL: clips stay on the device or in the user's own iCloud; Meta gets installs, launches, purchases and crashes.
+- [ ] App Privacy details in App Store Connect: with the Meta SDK configured, no longer Data Not Collected. Declare Device ID, Product Interaction, Purchase History, Crash Data and Other Data.
 - [ ] Settings' Backup section warns clearly when iCloud is off that deleting the app deletes clips taken in it.
 - [ ] Store screenshots and description.
 - [ ] Logo design (for the app icon and the store).

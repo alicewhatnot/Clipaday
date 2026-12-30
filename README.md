@@ -44,7 +44,7 @@ Clipaday is free, with no adverts, no account and no watermark. Capturing, impor
 ## How it's meant to feel
 
 - **Native:** Apple's own components and behaviour wherever possible.
-- **Private:** no account and no server of ours. Your clips stay on your device, backed up to your own iCloud if it's on.
+- **Private:** no account and no server of ours. Your clips stay on your device, backed up to your own iCloud if it's on. Meta is told about installs, launches, purchases and crashes, to measure our ads.
 - **Safe:** nothing is lost to a swipe or a tap on Close. A page with unsaved changes or work still running asks first.
 - **Gentle:** no streaks, since any day can be filled in later. Plus is offered quietly, never pushed.
 - **Yours:** exporting your original media is always free, and nothing ever gets a watermark.
@@ -66,6 +66,7 @@ Clipaday is free, with no adverts, no account and no watermark. Capturing, impor
 - **iPhone:** `scripts/run-sim.sh <device name>`, with the phone connected and unlocked.
 - **Tests:** in `ClipCore/`, run `swift test --scratch-path ~/Library/Developer/Xcode/DerivedData/clipcore-swift-test`.
 - **Purchases:** run from Xcode with `Products.storekit` selected under Edit Scheme > Run > Options > StoreKit Configuration.
+- **Meta ads:** the App ID and Client Token go in `clipaday-Info.plist` (`FacebookAppID`, `FacebookClientToken`). While either is empty, Meta's SDK never starts.
 
 You need Xcode 26 or later. The app runs on iOS 18 and later.
 

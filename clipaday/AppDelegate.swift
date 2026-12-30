@@ -1,3 +1,4 @@
+import FacebookCore
 import UIKit
 import UserNotifications
 
@@ -16,7 +17,22 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     ) -> Bool {
         // Set before launch finishes, so a tap that launched the app is still delivered.
         UNUserNotificationCenter.current().delegate = self
+        startMetaSDK(application, launchOptions: launchOptions)
         return true
+    }
+
+    /// Lets Meta measure its ads for the app: from here its SDK reports installs, launches,
+    /// purchases and crashes by itself. It isn't started until the App ID and Client Token
+    /// from Meta's App Dashboard are in `clipaday-Info.plist`.
+    private func startMetaSDK(
+        _ application: UIApplication,
+        launchOptions: [UIApplication.LaunchOptionsKey: Any]?
+    ) {
+        let isConfigured = ["FacebookAppID", "FacebookClientToken"].allSatisfy { key in
+            (Bundle.main.object(forInfoDictionaryKey: key) as? String)?.isEmpty == false
+        }
+        guard isConfigured else { return }
+        ApplicationDelegate.shared.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
     // The completion-handler forms, not the `async` ones: the async versions hand the
