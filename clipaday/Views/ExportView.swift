@@ -29,6 +29,7 @@ struct ExportView: View {
     @Environment(\.appTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Query(sort: \Entry.day) private var entries: [Entry]
+    @State private var itemsCache = ExportItemsCache()
     @Environment(\.requestReview) private var requestReview
     @AppStorage(AppSettings.filmingPreference) private var preferenceRaw = FilmingPreference.horizontal.rawValue
 
@@ -108,6 +109,8 @@ struct ExportView: View {
     }
 
     var body: some View {
+        // Once per redraw: a comparison when nothing changed (see `ExportItemsCache`).
+        let _ = itemsCache.refresh(entries: entries, range: range)
         NavigationStack(path: $path) {
             ScrollViewReader { proxy in
             Form {
@@ -243,11 +246,14 @@ struct ExportView: View {
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
             // Paused while an editor is open, so it never plays over the Timeline.
-            .task(id: PreviewKey(clips: items.map { "\($0.mediaPath)#\($0.quarterTurns)#\($0.sound.effective)#\($0.momentStart ?? -1)" }, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music, isPaused: !path.isEmpty)) {
+            // While paused the key is fixed, so dragging on the Timeline doesn't restart it.
+            .task(id: path.isEmpty
+                  ? PreviewKey(clips: itemsCache.version, clipLength: settings.clipLength, isAnimated: !reduceMotion, music: music, isPaused: false)
+                  : PreviewKey.paused) {
                 guard path.isEmpty else { return }
                 await playback.run(items, clipLength: settings.clipLength, isAnimated: !reduceMotion, clipSound: music.clipSound, bookends: previewBookends, music: soundPlan.music)
             }
-            .task(id: items.map(\.mediaPath)) { await loadShortestDuration() }
+            .task(id: itemsCache.version) { await loadShortestDuration() }
             .onAppear(perform: startFresh)
             .onChange(of: settings) { resetResult() }
             .onChange(of: range) {
@@ -434,9 +440,12 @@ struct ExportView: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(items.isEmpty)
-                Text(isExportUnfinished
+                (Text(isExportUnfinished
                      ? "Your last export didn't finish. The clips it rendered are kept, so it carries on from there."
                      : "Everything here is saved as you go, so you can leave and finish later.")
+                    + Text(Self.suggestsFasterDevice(clipCount: items.count)
+                           ? " Long videos export fastest on your most powerful device, such as a Mac or an iPad with an M-series chip. With iCloud on, your clips are there too."
+                           : ""))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -609,7 +618,8 @@ struct ExportView: View {
             )
         case .timeline:
             TimelineEditorView(
-                music: $music, clipLength: $clipLength, items: items, settings: settings,
+                music: $music, clipLength: $clipLength, items: items, itemsVersion: itemsCache.version,
+                settings: settings,
                 onOpenMusic: { open(.music) },
                 onOpenBookend: { side in open(side == .opening ? .opening : .ending) },
                 onAddBookend: { side in setBookend(side, on: true) }
@@ -737,24 +747,13 @@ struct ExportView: View {
             .startDate(in: .current)
     }
 
-    private var items: [ExportItem] {
-        let range = range
-        // One clip per day, even if sync has briefly left two for a day.
-        return entries.onePerDay().values.sorted { $0.day < $1.day }.compactMap { entry in
-            guard let day = entry.dayKey, range.contains(day),
-                  let mediaURL = try? MediaStore.url(for: entry.mediaPath) else { return nil }
-            return ExportItem(
-                day: day,
-                kind: entry.kind,
-                mediaPath: entry.mediaPath,
-                mediaURL: mediaURL,
-                pairedVideoURL: entry.pairedVideoPath.flatMap { try? MediaStore.url(for: $0) },
-                quarterTurns: entry.quarterTurns,
-                sound: entry.soundLevel,
-                hasAudio: entry.hasAudio != false,
-                momentStart: entry.kind == .photo ? nil : entry.momentStart
-            )
-        }
+    /// The range's clips, kept between redraws by `itemsCache`.
+    private var items: [ExportItem] { itemsCache.items }
+
+    /// Long exports are much quicker on an M-series Mac or iPad, so they're suggested,
+    /// unless this already is a Mac.
+    private static func suggestsFasterDevice(clipCount: Int) -> Bool {
+        clipCount > 60 && !ProcessInfo.processInfo.isiOSAppOnMac
     }
 
     private var layout: TrackLayout {
@@ -768,7 +767,7 @@ struct ExportView: View {
     }
 
     private var composed: ExportComposer.Result {
-        ExportComposer.compose(music: music, clipLength: settings.clipLength, items: items, day: range.start)
+        itemsCache.composed(music: music, clipLength: settings.clipLength, day: range.start)
     }
 
     /// The Opening and Ending as the preview plays them, from the same plans as the export.
@@ -1020,14 +1019,10 @@ struct ExportView: View {
         }
     }
 
+    /// Off the main thread and several files at once, remembered for next time.
     private func loadShortestDuration() async {
-        var shortest: Double?
-        for item in items {
-            guard !Task.isCancelled else { return }
-            if let duration = await ExportService.movingDuration(of: item), duration > 0 {
-                shortest = min(shortest ?? duration, duration)
-            }
-        }
+        let shortest = await ExportService.shortestMovingDuration(of: items)
+        guard !Task.isCancelled else { return }
         shortestDuration = shortest
     }
 
@@ -1137,9 +1132,12 @@ private struct EditorSnapshot: Equatable {
 }
 
 private struct PreviewKey: Equatable {
-    let clips: [String]
+    /// `ExportItemsCache.version`: changes whenever any clip does.
+    let clips: Int
     let clipLength: Double
     let isAnimated: Bool
     let music: MusicSettings
     let isPaused: Bool
+
+    static let paused = PreviewKey(clips: -1, clipLength: 0, isAnimated: false, music: MusicSettings(), isPaused: true)
 }

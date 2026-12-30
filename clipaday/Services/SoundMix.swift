@@ -113,7 +113,10 @@ nonisolated enum SoundMix {
 
     /// An audio-only composition of the clips and song, cut off at `duration`, with the
     /// clip volumes as an audio mix.
-    static func build(clips: [Clip], music: MusicPlacement?, duration: CMTime) async throws -> (AVMutableComposition, AVMutableAudioMix) {
+    /// Off the main thread: for a year of clips, inserting each one takes a moment, and
+    /// the Timeline rebuilds this after every drag.
+    @concurrent
+    static func build(clips: [Clip], music: MusicPlacement?, duration: CMTime) async throws -> sending (AVMutableComposition, AVMutableAudioMix) {
         let composition = AVMutableComposition()
         var parameters: [AVMutableAudioMixInputParameters] = []
         // A track can only be inserted while its asset is alive; a released asset makes
@@ -122,16 +125,20 @@ nonisolated enum SoundMix {
 
         // Day clips share one track, each setting its level at its start. A clip that fades
         // gets a track of its own, so its ramps don't touch its neighbours.
+        // Every clip's track opened at once, and kept for the next build: the Timeline
+        // rebuilds this after each drag, and opening a year of files one by one each time
+        // was slow.
+        let opened = await SoundSources.shared.open(clips.map(\.url))
         let plain = clips.filter { !$0.hasFades }
         if !plain.isEmpty, let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
             let input = AVMutableAudioMixInputParameters(track: track)
             for clip in plain {
-                let asset = AVURLAsset(url: clip.url)
-                sources.append(asset)
-                guard let source = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+                guard let opened = opened[clip.url] else { continue }
+                sources.append(opened.asset)
+                let source = opened.track
                 let start = CMTime(value: CMTimeValue(clip.startFrame), timescale: CMTimeScale(ExportSettings.framesPerSecond))
                 guard start < duration else { continue }
-                var range = try await source.load(.timeRange)
+                var range = opened.timeRange
                 if let part = clip.sourceRange {
                     range = CMTimeRange(
                         start: CMTime(seconds: part.start, preferredTimescale: 48_000),
@@ -146,13 +153,13 @@ nonisolated enum SoundMix {
             parameters.append(input)
         }
         for clip in clips where clip.hasFades {
-            guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
-            let asset = AVURLAsset(url: clip.url)
-            sources.append(asset)
-            guard let source = try await asset.loadTracks(withMediaType: .audio).first else { continue }
+            guard let opened = opened[clip.url],
+                  let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+            sources.append(opened.asset)
+            let source = opened.track
             let start = CMTime(value: CMTimeValue(clip.startFrame), timescale: CMTimeScale(ExportSettings.framesPerSecond))
             guard start < duration else { continue }
-            var range = try await source.load(.timeRange)
+            var range = opened.timeRange
             if let part = clip.sourceRange {
                 range.duration = CMTimeMinimum(range.duration, CMTime(seconds: part.duration, preferredTimescale: 48_000))
             }
@@ -233,5 +240,89 @@ nonisolated enum SoundMix {
         try await session.export(to: output, as: .m4a)
         log.info("Mixed \(clips.count) clip sounds\(music == nil ? "" : " and a song")")
         return output
+    }
+}
+
+/// Sound files opened for mixing, kept so the next mix doesn't open them again. Each is
+/// kept with its modification date, so a file rendered again at the same path (a cleared
+/// cache) is opened afresh. Kept to a few years of clips, then started afresh.
+actor SoundSources {
+    static let shared = SoundSources()
+
+    struct Opened: @unchecked Sendable {
+        let asset: AVURLAsset
+        /// The clip's own sound (`MediaInspector.soundTrack`), not a spatial copy.
+        let track: AVAssetTrack
+        let timeRange: CMTimeRange
+    }
+
+    private enum Loaded: @unchecked Sendable {
+        case sound(Opened)
+        /// Read, and has no sound track.
+        case silent
+        /// Couldn't be read (missing, or still downloading): not remembered, so it's tried again.
+        case unreadable
+    }
+
+    private struct Entry {
+        let modified: Date
+        let value: Opened?
+    }
+
+    private static let limit = 2000
+    private var entries: [URL: Entry] = [:]
+
+    /// Each of `urls` with sound, opened several at a time.
+    func open(_ urls: [URL]) async -> [URL: Opened] {
+        if entries.count > Self.limit { entries = [:] }
+        var dates: [URL: Date] = [:]
+        var missing: [URL] = []
+        for url in Set(urls) {
+            guard let modified = Self.modified(url) else { continue }
+            dates[url] = modified
+            if entries[url]?.modified != modified { missing.append(url) }
+        }
+        if !missing.isEmpty {
+            let results = await withTaskGroup(of: (URL, Loaded).self) { group in
+                var results: [(URL, Loaded)] = []
+                var next = missing.makeIterator()
+                // A handful at once: enough to overlap the waits, without opening hundreds of files together.
+                for _ in 0..<8 {
+                    guard let url = next.next() else { break }
+                    group.addTask { (url, await Self.load(url)) }
+                }
+                for await result in group {
+                    results.append(result)
+                    if let url = next.next() { group.addTask { (url, await Self.load(url)) } }
+                }
+                return results
+            }
+            for (url, loaded) in results {
+                guard let modified = dates[url] else { continue }
+                switch loaded {
+                case .sound(let opened): entries[url] = Entry(modified: modified, value: opened)
+                case .silent: entries[url] = Entry(modified: modified, value: nil)
+                case .unreadable: entries[url] = nil
+                }
+            }
+        }
+        var found: [URL: Opened] = [:]
+        for url in urls {
+            if let value = entries[url]?.value, entries[url]?.modified == dates[url] { found[url] = value }
+        }
+        return found
+    }
+
+    private static func modified(_ url: URL) -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: url.path))?[.modificationDate] as? Date
+    }
+
+    private static func load(_ url: URL) async -> Loaded {
+        let asset = AVURLAsset(url: url)
+        guard let tracks = try? await asset.loadTracks(withMediaType: .audio) else { return .unreadable }
+        guard !tracks.isEmpty else { return .silent }
+        guard let track = try? await MediaInspector.soundTrack(of: asset) else { return .silent }
+        guard let range = try? await track.load(.timeRange) else { return .unreadable }
+        return .sound(Opened(asset: asset, track: track, timeRange: range))
     }
 }

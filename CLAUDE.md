@@ -136,6 +136,13 @@ Do not add third-party dependencies without asking.
 - Each clip uses its middle part, or its chosen moment (`ExportTiming.window`). A clip shorter than the chosen length is used whole and holds its last frame, so every segment is exactly the clip length; Export warns when any clip in the range will freeze. Bump the cache key version when this changes (now `v3`).
 - Clip length is a slider from 0.1 to 3 seconds in 0.1 s steps. `ExportSettings` snaps it to a tenth, so float noise from the slider never changes the cache key.
 - Test with a full year of entries. 365 clips at one second each is about six minutes.
+- Keep the export screen and Timeline smooth with a year of clips:
+  - **The export screen** redraws for every change made in its editors. Its clips (`ExportItemsCache`, rebuilt only when an entry or the period changes) and the layout of the Opening, Days and Ending are kept between redraws, and views key their work on `itemsVersion` rather than on every clip. The preview's key is fixed while an editor is open.
+  - **The Timeline** edits a working copy and hands it to the export screen once changes pause for 0.2 s, or when it closes; a change from elsewhere (the Music editor, Back's Discard) cancels the pending copy.
+  - **Clip lengths** (`MediaDurations`) and opened sound tracks (`SoundSources`, checked against each file's modification date) are read several at a time and remembered. `SoundMix.build` runs off the main thread.
+  - **Media path lookups** (`MediaStore.url`) never touch the disk: they run for every clip on every redraw.
+  - **The export** fetches the next two clips while one renders (only those not already cached), and renders each clip's picture and sound together.
+- Export Video's note suggests the user's most powerful device (an M-series Mac or iPad) for exports of over 60 clips, except on a Mac.
 
 ### Orientation
 - The filming preference (Horizontal or Vertical) is a default, never a restriction. Changing it must not alter existing entries.

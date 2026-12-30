@@ -18,7 +18,6 @@ final class TimelinePlayer {
     @ObservationIgnored let player = AVPlayer()
     @ObservationIgnored private var observer: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
-    @ObservationIgnored private var sourceDurations: [URL: Double] = [:]
     @ObservationIgnored private var loadingPosters: Set<Int> = []
     @ObservationIgnored private var buildID = 0
 
@@ -58,10 +57,13 @@ final class TimelinePlayer {
         let frameCounts = timeline.frameCounts
         let composed = ExportComposer.compose(music: music, clipLength: clipLength, items: items, day: items.first?.day ?? .today)
         var clips: [SoundMix.Clip] = composed.bookendSounds.filter { MediaStore.isOnDevice($0.url) }
+        // Every clip's length at once (and remembered), rather than one by one.
+        let soundURLs = items.indices.compactMap { volumes[$0] == nil ? nil : items[$0].soundURL }
+        let lengths = await Self.lengths(of: soundURLs)
+        guard id == buildID else { return }
         for (index, item) in items.enumerated() {
-            guard let volume = volumes[index], let url = item.soundURL, MediaStore.isOnDevice(url) else { continue }
+            guard let volume = volumes[index], let url = item.soundURL, let sourceDuration = lengths[url] else { continue }
             let length = Double(frameCounts[index]) / Double(ExportSettings.framesPerSecond)
-            let sourceDuration = await self.sourceDuration(of: url)
             let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration, chosenStart: item.momentStart)
             clips.append(SoundMix.Clip(
                 url: url, startFrame: timeline.cutFrame(index), volume: Float(volume),
@@ -124,10 +126,9 @@ final class TimelinePlayer {
         ThumbnailService.thumbnail(forImageAt: url, maxPixelSize: 900)
     }
 
-    private func sourceDuration(of url: URL) async -> Double {
-        if let known = sourceDurations[url] { return known }
-        let duration = (try? await AVURLAsset(url: url).load(.duration).seconds) ?? 0
-        sourceDurations[url] = duration
-        return duration
+    /// Lengths of the files that are on this device, off the main thread.
+    @concurrent
+    private static func lengths(of urls: [URL]) async -> [URL: Double] {
+        await MediaDurations.shared.durations(of: urls.filter(MediaStore.isOnDevice))
     }
 }

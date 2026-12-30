@@ -24,6 +24,9 @@ nonisolated struct ExportItem: Sendable {
     /// The moment chosen on the day page, or nil for the middle. Never set for a photo.
     var momentStart: Double?
 
+    /// The files the clip is read from.
+    var files: [URL] { [mediaURL, pairedVideoURL].compactMap { $0 } }
+
     /// The file holding the clip's sound, if it can have any.
     var soundURL: URL? {
         switch kind {
@@ -102,13 +105,23 @@ extension ExportService {
     /// The length of an item's moving part, or nil for a still or a file that's only in
     /// iCloud (reading it would download it just to warn about it).
     static func movingDuration(of item: ExportItem) async -> Double? {
-        let url: URL? = switch item.kind {
+        guard let url = movieURL(of: item), MediaStore.isOnDevice(url) else { return nil }
+        return await MediaDurations.shared.durations(of: [url])[url]
+    }
+
+    /// The shortest moving clip among `items`, read several at a time and remembered.
+    @concurrent
+    static func shortestMovingDuration(of items: [ExportItem]) async -> Double? {
+        let urls = items.compactMap(movieURL(of:)).filter(MediaStore.isOnDevice)
+        return await MediaDurations.shared.durations(of: urls).values.min()
+    }
+
+    private static func movieURL(of item: ExportItem) -> URL? {
+        switch item.kind {
         case .photo: nil
         case .livePhoto: item.pairedVideoURL
         case .video: item.mediaURL
         }
-        guard let url, MediaStore.isOnDevice(url) else { return nil }
-        return try? await AVURLAsset(url: url).load(.duration).seconds
     }
 }
 
@@ -175,12 +188,39 @@ nonisolated enum ExportService {
         if let opening = composed.opening {
             segments.append(try await bookendSegment(opening, settings: settings, notes: &notes))
         }
+        // The next clips are fetched (from iCloud or Photos) while this one renders, so
+        // rendering rarely waits on the network or disk.
+        var prefetches: [Int: Task<Void, Never>] = [:]
+        // Only clips still to render: a cached one doesn't need its original.
+        func prefetch(_ index: Int) {
+            guard items.indices.contains(index), prefetches[index] == nil else { return }
+            let item = items[index]
+            let frames = frameCounts[index]
+            let needsSound = volumes[index] != nil && item.soundURL != nil
+            prefetches[index] = Task {
+                let pictureCached = (try? segmentURL(for: item, frames: frames, settings: settings)).map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+                let soundCached = !needsSound || ((try? audioURLs(for: item, frames: frames)).map {
+                    FileManager.default.fileExists(atPath: $0.sound.path) || FileManager.default.fileExists(atPath: $0.silent.path)
+                } ?? false)
+                guard !pictureCached || !soundCached else { return }
+                await MediaStore.download(item.files)
+            }
+        }
+        defer { prefetches.values.forEach { $0.cancel() } }
+        prefetch(0)
         for (index, item) in items.enumerated() {
             try Task.checkCancellation()
             let frames = frameCounts[index]
-            segments.append(try await segment(for: item, frames: frames, settings: settings))
+            prefetch(index + 1)
+            prefetch(index + 2)
+            // Its own files first, so the picture and the sound never fetch them twice at once.
+            await prefetches.removeValue(forKey: index)?.value
+            // The picture and the sound read the same clip separately, so they run together.
+            async let picture = segment(for: item, frames: frames, settings: settings)
+            async let audio = volumes[index] == nil ? nil : audioSegment(for: item, frames: frames)
+            segments.append(try await picture)
             // A silent clip needs no sound file; its stretch of the mix is just quiet.
-            if let volume = volumes[index], let audio = try await audioSegment(for: item, frames: frames) {
+            if let volume = volumes[index], let audio = try await audio {
                 clipSounds.append(SoundMix.Clip(url: audio, startFrame: timeline.cutFrame(index), volume: Float(volume)))
             }
             // Rendering dominates; mixing and joining get the last few percent.
@@ -351,12 +391,17 @@ nonisolated enum ExportService {
     /// The clip's sound for its segment, full volume, from the same middle stretch as its
     /// picture. Nil when it has none. Cached apart from the picture, so a new shape or
     /// framing doesn't redo it, and volumes are only applied in the final mix.
-    static func audioSegment(for item: ExportItem, frames: Int) async throws -> URL? {
-        guard let source = item.soundURL else { return nil }
+    /// Where a clip's sound is cached, and the marker left when it has none.
+    private static func audioURLs(for item: ExportItem, frames: Int) throws -> (sound: URL, silent: URL) {
         let key = ExportSettings.audioCacheKey(mediaPath: item.mediaPath, kind: item.kind, frameCount: frames, chosenStart: item.momentStart)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
         let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("caf")
-        let silentMarker = url.appendingPathExtension("silent")
+        return (url, url.appendingPathExtension("silent"))
+    }
+
+    static func audioSegment(for item: ExportItem, frames: Int) async throws -> URL? {
+        guard let source = item.soundURL else { return nil }
+        let (url, silentMarker) = try audioURLs(for: item, frames: frames)
         if ExportCache.use(url) { return url }
         if ExportCache.use(silentMarker) { return nil }
 
@@ -399,14 +444,19 @@ nonisolated enum ExportService {
 
     // MARK: - Segments
 
-    private static func segment(for item: ExportItem, frames: Int, settings: ExportSettings) async throws -> URL {
+    /// Where a clip's rendered segment is cached.
+    private static func segmentURL(for item: ExportItem, frames: Int, settings: ExportSettings) throws -> URL {
         let key = settings.segmentCacheKey(
             mediaPath: item.mediaPath, kind: item.kind, quarterTurns: item.quarterTurns, caption: item.caption?.lines ?? [], frameCount: frames,
             chosenStart: item.momentStart
         )
-        let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
         let hash = SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
-        let url = try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
+        return try segmentsFolder().appendingPathComponent(hash).appendingPathExtension("mov")
+    }
+
+    private static func segment(for item: ExportItem, frames: Int, settings: ExportSettings) async throws -> URL {
+        let turn = Compositor.orientation(forQuarterTurns: item.quarterTurns)
+        let url = try segmentURL(for: item, frames: frames, settings: settings)
         if ExportCache.use(url) { return url }
 
         await MediaStore.download([item.mediaURL, item.pairedVideoURL].compactMap { $0 })

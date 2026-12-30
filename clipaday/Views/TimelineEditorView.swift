@@ -4,11 +4,78 @@ import SwiftUI
 /// The full timeline for an export: the Days block (with the Opening and Ending around
 /// it) above the song, on a shared ruler, with playback of the exact mix. Works with or
 /// without a song; without one, the song lane offers to add music.
+///
+/// Edits go to a working copy first, handed to the export screen once they pause (and
+/// when the page closes). Every step of a drag otherwise redrew the export screen under
+/// the Timeline as well, which for a year of clips made dragging stutter.
 struct TimelineEditorView: View {
+    @Binding var music: MusicSettings
+    @Binding var clipLength: Double
+    let items: [ExportItem]
+    let itemsVersion: Int
+    let settings: ExportSettings
+    let onOpenMusic: () -> Void
+    let onOpenBookend: (BookendSide) -> Void
+    let onAddBookend: (BookendSide) -> Void
+
+    /// Changes not yet handed to the export screen.
+    @State private var working: MusicSettings?
+    @State private var handOver: Task<Void, Never>?
+    /// The last value handed over, so its own change isn't taken for one from elsewhere.
+    @State private var handedOver: MusicSettings?
+
+    var body: some View {
+        TimelineEditorContent(
+            music: Binding(get: { working ?? music }, set: { change($0) }),
+            clipLength: $clipLength, items: items, itemsVersion: itemsVersion, settings: settings,
+            onOpenMusic: { handOverNow(); onOpenMusic() },
+            onOpenBookend: { handOverNow(); onOpenBookend($0) },
+            onAddBookend: { side in handOverNow(); onAddBookend(side) }
+        )
+        // A change made elsewhere wins: the Music editor opened over this page, or Back's
+        // Discard putting everything back.
+        .onChange(of: music) { _, new in
+            guard new != handedOver else { return }
+            handOver?.cancel()
+            handOver = nil
+            working = nil
+        }
+        .onDisappear(perform: handOverNow)
+    }
+
+    private func change(_ value: MusicSettings) {
+        working = value
+        handOver?.cancel()
+        handOver = Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            guard !Task.isCancelled else { return }
+            handOverNow()
+        }
+    }
+
+    /// The "Music ends at…" note, or nil: see `TrackLayout.loopNeed`.
+    static func musicEndsEarlyNote(_ layout: TrackLayout) -> String? {
+        TimelineEditorContent.contentMusicEndsEarlyNote(layout)
+    }
+
+    private func handOverNow() {
+        handOver?.cancel()
+        handOver = nil
+        guard let working else { return }
+        handedOver = working
+        music = working
+        self.working = nil
+    }
+}
+
+private struct TimelineEditorContent: View {
     @Binding var music: MusicSettings
     /// Shared with the export screen's slider.
     @Binding var clipLength: Double
     let items: [ExportItem]
+    /// Changes whenever any of `items` does, so work can be keyed on it instead of on
+    /// every clip.
+    let itemsVersion: Int
     let settings: ExportSettings
     /// Adds music, or opens the Music editor, from a tap on the song lane.
     let onOpenMusic: () -> Void
@@ -29,6 +96,7 @@ struct TimelineEditorView: View {
     /// The timeline's width, so there's room either side for the Opening and Ending hints.
     @State private var timelineWidth: CGFloat = 0
     @State private var stills = BookendStills()
+    @State private var composedCache = ComposedCache()
     /// Simple shows only the song to scroll under where Days start; Advanced, everything.
     @AppStorage(AppSettings.timelineSimple) private var isSimple = false
     @Environment(\.appTheme) private var theme
@@ -76,7 +144,7 @@ struct TimelineEditorView: View {
             waveform = try? await WaveformService.waveform(for: url, cacheKey: song.path)
         }
         // The preview's sound follows everything except dragging, which reloads when it ends.
-        .task(id: PlayerKey(music: music.playerKey, clipLength: clipLength, clips: items.map { "\($0.mediaPath)#\($0.sound.effective)" })) {
+        .task(id: PlayerKey(music: music.playerKey, clipLength: clipLength, clips: itemsVersion)) {
             await player.load(items: items, clipLength: clipLength, music: music)
         }
         .onChange(of: layout.projectRange) { updateViewportBounds() }
@@ -232,7 +300,7 @@ struct TimelineEditorView: View {
             VStack(alignment: .leading, spacing: 2) {
                 // Only when it reads differently: a song a fraction of a second short of
                 // the video isn't worth a note.
-                if let note = Self.musicEndsEarlyNote(layout) {
+                if let note = Self.contentMusicEndsEarlyNote(layout) {
                     HStack(alignment: .center, spacing: 12) {
                         Text(note)
                         Spacer(minLength: 0)
@@ -254,7 +322,13 @@ struct TimelineEditorView: View {
     private func posterView(large: Bool) -> some View {
         Color.black
             .aspectRatio(CGFloat(settings.ratio.widthUnits) / CGFloat(settings.ratio.heightUnits), contentMode: .fit)
-            .overlay { TimelineFrame(player: player, music: music, clipLength: clipLength, items: items, settings: settings, stills: stills) }
+            .overlay {
+                TimelineFrame(
+                    player: player, music: music, clipLength: clipLength, items: items,
+                    composed: composedCache.value(music: music, clipLength: clipLength, items: items, version: itemsVersion),
+                    settings: settings, stills: stills
+                )
+            }
             .clipped()
             .clipShape(.rect(cornerRadius: large ? 10 : 4))
             .frame(maxWidth: large ? .infinity : nil, maxHeight: large ? 220 : 56)
@@ -317,7 +391,7 @@ struct TimelineEditorView: View {
     /// The note for a song that stops before the content (Days and the Ending) ends, with
     /// looping off; nil otherwise. A song that only stops in the black after the content
     /// needs no warning. Every music-length note and alert uses this.
-    static func musicEndsEarlyNote(_ layout: TrackLayout) -> String? {
+    fileprivate static func contentMusicEndsEarlyNote(_ layout: TrackLayout) -> String? {
         guard let end = layout.musicEndsBeforeContent,
               RulerScale.label(end, step: 1) != RulerScale.label(layout.contentEnd, step: 1) else { return nil }
         let endText = RulerScale.label(end, step: 1)
@@ -433,6 +507,8 @@ private struct TimelineFrame: View {
     let music: MusicSettings
     let clipLength: Double
     let items: [ExportItem]
+    /// Laid out once by the export screen: this redraws on every tick of playback.
+    let composed: ExportComposer.Result
     let settings: ExportSettings
     let stills: BookendStills
 
@@ -440,7 +516,6 @@ private struct TimelineFrame: View {
         let timeline = ClipTimeline(clipsStart: music.clipsStart, clipLength: clipLength, clipCount: items.count)
         let fps = Double(ExportSettings.framesPerSecond)
         let frame = Int(player.time * fps)
-        let composed = ExportComposer.compose(music: music, clipLength: clipLength, items: items, day: items.first?.day ?? .today)
         if let plan = [composed.opening, composed.ending].compactMap({ $0 }).first(where: { frame >= $0.startFrame && frame < $0.startFrame + $0.frames }) {
             BookendCardView(
                 image: stills.image(for: plan.background) ?? stills.image(for: plan.fallback),
@@ -466,10 +541,34 @@ private struct TimelineFrame: View {
     }
 }
 
+/// The Opening, Days and Ending laid out, worked out again only when something it uses
+/// changes: the preview frame that uses it redraws on every tick of playback.
+@MainActor
+private final class ComposedCache {
+    private struct Key: Equatable {
+        let music: MusicSettings
+        let clipLength: Double
+        let version: Int
+    }
+
+    private var key: Key?
+    private var cached: ExportComposer.Result?
+
+    func value(music: MusicSettings, clipLength: Double, items: [ExportItem], version: Int) -> ExportComposer.Result {
+        let key = Key(music: music, clipLength: clipLength, version: version)
+        if key == self.key, let cached { return cached }
+        let value = ExportComposer.compose(music: music, clipLength: clipLength, items: items, day: items.first?.day ?? .today)
+        self.key = key
+        cached = value
+        return value
+    }
+}
+
 private struct PlayerKey: Equatable {
     let music: MusicSettings.PlayerKey
     let clipLength: Double
-    let clips: [String]
+    /// `ExportItemsCache.version`.
+    let clips: Int
 }
 
 /// Small: a tap makes the preview large. Large: a tap anywhere makes it small, with the
