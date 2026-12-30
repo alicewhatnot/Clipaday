@@ -65,3 +65,13 @@ public struct SoundLevel: Hashable, Codable, Sendable {
         return min(max(value, 0), 1)
     }
 }
+
+/// Which of a movie's sound tracks is its sound. iPhone videos can carry a second,
+/// disabled track (spatial audio) with the same sound; mixing both would play it twice.
+public enum ClipSoundTrack {
+    /// The first enabled track, or the first track if none is marked enabled. Nil
+    /// without any.
+    public static func index(enabled: [Bool]) -> Int? {
+        enabled.firstIndex(of: true) ?? (enabled.isEmpty ? nil : 0)
+    }
+}

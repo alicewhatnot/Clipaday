@@ -214,7 +214,8 @@ public struct ExportSettings: Hashable, Codable, Sendable {
     /// matter, so changing the shape, framing, date or any volume never redoes it.
     /// Volumes are applied when the final video is mixed.
     public static func audioCacheKey(mediaPath: String, kind: MediaKind, frameCount: Int) -> String {
-        "a1|\(mediaPath)|\(kind.rawValue)|\(frameCount)f|\(framesPerSecond)"
+        // a2: only the clip's enabled sound track is read.
+        "a2|\(mediaPath)|\(kind.rawValue)|\(frameCount)f|\(framesPerSecond)"
     }
 }
 

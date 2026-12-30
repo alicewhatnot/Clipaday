@@ -80,6 +80,9 @@ Do not add third-party dependencies without asking.
 - Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
 - A day's clip plays through the `.ambient` audio session (mixes with other audio, follows the silent switch); playback the user starts, like the music timeline, uses `.playback` (`AudioSessionService`).
 - `PHLivePhotoView` can only mute, so a Live Photo with sound plays its paired movie in an `AVPlayer` on the day page.
+- `hasAudio` is only set from a file that could be read: `MediaInspector.hasAudio` gives nil for an unreadable file (moving into iCloud, downloading), so it's checked again later. Never record false for a read error, or the clip loses its sound and controls for good. A clip with no sound track says "No sound was recorded with this clip" on its day page.
+- A clip's sound is its first enabled audio track (`ClipSoundTrack`). iPhone videos can carry a disabled spatial-audio copy; mixing every track would play the sound twice.
+- Touching a day's sound control (unmuting or dragging the volume) switches to `.playback`, so the user hears the clip with the silent switch on; autoplay stays `.ambient`.
 
 ### Import
 - Chosen photos are placed by their own metadata (EXIF `DateTimeOriginal` with its offset, or the QuickTime creation date), so the day is the one they were taken on, wherever that was.

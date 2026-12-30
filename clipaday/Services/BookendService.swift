@@ -66,7 +66,7 @@ nonisolated enum BookendLibrary {
             let name = UUID().uuidString + "." + (movie.url.pathExtension.isEmpty ? "mov" : movie.url.pathExtension)
             let destination = folder.appendingPathComponent(name)
             guard (try? FileManager.default.moveItem(at: movie.url, to: destination)) != nil else { return nil }
-            let hasAudio = await MediaInspector.hasAudio(at: destination)
+            let hasAudio = await MediaInspector.hasAudio(at: destination) ?? false
             return BookendMedia(source: .library, mediaPath: name, kind: .video, hasAudio: hasAudio)
         }
         guard let data = try? await item.loadTransferable(type: Data.self) else { return nil }

@@ -225,3 +225,17 @@ struct ExportSettingsTests {
         #expect(settings.framing == .fill)
     }
 }
+
+@Suite struct ClipSoundTrackTests {
+    @Test func aDisabledSpatialCopyIsNotMixedIn() {
+        // iPhone video: stereo AAC (enabled), then spatial audio (disabled).
+        #expect(ClipSoundTrack.index(enabled: [true, false]) == 0)
+        #expect(ClipSoundTrack.index(enabled: [false, true]) == 1)
+        #expect(ClipSoundTrack.index(enabled: [false]) == 0, "a lone track is used even if not marked enabled")
+        #expect(ClipSoundTrack.index(enabled: []) == nil)
+    }
+
+    @Test func soundCachedBeforeTheFixIsRebuilt() {
+        #expect(ExportSettings.audioCacheKey(mediaPath: "a", kind: .video, frameCount: 30).hasPrefix("a2|"))
+    }
+}

@@ -14,8 +14,9 @@ nonisolated enum ClipAudio {
     /// rest, while its picture holds. Returns false, writing nothing, when it has no sound.
     static func render(_ source: URL, frames: Int, to output: URL) async throws -> Bool {
         let asset = AVURLAsset(url: source)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        guard !tracks.isEmpty else { return false }
+        // Only the clip's own sound track: an iPhone video's spatial copy would double it.
+        guard let track = try await MediaInspector.soundTrack(of: asset) else { return false }
+        let tracks = [track]
         let sourceDuration = try await asset.load(.duration).seconds
         let length = Double(frames) / Double(ExportSettings.framesPerSecond)
         let window = ExportTiming.window(clipLength: length, sourceDuration: sourceDuration)

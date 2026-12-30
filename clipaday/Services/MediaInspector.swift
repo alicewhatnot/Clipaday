@@ -39,10 +39,20 @@ nonisolated enum MediaInspector {
     }
 
     /// Whether a movie has a sound track. Recordings made with the microphone off, and
-    /// many downloaded videos, have none.
-    static func hasAudio(at url: URL) async -> Bool {
-        let tracks = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio)
-        return !(tracks ?? []).isEmpty
+    /// many downloaded videos, have none. Nil when the file can't be read right now (being
+    /// moved into iCloud, or still downloading), so it's checked again later rather than
+    /// marked silent for good.
+    static func hasAudio(at url: URL) async -> Bool? {
+        guard let tracks = try? await AVURLAsset(url: url).loadTracks(withMediaType: .audio) else { return nil }
+        return !tracks.isEmpty
+    }
+
+    /// The track that is the movie's sound: see `ClipSoundTrack`.
+    static func soundTrack(of asset: AVURLAsset) async throws -> AVAssetTrack? {
+        let tracks = try await asset.loadTracks(withMediaType: .audio)
+        var enabled: [Bool] = []
+        for track in tracks { enabled.append((try? await track.load(.isEnabled)) ?? true) }
+        return ClipSoundTrack.index(enabled: enabled).map { tracks[$0] }
     }
 
     // MARK: - When it was taken

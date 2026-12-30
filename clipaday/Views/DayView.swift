@@ -311,6 +311,11 @@ private struct EntryView: View {
                     .clipShape(.rect(cornerRadius: 16))
                 if entry.hasAudio == true {
                     soundControl
+                } else if entry.hasAudio == false, entry.kind != .photo {
+                    // Said plainly, so a silent clip isn't mistaken for a broken sound control.
+                    Label("No sound was recorded with this clip", systemImage: "speaker.slash")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
                 details
             }
@@ -384,6 +389,7 @@ private struct EntryView: View {
                 new.toggleMute()
                 entry.soundLevel = new
                 saveSound()
+                if !new.isMuted { listenOnPurpose() }
             }
             .labelStyle(.iconOnly)
             .font(.title3)
@@ -398,6 +404,7 @@ private struct EntryView: View {
                 Slider(value: volumeBinding, in: 0...1) { editing in
                     if editing {
                         volumeAtDragStart = entry.soundVolume
+                        listenOnPurpose()
                     } else {
                         volumeAtDragStart = nil
                         saveSound()
@@ -425,6 +432,13 @@ private struct EntryView: View {
             new.slide(to: value, restoring: volumeAtDragStart ?? entry.soundVolume)
             entry.soundLevel = new
         }
+    }
+
+    /// The clip autoplays through `.ambient`, which follows the silent switch. Once the
+    /// user reaches for its sound, they want to hear it, so it plays through `.playback`
+    /// like any media player, silent switch or not.
+    private func listenOnPurpose() {
+        AudioSessionService.useForPlayback()
     }
 
     private func saveSound() {
@@ -520,8 +534,9 @@ private struct EntryView: View {
             let pairedURL = try entry.pairedVideoPath.map(MediaStore.url(for:))
             await MediaStore.download([mediaURL, pairedURL].compactMap { $0 })
             // Checked here for clips the launch scan skipped, such as ones only in iCloud.
-            if entry.hasAudio == nil, let path = entry.soundPath {
-                entry.hasAudio = await MediaInspector.hasAudio(at: try MediaStore.url(for: path))
+            if entry.hasAudio == nil, let path = entry.soundPath,
+               let hasAudio = await MediaInspector.hasAudio(at: try MediaStore.url(for: path)) {
+                entry.hasAudio = hasAudio
                 saveSound()
             }
             if entry.hasAudio == true { AudioSessionService.useForAutoplay() }
