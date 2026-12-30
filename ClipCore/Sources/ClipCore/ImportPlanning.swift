@@ -48,15 +48,15 @@ public struct ImportCandidate<ID: Hashable & Sendable>: Hashable, Sendable {
     }
 }
 
-/// Picks one clip per day: the most preferred kind, then the one taken closest
-/// to the preferred time of day.
+/// Picks one clip per day: the most preferred kind, then the one taken closest to
+/// the preferred time of day, or the first taken when there's no preferred time.
 public enum ImportPlanner {
     public static let defaultPreferredMinute = 14 * 60
 
     public static func choose<ID>(
         from candidates: [ImportCandidate<ID>],
         priority: MediaPriority,
-        preferredMinute: Int
+        preferredMinute: Int?
     ) -> [DayKey: ImportCandidate<ID>] {
         var best: [DayKey: ImportCandidate<ID>] = [:]
         for candidate in candidates {
@@ -75,12 +75,14 @@ public enum ImportPlanner {
         _ a: ImportCandidate<ID>,
         over b: ImportCandidate<ID>,
         priority: MediaPriority,
-        preferredMinute: Int
+        preferredMinute: Int?
     ) -> Bool {
         let rankA = priority.rank(of: a.kind), rankB = priority.rank(of: b.kind)
         if rankA != rankB { return rankA < rankB }
-        let distanceA = abs(a.minuteOfDay - preferredMinute), distanceB = abs(b.minuteOfDay - preferredMinute)
-        if distanceA != distanceB { return distanceA < distanceB }
+        if let preferredMinute {
+            let distanceA = abs(a.minuteOfDay - preferredMinute), distanceB = abs(b.minuteOfDay - preferredMinute)
+            if distanceA != distanceB { return distanceA < distanceB }
+        }
         return a.minuteOfDay < b.minuteOfDay
     }
 }

@@ -25,7 +25,7 @@ private func day(_ string: String) -> DayKey { DayKey(string)! }
         ImportCandidate(id: id, day: day(dayString), kind: kind, minuteOfDay: hour * 60 + minute)
     }
 
-    private func choose(_ candidates: [ImportCandidate<Int>], priority: MediaPriority = .default, at minute: Int = 14 * 60) -> [DayKey: Int] {
+    private func choose(_ candidates: [ImportCandidate<Int>], priority: MediaPriority = .default, at minute: Int? = 14 * 60) -> [DayKey: Int] {
         ImportPlanner.choose(from: candidates, priority: priority, preferredMinute: minute).mapValues(\.id)
     }
 
@@ -41,6 +41,16 @@ private func day(_ string: String) -> DayKey { DayKey(string)! }
             candidate(3, "2027-01-01", .livePhoto, 13),
         ])
         #expect(picks[day("2027-01-01")] == 3)
+    }
+
+    @Test func withoutAPreferredTimeTheFirstTakenIsUsed() {
+        let picks = choose([
+            candidate(1, "2027-01-01", .livePhoto, 15),
+            candidate(2, "2027-01-01", .livePhoto, 8, 30),
+            candidate(3, "2027-01-01", .photo, 7),
+        ], at: nil)
+        // The kind still comes first; among Live Photos, the morning one.
+        #expect(picks[day("2027-01-01")] == 2)
     }
 
     @Test func userPriorityIsRespected() {

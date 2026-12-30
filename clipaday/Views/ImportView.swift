@@ -10,6 +10,7 @@ struct ImportView: View {
     @Environment(\.openURL) private var openURL
     @AppStorage(AppSettings.importPriority) private var priorityRaw = MediaPriority.default.storageString
     @AppStorage(AppSettings.importPreferredMinutes) private var preferredMinutes = ImportPlanner.defaultPreferredMinute
+    @AppStorage(AppSettings.importUsesPreferredTime) private var usesPreferredTime = false
     @State private var plusAsk: [PlusFeature]?
     @AppStorage(AppSettings.importSource) private var sourceRaw = ""
 
@@ -272,14 +273,19 @@ struct ImportView: View {
                 order.move(fromOffsets: source, toOffset: destination)
                 priorityRaw = MediaPriority(order: order).storageString
             }
-            DatePicker(selection: preferredTime, displayedComponents: .hourAndMinute) {
-                PlusLabel("Closest To")
+            Toggle(isOn: closestToTime) {
+                PlusLabel("Closest to a Time")
             }
             .plusPrompt($plusAsk)
+            if closestToTime.wrappedValue {
+                DatePicker("Time", selection: preferredTime, displayedComponents: .hourAndMinute)
+            }
         } header: {
             Text("When a Day Has More Than One")
         } footer: {
-            Text("Drag to choose which kind is used first. Among those, the one taken closest to this time is used, say a lunchtime clip over a late-night one. It only compares the times Photos already knows, so it doesn't slow down importing. Applies to Auto Import and Choose Photos.")
+            Text(closestToTime.wrappedValue
+                 ? "Drag to choose which kind is used first. Among those, the one taken closest to this time is used, say a lunchtime clip over a late-night one. Applies to Auto Import and Choose Photos."
+                 : "Drag to choose which kind is used first. Among those, the first one taken that day is used. Applies to Auto Import and Choose Photos.")
         }
     }
 
@@ -341,7 +347,7 @@ struct ImportView: View {
         isAccessDenied = false
         let range = autoRange
         let priority = priority
-        let minute = preferredMinutes
+        let minute = effectivePreferredMinute
         run(String(localized: "Importing from your library…")) { report in
             do {
                 _ = try await service.requestLibraryAccess()
@@ -356,7 +362,7 @@ struct ImportView: View {
 
     private func prepareChosen(_ items: [PhotosPickerItem]) {
         let priority = priority
-        let minute = preferredMinutes
+        let minute = effectivePreferredMinute
         run(String(localized: "Reading photos…")) { report in
             let batch = await service.prepare(items, priority: priority, preferredMinute: minute, progress: report)
             if batch.wasStopped {
@@ -482,17 +488,32 @@ struct ImportView: View {
         return text
     }
 
+    /// The time imports aim for, or nil for the first taken. Plus only: if it lapses,
+    /// the switch is ignored rather than kept.
+    private var effectivePreferredMinute: Int? {
+        usesPreferredTime && PlusStore.shared.isUnlocked ? preferredMinutes : nil
+    }
+
+    /// Closest to a Time, shown off without Plus whatever was saved. Turning it on
+    /// without Plus asks, and it stays off.
+    private var closestToTime: Binding<Bool> {
+        Binding {
+            usesPreferredTime && PlusStore.shared.isUnlocked
+        } set: { isOn in
+            if isOn && !PlusStore.shared.isUnlocked {
+                plusAsk = [.importPreferredTime]
+                return
+            }
+            usesPreferredTime = isOn
+        }
+    }
+
     private var preferredTime: Binding<Date> {
         Binding {
             let time = ReminderTime(minutesSinceMidnight: preferredMinutes)
             return Calendar.current.date(bySettingHour: time.hour, minute: time.minute, second: 0, of: .now) ?? .now
         } set: { date in
             let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-            // Part of Plus: without it, the time stays at its default and asks.
-            guard PlusStore.shared.isUnlocked else {
-                plusAsk = [.importPreferredTime]
-                return
-            }
             preferredMinutes = (parts.hour ?? 14) * 60 + (parts.minute ?? 0)
         }
     }

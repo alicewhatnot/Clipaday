@@ -85,7 +85,7 @@ struct ImportService {
         range: ExportRange,
         source: LibrarySource,
         priority: MediaPriority,
-        preferredMinute: Int,
+        preferredMinute: Int?,
         progress: Progress
     ) async throws -> ImportSummary {
         let status = PHPhotoLibrary.authorizationStatus(for: .readWrite)
@@ -144,7 +144,7 @@ struct ImportService {
     func prepare(
         _ items: [PhotosPickerItem],
         priority: MediaPriority,
-        preferredMinute: Int,
+        preferredMinute: Int?,
         progress: Progress
     ) async -> PreparedBatch {
         var batch = PreparedBatch()

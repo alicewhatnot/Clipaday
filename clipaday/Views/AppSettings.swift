@@ -27,6 +27,8 @@ enum AppSettings {
     static let importSource = "importSource"
     /// Minutes since midnight; Import prefers the clip taken closest to this time.
     static let importPreferredMinutes = "importPreferredMinutes"
+    /// Whether imports pick the clip closest to that time (Plus); off picks the first taken.
+    static let importUsesPreferredTime = "importUsesPreferredTime"
     /// Whether the home page shows the gallery of squares rather than the calendar.
     static let showsGallery = "showsGallery"
     /// The export's clip length in seconds, exact (a whole number of beats with a tempo).
