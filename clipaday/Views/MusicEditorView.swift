@@ -108,12 +108,12 @@ struct MusicEditorView: View {
                 }
             }
         } header: {
-            Text(music.song == nil ? "Your Own Song" : "Song")
+            Text(music.song == nil ? "Your Own Songs" : "Song")
         } footer: {
             if let importError {
                 Text(importError)
             } else if music.song == nil {
-                Text("Choose an audio file you own, such as an MP3 or M4A, from Files.")
+                Text("Choose an audio file you own and have downloaded.")
             }
         }
     }
@@ -167,7 +167,9 @@ struct MusicEditorView: View {
                             Text("\(Self.bpmString(builtIn.bpm)) BPM")
                                 .foregroundStyle(.secondary)
                                 .monospacedDigit()
-                            Image(systemName: "plus.circle")
+                            // A word, not a plus icon, so it can't be mistaken for the Plus mark.
+                            Text("Use")
+                                .fontWeight(.semibold)
                                 .foregroundStyle(.tint)
                         }
                         .contentShape(.rect)
@@ -180,12 +182,10 @@ struct MusicEditorView: View {
         } header: {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Built-in Songs")
-                Text("Their length doesn't matter much: they loop easily to cover a video of any length.")
+                Text("These can loop easily for videos of any length.")
                     .font(.footnote)
                     .textCase(nil)
             }
-        } footer: {
-            Text("Tap play to listen, or tap a song to use it.")
         }
         .sensoryFeedback(.selection, trigger: preview.playingID)
     }
@@ -274,12 +274,12 @@ struct MusicEditorView: View {
                 Text(lengthNotice).transition(.opacity)
             } else if music.song?.isBuiltIn == true {
                 if music.clipsInSeconds {
-                    Text("Built-in songs come with their tempo. Clip length is in seconds, so clips won't change in time with the music.")
+                    Text("Built-in songs come with their tempo but clip length is in seconds so they won't change in time with the music.")
                 } else {
-                    Text("Built-in songs come with their tempo, so clips change in time with the music. \(builtInLengthChange ?? String(localized: "Clip Length can be set in beats or seconds."))")
+                    Text("Built-in songs come with their tempo so clips can change in time with the music. \(builtInLengthChange ?? String(localized: "Clip Length can be set in beats or seconds."))")
                 }
             } else if music.effectiveBPM != nil, !PlusStore.shared.isUnlocked {
-                Text("\(Image(systemName: PlusMark.symbol)) A tempo for your own song is part of Plus. Try it in the preview, but exporting with it needs Plus. Built-in songs keep their tempo for free.")
+                Text("\(Image(systemName: PlusMark.symbol)) A tempo for your own song is part of Plus. Try it in the preview, but exporting with it needs Plus.")
             } else if music.effectiveBPM != nil {
                 Text("Clips change in time with the music. Clip Length can be set in beats or seconds.")
             } else {
@@ -290,7 +290,7 @@ struct MusicEditorView: View {
 
     private var bpmHelp: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("BPM is beats per minute, the speed of the song. Add it and your clips can change in time with the music.")
+            Text("BPM is beats per minute. Add it and your clips can change in time with the music.")
                 .fixedSize(horizontal: false, vertical: true)
             if music.song?.isBuiltIn != true {
                 Button("Look up this song's BPM", systemImage: "magnifyingglass") {
