@@ -139,7 +139,7 @@ struct ExportView: View {
                         .textCase(nil)
                     }
                 } footer: {
-                    Text("Line up Days with the music, and choose where the video starts and ends.")
+                    Text("Line up Days with the music, and choose where to start and end the video.")
                 }
                 // Clip length follows Music, because a tempo turns its steps into beats.
                 Section {
@@ -152,7 +152,7 @@ struct ExportView: View {
                     bookendRow(.opening)
                     bookendRow(.ending)
                 } footer: {
-                    Text("Add something before and after your clips, like a title.")
+                    Text("Add opening and closing screens to your Days.")
                 }
                 resetSection.id("reset")
             }
@@ -194,7 +194,7 @@ struct ExportView: View {
                         Button("Discard", role: .destructive, action: discardEditor)
                         Button("Keep Editing", role: .cancel) {}
                     } message: {
-                        Text("Going back undoes the changes made here. Tap Done to keep them.")
+                        Text("Going back will undo changes made here. Tap Done to keep them.")
                     }
                     .alert("Music Ends Early", isPresented: Binding(
                         get: { isConfirmingMusicEnd && path.last == editor },
@@ -244,7 +244,7 @@ struct ExportView: View {
                 Button("Reset", role: .destructive, action: resetToDefaults)
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("The period, shape, clip length and sound go back to their defaults, and music, the Opening and the Ending are removed.")
+                Text("All settings go back to their defaults. Music, opening and endings are wiped.")
             }
             // Restarts when the range's clips, their rotation or the clip length change.
             // Shape, framing and the date are applied as it draws, so they don't.
@@ -307,7 +307,7 @@ struct ExportView: View {
             }
             Button("Keep Exporting", role: .cancel) {}
         } message: {
-            Text("The clips rendered so far are kept, so you can carry on exporting later.")
+            Text("Clips rendered so far are saved temporarily to carry on later.")
         }
         .alert("Keep Your Changes?", isPresented: $isConfirmingLeave) {
             Button("Keep Changes") { dismiss() }
@@ -317,7 +317,7 @@ struct ExportView: View {
             }
             Button("Keep Editing", role: .cancel) {}
         } message: {
-            Text("You're leaving Export with changes that haven't been kept with Done yet.")
+            Text("You're leaving Export with unsaved changes. Press Done to save.")
         }
     }
 
@@ -392,7 +392,7 @@ struct ExportView: View {
                 .accessibilityLabel("Video length \(Self.durationText(videoDuration)), ^[\(items.count) clip](inflect: true)")
             // The player loads each clip as it goes, which the export doesn't.
             if !items.isEmpty {
-                Text("Buffering won't appear in the export.")
+                Text("Any buffering won't appear in the export.")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
@@ -453,10 +453,10 @@ struct ExportView: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(items.isEmpty)
                 (Text(isExportUnfinished
-                     ? "Your last export didn't finish. The clips it rendered are kept, so it carries on from there."
-                     : "Everything here is saved as you go, so you can leave and finish later.")
+                     ? "Your last export didn't finish. Carrying on from rendered clips."
+                     : "Everything here saves so you can leave and finish later.")
                     + Text(Self.suggestsFasterDevice(clipCount: items.count)
-                           ? " Long videos export fastest on your most powerful device, such as a Mac or an iPad with an M-series chip. With iCloud on, your clips are there too."
+                           ? " Longer videos export faster on your most powerful device."
                            : ""))
                     .font(.caption2)
                     .foregroundStyle(.secondary)
@@ -537,7 +537,7 @@ struct ExportView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(rangeText)
                 if rangeKind != .year, !PlusStore.shared.isUnlocked {
-                    Text("\(Image(systemName: PlusMark.symbol)) Week, month and custom periods are part of Plus. Try them in the preview; a year is free to export.")
+                    Text("\(Image(systemName: PlusMark.symbol)) Week, month and custom periods are part of Plus. Try them in the preview or a year is free to export.")
                 }
             }
         }
@@ -586,11 +586,11 @@ struct ExportView: View {
             if let shortestDuration,
                ExportTiming.freezesAtEnd(clipLength: settings.clipLength, sourceDuration: shortestDuration) {
                 Label(
-                    "Some clips are shorter than this, so they'll freeze on their last frame until it's time for the next. The shortest is \(ClipLengthControl.seconds(shortestDuration, digits: 1)).",
+                    "Some clips are shorter than this, so they'll freeze once done until the next. The shortest is \(ClipLengthControl.seconds(shortestDuration, digits: 1)).",
                     systemImage: "exclamationmark.triangle"
                 )
             } else if !(music.clipsInSeconds && music.effectiveBPM != nil) {
-                Text("Each clip uses its middle part.")
+                Text("Clips default to using the middle. Change this in day view.")
             }
         }
     }
@@ -930,7 +930,10 @@ struct ExportView: View {
             }
         }
         if !missing.isEmpty {
-            missingFilesMessage = String(localized: "Couldn't find \(missing.formatted(.list(type: .and))), so it's been removed. Everything else is as you left it.")
+            let list = missing.formatted(.list(type: .and))
+            missingFilesMessage = missing.count == 1
+                ? String(localized: "Couldn't find \(list), so it's been removed.")
+                : String(localized: "Couldn't find \(list), so they've been removed.")
         }
         MusicLibrary.removeAll(keeping: Set([draft.song?.path].compactMap(\.self)))
         BookendLibrary.removeAll(keeping: Set([draft.opening.media, draft.ending.media].compactMap { media in
@@ -1024,7 +1027,7 @@ struct ExportView: View {
         isExportUnfinished = true
         var background: ExportBackgroundTask?
         background = ExportBackgroundTask(
-            title: String(localized: "Exporting your video"),
+            title: String(localized: "Exporting ..."),
             subtitle: rangeText
         ) {
             // iOS ended the background time: stop, keeping what's rendered.
