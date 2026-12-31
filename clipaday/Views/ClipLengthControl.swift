@@ -86,11 +86,11 @@ struct ClipLengthControl: View {
         let time = seconds(length, digits: 2)
         if beats == beats.rounded() {
             let whole = Int(beats)
-            return whole == 1 ? String(localized: "1 beat · \(time)") : String(localized: "\(whole) beats · \(time)")
+            return whole == 1 ? String(localized: "1 beat (\(time))") : String(localized: "\(whole) beats (\(time))")
         }
         return beats < 1
-            ? String(localized: "\(beatsText(beats)) beat · \(time)")
-            : String(localized: "\(beatsText(beats)) beats · \(time)")
+            ? String(localized: "\(beatsText(beats)) beat (\(time))")
+            : String(localized: "\(beatsText(beats)) beats (\(time))")
     }
 
     /// "½", "1", "1½": a number of beats to the half.
