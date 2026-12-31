@@ -82,7 +82,7 @@ Do not add third-party dependencies without asking.
 - `PhotosPicker` itself needs no library access; read access is only asked for when an import tries to keep a reference.
 - Auto Import and the day picker (`DayPhotoPicker`) read the library (`NSPhotoLibraryUsageDescription`), asked for only when used. With limited access they see only the shared photos and say so. Choose Photos uses `PhotosPicker`, then asks for read access so its items can be kept as references; refused, they're copied, which needs no access.
 - Saving to the camera roll only needs add-only access.
-- Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`.
+- Required Info.plist keys: `NSCameraUsageDescription`, `NSMicrophoneUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`. `clipaday-Info.plist` also sets `ITSAppUsesNonExemptEncryption` to NO (only Apple's standard encryption), so App Store Connect doesn't ask about export compliance for each build.
 - A day's clip with sound plays it straight away through `.playback` with `.mixWithOthers` (`AudioSessionService.useForDayClip`), so it's heard with the silent switch on without stopping the user's music; through `.ambient` it was silent until the volume was touched. Other autoplay (the export preview without a song) uses `.ambient`; playback the user starts, like the music timeline, uses `.playback`.
 - `PHLivePhotoView` can only mute, so a Live Photo with sound plays its paired movie in an `AVPlayer` on the day page.
 - `hasAudio` is only set from a file that could be read: `MediaInspector.hasAudio` gives nil for an unreadable file (moving into iCloud, downloading), so it's checked again later. Never record false for a read error, or the clip loses its sound and controls for good. A clip with no sound track says "No sound was recorded with this clip" on its day page.
@@ -250,10 +250,10 @@ Everything here is needed before the app goes on the store, alongside the Phase 
 **App Store requirements**
 - [x] App icon: `clipaday/clipaday.icon` (Icon Composer), set by `ASSETCATALOG_COMPILER_APPICON_NAME = clipaday`; Xcode makes the flat images for iOS 18 from it. Edit it in Icon Composer rather than exporting sizes. It's being made from Flaticon icons (free licence, credit required): keep the credits in Settings > Acknowledgements (`AcknowledgementsView`) and on the web home page (`pages/index.html`) in step with the icons used.
 - [x] App name: Clipaday, shown on the Home Screen (`INFOPLIST_KEY_CFBundleDisplayName`), in the app, exported file names and the web pages. Use the same name in App Store Connect.
-- [ ] Privacy manifest (`PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use. Meta's SDK brings its own manifest for what it collects.
+- [x] Privacy manifest (`clipaday/PrivacyInfo.xcprivacy`): declares UserDefaults and file-date use. Meta's SDK brings its own manifest for what it collects.
 - [ ] Privacy policy page and its URL: clips stay on the device or in the user's own iCloud; Meta gets installs, launches, purchases and crashes.
 - [ ] App Privacy details in App Store Connect: with the Meta SDK configured, no longer Data Not Collected. Declare Device ID, Product Interaction, Purchase History, Crash Data and Other Data.
-- [ ] Settings' Backup section warns clearly when iCloud is off that deleting the app deletes clips taken in it.
+- [x] Settings' Backup section warns clearly when iCloud is off that deleting the app deletes clips taken in it.
 - [ ] Store screenshots and description.
 - [ ] Logo design (for the app icon and the store).
 - [ ] Advertising plan (optional for launch).

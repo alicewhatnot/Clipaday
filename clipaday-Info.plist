@@ -25,6 +25,8 @@
 	<string>63b9514f5de70a0cdfba844af1165062</string>
 	<key>FacebookDisplayName</key>
 	<string>$(INFOPLIST_KEY_CFBundleDisplayName)</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>

@@ -94,9 +94,17 @@ struct SettingsView: View {
                 } header: {
                     Text("Backup")
                 } footer: {
-                    Text(isUsingCloud
-                        ? "Your clips are backed up to iCloud and kept in sync on Apple devices in the same Apple Account."
-                        : "Your clips are only on this device. To back them up, sign in to iCloud and turn on iCloud Drive in the Settings app.")
+                    if isUsingCloud {
+                        Text("Your clips are backed up to iCloud and kept in sync on Apple devices in the same Apple Account.")
+                    } else {
+                        // Clips taken in the app live only in its container without iCloud,
+                        // so deleting the app deletes them: say so plainly.
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Deleting the app deletes clips taken in it", systemImage: "exclamationmark.triangle")
+                                .font(.footnote.weight(.semibold))
+                            Text("Your clips are only on this device. To keep them, turn on iCloud Drive in the Settings app, or use Save All to Photos.")
+                        }
+                    }
                 }
 
                 Section {
