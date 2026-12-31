@@ -219,8 +219,6 @@ struct MusicEditorView: View {
             fadePicker("Fade Out", selection: $music.songFadeOut)
         } header: {
             Text("Fades")
-        } footer: {
-            Text("The music fades in where it starts and out where it stops.")
         }
         .sensoryFeedback(.selection, trigger: music.songFadeIn)
         .sensoryFeedback(.selection, trigger: music.songFadeOut)

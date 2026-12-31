@@ -62,7 +62,7 @@ struct FontPickerView: View {
                     }
                 ))
             } footer: {
-                Text("Uses the same font for the Opening, the Ending and the date on clips.")
+                Text("Use the same font for the Opening, the Ending and the date on clips.")
             }
             Section {
                 ForEach(TextFont.available, id: \.self) { font in

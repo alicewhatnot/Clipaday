@@ -55,7 +55,7 @@ struct BookendEditorView: View {
                 ))
             } footer: {
                 if !bookend.wrappedValue.isOn {
-                    Text(side == .opening ? "A screen before Days, with optional text." : "A screen after Days, with optional text.")
+                    Text(side == .opening ? "A screen before Days." : "A screen after Days.")
                 }
             }
             if bookend.wrappedValue.isOn {
@@ -108,8 +108,6 @@ struct BookendEditorView: View {
         Section {
             Label(side == .opening ? "Move Days right to show the Opening" : "Move the End line right to show the Ending", systemImage: "arrow.right")
             Button("Open Timeline", action: onOpenTimeline)
-        } footer: {
-            Text("Its settings are kept until then.")
         }
     }
 
@@ -146,8 +144,8 @@ struct BookendEditorView: View {
             Button("Change on the Timeline", action: onOpenTimeline)
         } footer: {
             Text(side == .opening
-                 ? "The Opening runs from 0:00 to the first clip. Drag its edge on the Timeline to make it shorter."
-                 : "The Ending runs from the last clip to the End line. Drag its edge on the Timeline to make it shorter.")
+                 ? "By default the Opening runs until the first clip. This can be changed on the timeline, you may need to zoom in."
+                 : "By default the Ending runs until the end of the video. This can be changed on the timeline, you may need to zoom in.")
         }
     }
 
@@ -158,7 +156,7 @@ struct BookendEditorView: View {
         let beats = length / Tempo.beatLength(bpm: bpm)
         let rounded = beats.rounded()
         return abs(beats - rounded) < 0.02
-            ? String(localized: "\(Int(rounded)) beats · \(seconds)")
+            ? String(localized: "\(Int(rounded)) beats (\(seconds))")
             : seconds
     }
 

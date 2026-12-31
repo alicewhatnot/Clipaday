@@ -139,7 +139,7 @@ struct ExportView: View {
                         .textCase(nil)
                     }
                 } footer: {
-                    Text("Line up Days with the music, and choose where to start and end the video.")
+                    Text("Line up Days with the music and choose where to start and end the video.")
                 }
                 // Clip length follows Music, because a tempo turns its steps into beats.
                 Section {
@@ -386,7 +386,7 @@ struct ExportView: View {
 
     private var previewDetails: some View {
         VStack(alignment: isPreviewLarge ? .leading : .center, spacing: 2) {
-            Text("\(Self.durationText(videoDuration)) · ^[\(items.count) clip](inflect: true)")
+            Text("\(Self.durationText(videoDuration)), ^[\(items.count) clip](inflect: true)")
                 .font(.subheadline)
                 .monospacedDigit()
                 .accessibilityLabel("Video length \(Self.durationText(videoDuration)), ^[\(items.count) clip](inflect: true)")
@@ -546,7 +546,7 @@ struct ExportView: View {
     private var shapeRow: some View {
         NavigationLink(value: ExportEditor.shape) {
             LabeledContent {
-                Text("\(ratio.rawValue) · \(framing == .fit ? String(localized: "Fit") : String(localized: "Fill"))")
+                Text("\(ratio.rawValue), \(framing == .fit ? String(localized: "Fit") : String(localized: "Fill"))")
             } label: {
                 Label("Shape", systemImage: "aspectratio")
             }
@@ -558,7 +558,7 @@ struct ExportView: View {
             NavigationLink(value: ExportEditor.music) {
                 LabeledContent {
                     if let song = music.song {
-                        Text(music.effectiveBPM.map { "\(song.displayTitle) · \($0.formatted(.number.precision(.fractionLength(0...1)))) BPM" } ?? song.displayTitle)
+                        Text(music.effectiveBPM.map { "\(song.displayTitle), \($0.formatted(.number.precision(.fractionLength(0...1)))) BPM" } ?? song.displayTitle)
                             .lineLimit(1)
                     } else {
                         Text("None")
@@ -590,7 +590,7 @@ struct ExportView: View {
                     systemImage: "exclamationmark.triangle"
                 )
             } else if !(music.clipsInSeconds && music.effectiveBPM != nil) {
-                Text("Clips default to using the middle. Change this in day view.")
+                Text("By default the clip will be taken from the middle. Go to a day's clip to change this.")
             }
         }
     }
@@ -865,15 +865,15 @@ struct ExportView: View {
         let isShown = side == .opening ? layout.openingRange != nil : layout.endingRange != nil
         guard isShown else {
             return side == .opening
-                ? String(localized: "Move Days right to show the Opening")
-                : String(localized: "Move the End line right to show the Ending")
+                ? String(localized: "Hidden")
+                : String(localized: "Hidden")
         }
         let background = switch bookend.background {
         case .freezeFrame: String(localized: "Freeze frame")
         case .black: String(localized: "Black")
         case .custom: bookend.media?.isMoving == true ? String(localized: "Clip") : String(localized: "Photo")
         }
-        return [bookend.shownText?.replacingOccurrences(of: "\n", with: " "), background].compactMap(\.self).joined(separator: " · ")
+        return [bookend.shownText?.replacingOccurrences(of: "\n", with: " "), background].compactMap(\.self).joined(separator: ", ")
     }
 
     private func setBookend(_ side: BookendSide, on isOn: Bool) {

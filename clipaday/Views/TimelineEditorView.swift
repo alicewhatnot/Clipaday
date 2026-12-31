@@ -189,7 +189,7 @@ private struct TimelineEditorContent: View {
 
     private var timelinePanel: some View {
         VStack(spacing: 8) {
-            Text("Simple lines up the music. Advanced also moves the Opening, Days and the End line.")
+            Text("Use simple to move the music or advanced for more control.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -455,7 +455,7 @@ private struct TimelineEditorContent: View {
         } header: {
             Text("Sound Levels")
         } footer: {
-            Text("A clip muted on its day stays muted.")
+            Text("A clip muted on its day is also muted here.")
         }
     }
 }
