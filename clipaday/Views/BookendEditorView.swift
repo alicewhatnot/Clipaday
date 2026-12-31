@@ -177,7 +177,7 @@ struct BookendEditorView: View {
             Text("Background")
         } footer: {
             if bookend.wrappedValue.background == .custom, !PlusStore.shared.isUnlocked {
-                Text("\(Image(systemName: PlusMark.symbol)) Your own photo or clip is part of Plus. Try it in the preview; exporting with it needs Plus. The frame and black are free.")
+                Text("\(Image(systemName: PlusMark.symbol)) Your own photo or clip is part of Plus. Try it in the preview, but exporting with it needs Plus. The frame and black are free.")
             } else if bookend.wrappedValue.background == .custom, isUnreadable {
                 Label("This photo or clip can't be read any more, so the freeze frame is used instead.", systemImage: "exclamationmark.triangle")
             } else if bookend.wrappedValue.background == .freezeFrame {
@@ -274,7 +274,7 @@ struct BookendEditorView: View {
                     if !PlusStore.shared.isUnlocked {
                         Text(side == .opening
                              ? "\(Image(systemName: PlusMark.symbol)) The text given for the period is free. Your own words are part of Plus: try them in the preview."
-                             : "\(Image(systemName: PlusMark.symbol)) Words on the Ending are part of Plus. Try them in the preview; exporting with them needs Plus.")
+                             : "\(Image(systemName: PlusMark.symbol)) Words on the Ending are part of Plus. Try them in the preview, but exporting with them needs Plus.")
                     }
                 }
             }

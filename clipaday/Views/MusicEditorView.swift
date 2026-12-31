@@ -279,7 +279,7 @@ struct MusicEditorView: View {
                     Text("Built-in songs come with their tempo, so clips change in time with the music. \(builtInLengthChange ?? String(localized: "Clip Length can be set in beats or seconds."))")
                 }
             } else if music.effectiveBPM != nil, !PlusStore.shared.isUnlocked {
-                Text("\(Image(systemName: PlusMark.symbol)) A tempo for your own song is part of Plus. Try it in the preview; exporting with it needs Plus. Built-in songs keep their tempo for free.")
+                Text("\(Image(systemName: PlusMark.symbol)) A tempo for your own song is part of Plus. Try it in the preview, but exporting with it needs Plus. Built-in songs keep their tempo for free.")
             } else if music.effectiveBPM != nil {
                 Text("Clips change in time with the music. Clip Length can be set in beats or seconds.")
             } else {

@@ -34,8 +34,8 @@ struct ShapeEditorView: View {
                 Text("Framing")
             } footer: {
                 switch framing.wrappedValue {
-                case .fit: Text("Shows each whole clip, with a blurred background where it doesn't fill the shape.")
-                case .fill: Text("Fills the shape, cropping the edges of clips that don't match it.")
+                case .fit: Text("Shows the whole clip with blurred edges if needed.")
+                case .fill: Text("Fills the shape, cropping edges if needed.")
                 }
             }
         }
@@ -113,7 +113,7 @@ struct DateEditorView: View {
                 }
             } footer: {
                 if showsTimestamp, !PlusStore.shared.isUnlocked {
-                    Text("\(Image(systemName: PlusMark.symbol)) The date on clips is part of Plus. Try it in the preview; exporting with it needs Plus.")
+                    Text("\(Image(systemName: PlusMark.symbol)) The date on clips is part of Plus. Try it in the preview, but exporting with it needs Plus.")
                 } else if !showsTimestamp {
                     Text("No date is shown on the clips.")
                 } else if timestamp.includesYear {
