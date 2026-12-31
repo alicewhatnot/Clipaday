@@ -18,7 +18,7 @@ struct CacheSettingsSection: View {
         } header: {
             Text("Storage")
         } footer: {
-            Text(message ?? String(localized: "Saved so exports and clips from Photos open quickly. Everything here is made again when needed, so clearing it only slows the next export. Anything unused for 30 days is cleared on its own, and iOS can clear it when space is low."))
+            Text(message ?? String(localized: "Saved for loading optimisation. Everything here is remade if needed so clearing only slows the next export. Anything unused for 30 days is cleared on its own."))
         }
         .task { await measure() }
         .alert(

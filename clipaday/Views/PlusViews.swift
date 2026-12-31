@@ -126,16 +126,16 @@ struct PlusPrompt: ViewModifier {
         let isPlural = (features?.count ?? 0) > 1
         if isExport {
             return isPlural
-                ? String(localized: "\(sentence) are part of Plus, a one-off purchase. You can keep trying them in the preview, or turn them off to export for free.")
-                : String(localized: "\(sentence) is part of Plus, a one-off purchase. You can keep trying it in the preview, or turn it off to export for free.")
+                ? String(localized: "\(sentence) are part of Plus, a one-off purchase. You can keep trying them in the preview or turn them off to export for free.")
+                : String(localized: "\(sentence) is part of Plus, a one-off purchase. You can keep trying it in the preview or turn it off to export for free.")
         }
-        return String(localized: "\(sentence) is part of Plus, a one-off purchase that adds a few extras and helps a student developer keep working on the app.")
+        return String(localized: "\(sentence) is part of Plus, a one-off purchase that adds a few extras.")
     }
 
     private func buy() async {
         do {
             switch try await PlusStore.shared.purchase() {
-            case .unlocked: message = String(localized: "Plus is unlocked. Thank you so much for your support!")
+            case .unlocked: message = String(localized: "Plus is unlocked. Thank you so much for the support!")
             case .pending: message = String(localized: "Your purchase is waiting for approval. Plus unlocks as soon as it's approved.")
             case .cancelled: break
             }
@@ -171,8 +171,8 @@ struct PlusView: View {
                     Label("Plus", systemImage: PlusMark.symbol)
                         .font(.title2.bold())
                         .foregroundStyle(.tint)
-                    Text("I'm a student, and I make this app on my own. Everything you need to keep a clip every day is free, with no adverts and no watermark, and exporting a year is free too.")
-                    Text("Plus is a one-off purchase for a few extras. If you'd like them, thank you: it really helps me keep working on the app.")
+                    Text("Everything you need to record a clip every day is free with no adverts or watermarks and you can export a year for free.")
+                    Text("Plus is a one-off purchase for a few extras. If you'd like them, thank you and it'll help keep me working on improvements.")
                 }
                 .padding(.vertical, 4)
             }
@@ -184,7 +184,7 @@ struct PlusView: View {
             } header: {
                 Text("What's Included")
             } footer: {
-                Text("Plus settings are marked with \(Image(systemName: PlusMark.symbol)). You can try every export extra in the preview before you buy.")
+                Text("Plus settings are marked with \(Image(systemName: PlusMark.symbol)). You can try every extra in the export preview before buying.")
             }
 
             Section {
@@ -215,7 +215,7 @@ struct PlusView: View {
                 }
                 .disabled(isRestoring)
             } footer: {
-                Text("Paid once, with no subscription. Already bought it? Restore Purchases unlocks it on this device.")
+                Text("Paid once upfront and will never be a subscription. Restore Purchases unlocks it on this device if you've already bought it.")
             }
             .id("buy")
         }
@@ -302,8 +302,8 @@ struct PlusSettingsSection: View {
             Text("Support the App")
         } footer: {
             Text(store.isUnlocked
-                 ? "Thank you for supporting a student developer."
-                 : "A one-off purchase for a few extras, which helps a student developer keep working on the app. Everything else stays free.")
+                 ? "Thank you for the support!"
+                 : "A one-off purchase for a few extras.")
         }
     }
 }

@@ -193,8 +193,8 @@ struct CalendarView: View {
                 let dayStart = Calendar.current.date(bySettingHour: dayStartMinutes / 60, minute: dayStartMinutes % 60, second: 0, of: now) ?? now
                 let startText = dayStart.formatted(date: .omitted, time: .shortened)
                 Text(entry == nil
-                    ? "Your new day starts at \(startText), so this will be saved to \(dayName)."
-                    : "Your new day starts at \(startText), so this will replace \(dayName)'s clip.")
+                    ? "Your new day starts at \(startText) so this would be saved to \(dayName)."
+                    : "Your new day starts at \(startText) so this would replace \(dayName)'s clip.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

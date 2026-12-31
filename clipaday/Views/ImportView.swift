@@ -230,7 +230,7 @@ struct ImportView: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if rangeKind == .custom, !PlusStore.shared.isUnlocked {
-                    Text("\(Image(systemName: PlusMark.symbol)) A custom range is part of Plus. You can pick the days and see how many there are, but importing them needs Plus.")
+                    Text("\(Image(systemName: PlusMark.symbol)) A custom range is part of Plus. You can pick the days and see how many there are but importing them needs Plus.")
                 }
                 DateTakenNote()
                 Text("Finds a clip for each empty day. Uses the day range specified.")

@@ -175,13 +175,13 @@ struct BookendEditorView: View {
             Text("Background")
         } footer: {
             if bookend.wrappedValue.background == .custom, !PlusStore.shared.isUnlocked {
-                Text("\(Image(systemName: PlusMark.symbol)) Your own photo or clip is part of Plus. Try it in the preview, but exporting with it needs Plus. The frame and black are free.")
+                Text("\(Image(systemName: PlusMark.symbol)) Your own photo or clip is part of Plus. Try it in the preview but exporting with it needs Plus.")
             } else if bookend.wrappedValue.background == .custom, isUnreadable {
                 Label("This photo or clip can't be read any more, so the freeze frame is used instead.", systemImage: "exclamationmark.triangle")
             } else if bookend.wrappedValue.background == .freezeFrame {
-                Text(side == .opening ? "Holds the first frame the first clip shows." : "Holds the last frame the last clip shows.")
+                Text(side == .opening ? "Holds the first frame of the first clip." : "Holds the last frame of the last clip.")
             } else if bookend.wrappedValue.background == .custom, bookend.wrappedValue.media?.isMoving == true {
-                Text("Plays from its start, holding its last frame if it's shorter. Its sound is also set by Clip Sound on the Timeline.")
+                Text("Plays from its start and holds the last frame if it's shorter.")
             }
         }
     }

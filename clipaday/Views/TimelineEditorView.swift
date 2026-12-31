@@ -400,8 +400,8 @@ private struct TimelineEditorContent: View {
         let videoText = RulerScale.label(layout.videoDuration, step: 1)
         let contentText = RulerScale.label(layout.contentEnd, step: 1)
         return end < layout.clipsEnd
-            ? String(localized: "Music ends at \(endText). Your video is \(videoText) long, so the clips will carry on without it.")
-            : String(localized: "Music ends at \(endText), before the Ending finishes at \(contentText).")
+            ? String(localized: "Music ends at \(endText). Your video is \(videoText) long so clips will carry on without.")
+            : String(localized: "Music ends at \(endText), before the Ending at \(contentText).")
     }
 
     // MARK: - Looping

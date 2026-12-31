@@ -113,7 +113,7 @@ struct DateEditorView: View {
                 }
             } footer: {
                 if showsTimestamp, !PlusStore.shared.isUnlocked {
-                    Text("\(Image(systemName: PlusMark.symbol)) The date on clips is part of Plus. Try it in the preview, but exporting with it needs Plus.")
+                    Text("\(Image(systemName: PlusMark.symbol)) The date on clips is part of Plus. Try it in the preview but exporting with it needs Plus.")
                 } else if !showsTimestamp {
                     Text("No date is shown on the clips.")
                 } else if timestamp.includesYear {

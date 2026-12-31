@@ -36,7 +36,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Filming")
                 } footer: {
-                    Text("Used as a default. It never changes clips you've already added.")
+                    Text("Only changes suggested orientation.")
                 }
 
                 Section {
@@ -46,7 +46,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(dayStartMinutes == 0
                         ? "Each day runs from midnight to midnight."
-                        : "Clips taken after midnight but before \(dayStartTitle(dayStartMinutes)) count as the day before. Clips you've already added stay where they are.")
+                        : "Clips taken after midnight but before \(dayStartTitle(dayStartMinutes)) count as the day before. This doesn't move any clips already saved.")
                 }
 
                 Section {
@@ -54,7 +54,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Display")
                 } footer: {
-                    Text("Shows the words Import and Export next to their icons on the calendar.")
+                    Text("Shows the words Import and Export next to their icons on the homepage.")
                 }
 
                 Section {
@@ -95,7 +95,7 @@ struct SettingsView: View {
                     Text("Backup")
                 } footer: {
                     Text(isUsingCloud
-                        ? "Your clips are backed up to iCloud and kept in step on your iPhone, iPad and Mac signed in to the same Apple Account."
+                        ? "Your clips are backed up to iCloud and kept in sync on Apple devices in the same Apple Account."
                         : "Your clips are only on this device. To back them up, sign in to iCloud and turn on iCloud Drive in the Settings app.")
                 }
 
